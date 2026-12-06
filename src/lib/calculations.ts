@@ -1,4 +1,9 @@
-import { finiteNumber, SCENARIO_DUTY_PCT, unitEconomics } from '@/lib/economics';
+import {
+  finiteNumber,
+  SCENARIO_DUTY_PCT,
+  unitEconomics,
+} from '@/lib/economics';
+import { csvProvenance } from '@/lib/data-quality';
 import { csvCell } from '@/lib/csv';
 export { parseCSV } from '@/lib/csv';
 import { MACRO_VERTICALS } from '@/lib/market-data';
@@ -15,7 +20,17 @@ import type {
 } from '@/types/mmo';
 
 export function getEffectiveSkuMetrics(
-  sku: Pick<SkuItem, 'price' | 'cogs' | 'fulfill' | 'adsPct' | 'refPct' | 'returnEst' | 'dutyPct' | 'customsValue'>,
+  sku: Pick<
+    SkuItem,
+    | 'price'
+    | 'cogs'
+    | 'fulfill'
+    | 'adsPct'
+    | 'refPct'
+    | 'returnEst'
+    | 'dutyPct'
+    | 'customsValue'
+  >,
   region: RegionCode,
   tier: PriceTier | null
 ): EffectiveSkuMetrics {
@@ -24,12 +39,21 @@ export function getEffectiveSkuMetrics(
   const refPct = Math.max(0, finiteNumber(sku.refPct, 12));
   const retPct = Math.max(0, finiteNumber(sku.returnEst, 5));
   const price = Math.max(0, finiteNumber(tier?.price ?? sku.price, 19.99));
-  const cogs = tier ? price * Math.max(0, finiteNumber(tier.cogsPct, 22)) / 100 : Math.max(0, finiteNumber(sku.cogs));
+  const cogs = tier
+    ? (price * Math.max(0, finiteNumber(tier.cogsPct, 22))) / 100
+    : Math.max(0, finiteNumber(sku.cogs));
   const fulfill = Math.max(0, finiteNumber(tier?.fulfill ?? sku.fulfill, 4.8));
   const adsPct = Math.max(0, finiteNumber(tier?.adsPct ?? sku.adsPct, 16));
-  const result = unitEconomics({ price, cogs, shipping: fulfill, dutyPct,
+  const result = unitEconomics({
+    price,
+    cogs,
+    shipping: fulfill,
+    dutyPct,
     customsValue: tier ? cogs : sku.customsValue,
-    platformPct: refPct, returnPct: retPct, adCost: price * adsPct / 100 });
+    platformPct: refPct,
+    returnPct: retPct,
+    adCost: (price * adsPct) / 100,
+  });
   const { totalCost, profit, marginPct } = result;
   const breakEvenRoas = result.breakEvenRoas ?? 0;
 
@@ -77,7 +101,8 @@ export function getSkuScore(
 
   if (
     region === 'AU' &&
-    (sku.category === 'Làm vườn & Sân vườn' || sku.category === 'Du lịch & Dã ngoại')
+    (sku.category === 'Làm vườn & Sân vườn' ||
+      sku.category === 'Du lịch & Dã ngoại')
   ) {
     if (q === 'Q4' || q === 'Q1') base = Math.min(99, base + 14);
   }
@@ -133,10 +158,15 @@ export function filterAndSortSkus(params: FilterParams): SkuItem[] {
 
   const list = allSkus.filter((sku) => {
     if (watchlistOnly && !savedSkuIds.includes(String(sku.id))) return false;
-    if (activeVert && !activeVert.categories.includes(sku.category)) return false;
+    if (activeVert && !activeVert.categories.includes(sku.category))
+      return false;
     if (category !== 'all' && sku.category !== category) return false;
-    if (platform !== 'all' && !(sku.platforms || []).includes(platform)) return false;
-    if (competition !== 'all' && (sku.competition || 'Trung bình') !== competition) {
+    if (platform !== 'all' && !(sku.platforms || []).includes(platform))
+      return false;
+    if (
+      competition !== 'all' &&
+      (sku.competition || 'Trung bình') !== competition
+    ) {
       return false;
     }
     if (term) {
@@ -236,6 +266,10 @@ export function skusToCSV(
     'Platforms',
     'Source',
     'data_status',
+    'currency',
+    'externalId',
+    'market',
+    'provenance_json',
   ];
   const esc = csvCell;
   const lines = [header.join(',')];
@@ -263,7 +297,11 @@ export function skusToCSV(
         s.ltvMult || 1.5,
         (s.platforms || []).join('; '),
         s.source,
-        s.provenance?.status ?? (s.isCustom ? 'estimated' : 'simulated'),
+        csvProvenance(s, !!activeTier).status,
+        'USD',
+        s.externalId ?? '',
+        s.market ?? '',
+        JSON.stringify(csvProvenance(s, !!activeTier)),
       ]
         .map(esc)
         .join(',')
@@ -285,9 +323,13 @@ export interface ForecastParams {
   gatewayReservePct: number;
   fixedOpexMonthly: number;
   dutyPct?: number;
+  initialCash?: number;
+  reserveMonths?: number;
 }
 
-export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecastRow[] {
+export function buildTwelveMonthForecast(
+  params: ForecastParams
+): MonthlyForecastRow[] {
   const {
     startOrders,
     monthlyGrowthPct,
@@ -305,23 +347,40 @@ export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecas
   const dutyPct = Math.max(0, finiteNumber(params.dutyPct, SCENARIO_DUTY_PCT));
   const rows: MonthlyForecastRow[] = [];
   let cumulativeCashflow = 0;
+  let reserveBalance = 0;
+  const reserveMonths = Math.max(
+    0,
+    Math.min(12, Math.round(finiteNumber(params.reserveMonths, 3)))
+  );
+  const initialCash = finiteNumber(params.initialCash);
 
   for (let m = 1; m <= 12; m++) {
-    const orders = Math.round(startOrders * Math.pow(1 + monthlyGrowthPct / 100, m - 1));
+    const orders = Math.round(
+      startOrders * Math.pow(1 + monthlyGrowthPct / 100, m - 1)
+    );
     const grossRevenue = orders * aov;
-    const landedCogs = grossRevenue * (cogsPct / 100) + orders * fulfillPerOrder;
+    const landedCogs =
+      grossRevenue * (cogsPct / 100) + orders * fulfillPerOrder;
     const adSpend = grossRevenue * (adsPct / 100);
     const platformAndTax =
       grossRevenue * (cogsPct / 100) * (dutyPct / 100) +
-      grossRevenue * ((platformFeePct + returnPct) / 100) + fixedOpexMonthly;
-    const operatingProfit = grossRevenue - landedCogs - adSpend - platformAndTax;
+      grossRevenue * ((platformFeePct + returnPct) / 100) +
+      fixedOpexMonthly;
+    const operatingProfit =
+      grossRevenue - landedCogs - adSpend - platformAndTax;
 
     // Scenario: a 3-month rolling reserve. Working capital uses explicit heuristic buffers below.
-    const reserveHold = grossRevenue * (gatewayReservePct / 100);
-    const releasedReserve = m > 3 ? rows[m - 4].grossRevenue * (gatewayReservePct / 100) : 0;
+    const reserveHold =
+      reserveMonths > 0 ? grossRevenue * (gatewayReservePct / 100) : 0;
+    const releasedReserve =
+      reserveMonths > 0 && m > reserveMonths
+        ? rows[m - reserveMonths - 1].grossRevenue * (gatewayReservePct / 100)
+        : 0;
+    reserveBalance += reserveHold - releasedReserve;
     const netCashflow = operatingProfit - reserveHold + releasedReserve;
     cumulativeCashflow += netCashflow;
-    const workingCapitalNeeded = landedCogs * 0.75 + adSpend * 0.5 + reserveHold;
+    const workingCapitalNeeded =
+      landedCogs * 0.75 + adSpend * 0.5 + reserveHold;
 
     rows.push({
       month: m,
@@ -335,6 +394,9 @@ export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecas
       netCashflow,
       cumulativeCashflow,
       workingCapitalNeeded,
+      closingCash: initialCash + cumulativeCashflow,
+      fundingGap: Math.max(0, -(initialCash + cumulativeCashflow)),
+      reserveBalance,
     });
   }
 

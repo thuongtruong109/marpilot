@@ -11,3 +11,5 @@ coverage/
 
 # Local validation artifacts
 test-results/
+
+playwright-report/

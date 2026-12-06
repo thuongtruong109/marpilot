@@ -34,9 +34,82 @@ export function CustomSelect<T extends string = string>({
   align = 'left',
 }: CustomSelectProps<T>) {
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [placeRight, setPlaceRight] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const typing = useRef({ text: '', at: 0 });
   const rootRef = useRef<HTMLDivElement | null>(null);
   const selected = options.find((o) => o.value === value) || options[0];
 
+  useEffect(() => {
+    if (!open) return;
+    const rect = rootRef.current?.getBoundingClientRect();
+    setPlaceRight(
+      !!rect && rect.left + Math.max(rect.width, 180) > window.innerWidth - 16
+    );
+    optionRefs.current[activeIndex]?.focus();
+    optionRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [open, activeIndex]);
+  function close(restoreFocus = true) {
+    setOpen(false);
+    if (restoreFocus) triggerRef.current?.focus();
+  }
+  function keyboard(event: React.KeyboardEvent) {
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const selectedIndex = Math.max(
+        0,
+        options.findIndex((option) => option.value === value)
+      );
+      setOpen(true);
+      setActiveIndex((index) =>
+        event.key === 'Home'
+          ? 0
+          : event.key === 'End'
+            ? options.length - 1
+            : !open
+              ? selectedIndex
+              : (index +
+                  (event.key === 'ArrowDown' ? 1 : -1) +
+                  options.length) %
+                options.length
+      );
+    } else if (open && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      event.stopPropagation();
+      const option = options[activeIndex];
+      if (option) onChange(option.value);
+      close();
+    } else if (open && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    } else if (open && event.key === 'Tab') close(false);
+    else if (
+      open &&
+      event.key.length === 1 &&
+      !event.ctrlKey &&
+      !event.metaKey
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const now = Date.now();
+      typing.current = {
+        text:
+          now - typing.current.at < 600
+            ? typing.current.text + event.key
+            : event.key,
+        at: now,
+      };
+      const term = typing.current.text.toLocaleLowerCase('vi');
+      const index = options.findIndex((option) =>
+        option.label.toLocaleLowerCase('vi').startsWith(term)
+      );
+      if (index >= 0) setActiveIndex(index);
+    }
+  }
   useEffect(() => {
     function handleOutside(e: MouseEvent) {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
@@ -58,19 +131,33 @@ export function CustomSelect<T extends string = string>({
     variant === 'dark'
       ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white'
       : variant === 'subtle'
-      ? 'bg-slate-100/90 hover:bg-slate-200/70 border-slate-200/90 text-slate-900'
-      : 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-800 shadow-2xs';
+        ? 'bg-slate-100/90 hover:bg-slate-200/70 border-slate-200/90 text-slate-900'
+        : 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-800 shadow-2xs';
 
-  const padStyles = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-2.5 py-1.5 text-xs';
+  const padStyles =
+    size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-2.5 py-1.5 text-xs';
 
   return (
-    <div ref={rootRef} className={`relative inline-block ${className}`}>
+    <div
+      ref={rootRef}
+      onKeyDown={keyboard}
+      className={`relative inline-block ${className}`}
+    >
       <button
         type="button"
+        ref={triggerRef}
         aria-label={ariaLabel}
         aria-expanded={open}
         aria-haspopup="listbox"
-        onClick={() => setOpen((p) => !p)}
+        onClick={() => {
+          setActiveIndex(
+            Math.max(
+              0,
+              options.findIndex((option) => option.value === value)
+            )
+          );
+          setOpen((previous) => !previous);
+        }}
         className={`w-full inline-flex items-center justify-between gap-2 rounded-xl border font-semibold transition cursor-pointer select-none ${triggerStyles} ${padStyles}`}
       >
         <span className="inline-flex items-center gap-1.5 truncate">
@@ -93,20 +180,24 @@ export function CustomSelect<T extends string = string>({
             exit={{ opacity: 0, y: 4, scale: 0.97 }}
             transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
             className={`absolute z-50 mt-1.5 min-w-[180px] max-h-64 overflow-y-auto rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-xl p-1 shadow-xl shadow-slate-900/10 ${
-              align === 'right' ? 'right-0' : 'left-0'
+              align === 'right' || placeRight ? 'right-0' : 'left-0'
             }`}
           >
-            {options.map((opt) => {
+            {options.map((opt, index) => {
               const isSelected = opt.value === value;
               return (
                 <button
                   key={opt.value}
                   type="button"
+                  ref={(element) => {
+                    optionRefs.current[index] = element;
+                  }}
+                  tabIndex={index === activeIndex ? 0 : -1}
                   role="option"
                   aria-selected={isSelected}
                   onClick={() => {
                     onChange(opt.value);
-                    setOpen(false);
+                    close();
                   }}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition cursor-pointer ${
                     isSelected
@@ -117,10 +208,14 @@ export function CustomSelect<T extends string = string>({
                   <div className="min-w-0">
                     <div className="truncate">{opt.label}</div>
                     {opt.sub && (
-                      <div className="text-[10px] text-slate-400 truncate">{opt.sub}</div>
+                      <div className="text-[10px] text-slate-400 truncate">
+                        {opt.sub}
+                      </div>
                     )}
                   </div>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                  {isSelected && (
+                    <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  )}
                 </button>
               );
             })}
@@ -178,7 +273,9 @@ export function SegmentedControl<T extends string = string>({
                 className="absolute inset-0 -z-10 rounded-lg bg-white shadow-xs border border-slate-200/70"
               />
             )}
-            <span className="relative z-10 inline-flex items-center gap-1.5">{opt.label}</span>
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {opt.label}
+            </span>
           </button>
         );
       })}
@@ -209,7 +306,10 @@ export function CustomSlider({
   accent = 'teal',
   hint,
 }: CustomSliderProps) {
-  const pct = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
+  const pct =
+    max > min
+      ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
+      : 0;
 
   const accentColors = {
     teal: {
@@ -278,7 +378,12 @@ interface CustomSwitchProps {
   description?: string;
 }
 
-export function CustomSwitch({ checked, onChange, label, description }: CustomSwitchProps) {
+export function CustomSwitch({
+  checked,
+  onChange,
+  label,
+  description,
+}: CustomSwitchProps) {
   return (
     <button
       type="button"
@@ -304,8 +409,16 @@ export function CustomSwitch({ checked, onChange, label, description }: CustomSw
       </span>
       {(label || description) && (
         <span>
-          {label && <span className="block text-xs font-semibold text-slate-800">{label}</span>}
-          {description && <span className="block text-[11px] text-slate-500">{description}</span>}
+          {label && (
+            <span className="block text-xs font-semibold text-slate-800">
+              {label}
+            </span>
+          )}
+          {description && (
+            <span className="block text-[11px] text-slate-500">
+              {description}
+            </span>
+          )}
         </span>
       )}
     </button>
@@ -369,7 +482,9 @@ export function CustomCheckbox({
           )}
         </AnimatePresence>
       </span>
-      {label && <span className="text-xs sm:text-sm leading-snug">{label}</span>}
+      {label && (
+        <span className="text-xs sm:text-sm leading-snug">{label}</span>
+      )}
     </button>
   );
 }

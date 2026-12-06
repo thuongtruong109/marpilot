@@ -1,19 +1,49 @@
 'use client';
 
 import { useState } from 'react';
+import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
+import { DEFAULT_MMO, isMmoSettings } from '@/lib/simulation-settings';
+import { StorageStatus } from './StorageStatus';
 import { affiliateEconomics } from '@/lib/finance';
 
 export function MmoWorkspace() {
-  const [model, setModel] = useState('affiliate');
-  const [traffic, setTraffic] = useState(10000);
-  const [cpc, setCpc] = useState(0.2);
-  const [conversion, setConversion] = useState(2);
-  const [value, setValue] = useState(20);
-  const [costPct, setCostPct] = useState(10);
-  const [fixed, setFixed] = useState(100);
-  const [churn, setChurn] = useState(5);
-  const [customers, setCustomers] = useState(100);
-  const [cac, setCac] = useState(30);
+  const [settings, saveSettings, error, storage] = useLocalWorkspace(
+    'marpilot_mmo_v1',
+    DEFAULT_MMO,
+    isMmoSettings
+  );
+  const {
+    model,
+    traffic,
+    cpc,
+    conversion,
+    value,
+    costPct,
+    fixed,
+    churn,
+    customers,
+    cac,
+  } = settings;
+  const setModel = (value: string) =>
+    saveSettings((previous) => ({ ...previous, model: value }));
+  const setTraffic = (value: number) =>
+    saveSettings((previous) => ({ ...previous, traffic: value }));
+  const setCpc = (value: number) =>
+    saveSettings((previous) => ({ ...previous, cpc: value }));
+  const setConversion = (value: number) =>
+    saveSettings((previous) => ({ ...previous, conversion: value }));
+  const setValue = (value: number) =>
+    saveSettings((previous) => ({ ...previous, value: value }));
+  const setCostPct = (value: number) =>
+    saveSettings((previous) => ({ ...previous, costPct: value }));
+  const setFixed = (value: number) =>
+    saveSettings((previous) => ({ ...previous, fixed: value }));
+  const setChurn = (value: number) =>
+    saveSettings((previous) => ({ ...previous, churn: value }));
+  const setCustomers = (value: number) =>
+    saveSettings((previous) => ({ ...previous, customers: value }));
+  const setCac = (value: number) =>
+    saveSettings((previous) => ({ ...previous, cac: value }));
   const affiliate = affiliateEconomics(traffic, cpc, conversion, value);
   const revenue = model === 'saas' ? customers * value : affiliate.revenue;
   const gross = model === 'affiliate' ? revenue : revenue * (1 - costPct / 100);
@@ -94,6 +124,12 @@ export function MmoWorkspace() {
     v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
   return (
     <div className="space-y-5">
+      <StorageStatus
+        error={error}
+        ready={storage.ready}
+        saving={storage.saving}
+        onRetry={storage.retry}
+      />
       <div>
         <h2 className="text-xl font-bold">MMO Business Lab</h2>
         <p className="text-sm text-slate-600 mt-1">

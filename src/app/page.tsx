@@ -1,48 +1,26 @@
 import { CommandCenterClient } from '@/components/CommandCenterClient';
-import { fetchServerFxRates } from '@/lib/fx-server';
-import type { RegionCode, TabId } from '@/types/mmo';
-
-const VALID_REGIONS: RegionCode[] = ['US', 'EU', 'UK', 'CA', 'AU'];
-const VALID_TABS: TabId[] = [
-  'workspace',
-  'finance',
-  'mmo',
-  'automation',
-  'forecast',
-  'supply',
-  'overview',
-  'marketing',
-  'skus',
-  'analytics',
-  'tax',
-  'playbook',
-  'sync',
-];
+import { DEFAULT_FX_RATES } from '@/lib/market-data';
+import { navigationFromParams } from '@/lib/navigation';
+import { aiConfiguration } from '@/lib/server/ai-session';
 
 interface HomePageProps {
   searchParams: Promise<{
-    region?: string;
-    tab?: string;
+    region?: string | string[];
+    tab?: string | string[];
   }>;
 }
-
 export default async function HomePage({ searchParams }: HomePageProps) {
-  const params = await searchParams;
-  const rawRegion = (params.region || 'US').toUpperCase() as RegionCode;
-  const rawTab = (params.tab || 'overview').toLowerCase() as TabId;
-
-  const initialRegion: RegionCode = VALID_REGIONS.includes(rawRegion) ? rawRegion : 'US';
-  const initialTab: TabId = VALID_TABS.includes(rawTab) ? rawTab : 'overview';
-
-  const initialFx = await fetchServerFxRates(3600);
-  const aiConfigured = Boolean(process.env.GEMINI_API_KEY);
-
+  const { region, tab } = navigationFromParams(await searchParams);
   return (
     <CommandCenterClient
-      initialFx={initialFx}
-      initialRegion={initialRegion}
-      initialTab={initialTab}
-      aiConfigured={aiConfigured}
+      initialFx={{
+        rates: DEFAULT_FX_RATES,
+        isLive: false,
+        updatedAt: 'Bộ tham chiếu; đang tải tỷ giá độc lập.',
+      }}
+      initialRegion={region}
+      initialTab={tab}
+      aiConfigured={aiConfiguration().enabled}
     />
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   ChevronDown,
@@ -12,6 +12,8 @@ import { CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   analyzeProduct,
+  reviewKey,
+  productFingerprint,
   isReviews,
   STAGES,
   STATUS_LABELS,
@@ -25,6 +27,10 @@ import type {
   TabId,
   TimeMode,
 } from '@/types/mmo';
+import type { ViewFilters } from '@/lib/navigation';
+import { Pagination, usePagedItems } from '@/components/ui/Pagination';
+import { StorageStatus } from './StorageStatus';
+import { isViews, type SavedView } from '@/lib/workspace-schema';
 import { ResearchJournal } from './ResearchJournal';
 import { DataBadge } from './DataBadge';
 
@@ -39,19 +45,9 @@ interface Props {
   onWatch: (id: string) => void;
   onCalculate: (sku: SkuItem) => void;
   onNavigate: (tab: TabId) => void;
+  onCaptureView?: () => ViewFilters;
+  onApplyView?: (filters: ViewFilters) => void;
 }
-type View = { name: string; query: string; mode: string };
-const isViews = (v: unknown): v is View[] =>
-  Array.isArray(v) &&
-  v.length <= 20 &&
-  v.every(
-    (x) =>
-      x &&
-      typeof x.name === 'string' &&
-      typeof x.query === 'string' &&
-      ['all', 'watch', 'blocked', 'review'].includes(x.mode)
-  );
-
 export function IntelligenceWorkspace({
   skus,
   region,
@@ -63,18 +59,36 @@ export function IntelligenceWorkspace({
   onWatch,
   onCalculate,
   onNavigate,
+  onCaptureView,
+  onApplyView,
 }: Props) {
-  const [reviews, setReviews, storageError] = useLocalWorkspace<Reviews>(
-    'marpilot_reviews_v1',
-    {},
-    isReviews
-  );
-  const [views, setViews, viewError] = useLocalWorkspace<View[]>(
+  const [reviews, setReviews, storageError, reviewStorage] =
+    useLocalWorkspace<Reviews>('marpilot_reviews_v1', {}, isReviews);
+  const [views, setViews, viewError] = useLocalWorkspace<SavedView[]>(
     'marpilot_views_v1',
     [],
     isViews
   );
   const [selectedId, setSelectedId] = useState('');
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const media = matchMedia('(min-width: 1280px)');
+    const update = () => {
+      setWide(media.matches);
+      if (media.matches) setInspectorOpen(false);
+    };
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setInspectorOpen(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, []);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('all');
   const [viewName, setViewName] = useState('');
@@ -87,7 +101,7 @@ export function IntelligenceWorkspace({
         analysis: analyzeProduct(
           sku,
           { region, tier: activeTier, timeMode, quarter, month },
-          reviews[String(sku.id)]
+          reviews[reviewKey(sku.id, region)]
         ),
       })),
     [skus, region, activeTier, timeMode, quarter, month, reviews]
@@ -113,7 +127,7 @@ export function IntelligenceWorkspace({
   const selected =
     visible.find((p) => String(p.sku.id) === selectedId) ?? visible[0];
   const review = selected
-    ? (reviews[String(selected.sku.id)] ?? {
+    ? (reviews[reviewKey(selected.sku.id, region)] ?? {
         stage: 0,
         safety: 'pending' as const,
         note: '',
@@ -122,15 +136,43 @@ export function IntelligenceWorkspace({
     : null;
   function updateReview(patch: Partial<NonNullable<typeof review>>) {
     if (!selected || !review) return;
-    setReviews((prev) => ({
-      ...prev,
-      [String(selected.sku.id)]: {
-        ...review,
-        ...patch,
-        updatedAt: new Date().toISOString(),
-      },
-    }));
+    void setReviews((prev) => {
+      const key = reviewKey(selected.sku.id, region);
+      const current = prev[key] ?? review;
+      if (patch.safety === 'clear' && !current.note.trim())
+        throw new Error('Cần ghi bằng chứng trước khi xác nhận đã rà soát.');
+      if (
+        patch.stage !== undefined &&
+        patch.stage >= 3 &&
+        !analyzeProduct(
+          selected.sku,
+          { region, tier: activeTier, timeMode, quarter, month },
+          current
+        ).eligible
+      )
+        throw new Error(
+          'Dữ liệu hoặc đánh giá vừa thay đổi; cần rà soát lại trước khi chuyển giai đoạn.'
+        );
+      return {
+        ...prev,
+        [key]: {
+          ...current,
+          ...patch,
+          market: region,
+          productFingerprint:
+            patch.safety === 'clear'
+              ? productFingerprint(selected.sku)
+              : current.productFingerprint,
+          expiresAt:
+            patch.safety === 'clear'
+              ? new Date(Date.now() + 30 * 86400000).toISOString()
+              : current.expiresAt,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    });
   }
+  const paging = usePagedItems(visible, `${query}:${mode}:${sort}:${region}`);
   const money = (v: number) =>
     v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
   return (
@@ -181,7 +223,9 @@ export function IntelligenceWorkspace({
               key={label}
               className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3"
             >
-              <div className="text-[11px] font-medium text-slate-300">{label}</div>
+              <div className="text-[11px] font-medium text-slate-300">
+                {label}
+              </div>
               <div className="mt-1 text-2xl font-bold mono">{value}</div>
             </div>
           ))}
@@ -193,11 +237,12 @@ export function IntelligenceWorkspace({
         giá vốn hải quan, chưa gồm VAT/GST, thuế doanh nghiệp và toàn bộ chi phí
         cố định. Chọn một sản phẩm để xem phương pháp và phần dữ liệu còn thiếu.
       </div>
-      {(storageError || viewError) && (
-        <p role="alert" className="text-sm text-rose-700">
-          {storageError || viewError}
-        </p>
-      )}
+      <StorageStatus
+        error={storageError || viewError}
+        ready={reviewStorage.ready}
+        saving={reviewStorage.saving}
+        onRetry={reviewStorage.retry}
+      />
       <section className="enterprise-card rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap gap-2 items-center">
           <SlidersHorizontal className="h-4 w-4 text-teal-600 shrink-0" />
@@ -230,7 +275,7 @@ export function IntelligenceWorkspace({
             onChange={(val) => setSort(val as typeof sort)}
             options={[
               { value: 'score', label: 'Điểm cơ hội ↓' },
-              { value: 'confidence', label: 'Độ tin cậy ↓' },
+              { value: 'confidence', label: 'Mức đầy đủ đầu vào ↓' },
               { value: 'margin', label: 'Biên đóng góp ↓' },
             ]}
           />
@@ -247,11 +292,21 @@ export function IntelligenceWorkspace({
           <button
             type="button"
             className="workspace-button h-9"
-            disabled={!viewName.trim() || views.length >= 20}
+            disabled={
+              !viewName.trim() ||
+              (views.length >= 20 &&
+                !views.some((view) => view.name === viewName.trim()))
+            }
             onClick={() => {
               setViews((prev) => [
                 ...prev.filter((v) => v.name !== viewName.trim()),
-                { name: viewName.trim(), query, mode },
+                {
+                  name: viewName.trim(),
+                  query,
+                  mode,
+                  sort,
+                  filters: onCaptureView?.(),
+                },
               ]);
               setViewName('');
             }}
@@ -269,6 +324,8 @@ export function IntelligenceWorkspace({
                 onClick={() => {
                   setQuery(v.query);
                   setMode(v.mode);
+                  if (v.sort) setSort(v.sort as typeof sort);
+                  if (v.filters) onApplyView?.(v.filters);
                 }}
               >
                 {v.name}
@@ -300,8 +357,8 @@ export function IntelligenceWorkspace({
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Điểm cơ hội chuẩn hóa trên các yếu tố có dữ liệu; độ tin cậy đánh
-                giá riêng.
+                Điểm cơ hội chuẩn hóa trên các yếu tố có dữ liệu; mức đầy đủ đầu
+                vào đánh giá riêng.
               </p>
             </div>
           </div>
@@ -324,13 +381,16 @@ export function IntelligenceWorkspace({
                 </tr>
               </thead>
               <tbody>
-                {visible.map(({ sku, analysis }) => {
+                {paging.items.map(({ sku, analysis }) => {
                   const isSelected = selected?.sku.id === sku.id;
                   const isSaved = savedIds.includes(String(sku.id));
                   return (
                     <tr
                       key={sku.id}
-                      onClick={() => setSelectedId(String(sku.id))}
+                      onClick={() => {
+                        setSelectedId(String(sku.id));
+                        if (!wide) setInspectorOpen(true);
+                      }}
                       className={`border-t border-slate-100 cursor-pointer transition-colors ${
                         isSelected
                           ? 'bg-teal-50/80 ring-1 ring-inset ring-teal-500/30'
@@ -343,6 +403,7 @@ export function IntelligenceWorkspace({
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedId(String(sku.id));
+                            if (!wide) setInspectorOpen(true);
                           }}
                           className="text-left font-semibold text-slate-900 hover:text-teal-700 cursor-pointer"
                         >
@@ -363,7 +424,9 @@ export function IntelligenceWorkspace({
                       </td>
                       <td
                         className={`px-3 py-3 text-right mono font-semibold ${
-                          analysis.metrics.profit <= 0 ? 'text-rose-700' : 'text-teal-700'
+                          analysis.metrics.profit <= 0
+                            ? 'text-rose-700'
+                            : 'text-teal-700'
                         }`}
                       >
                         {analysis.metrics.marginPct.toFixed(1)}%
@@ -380,7 +443,9 @@ export function IntelligenceWorkspace({
                         >
                           <Star
                             className={`h-4 w-4 ${
-                              isSaved ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
+                              isSaved
+                                ? 'fill-amber-400 text-amber-500'
+                                : 'text-slate-400'
                             }`}
                           />
                         </button>
@@ -397,14 +462,31 @@ export function IntelligenceWorkspace({
               </p>
             )}
           </div>
+          <Pagination {...paging} />
         </section>
+        {inspectorOpen && !wide && (
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/60"
+            aria-hidden="true"
+            onClick={() => setInspectorOpen(false)}
+          />
+        )}
         {selected && review ? (
           <aside
-            className="enterprise-card rounded-2xl overflow-hidden min-w-0 flex flex-col xl:h-[780px]"
+            className={`enterprise-card rounded-2xl overflow-hidden min-w-0 flex-col xl:h-[780px] ${inspectorOpen && !wide ? 'fixed inset-3 z-50 flex max-h-[calc(100dvh-24px)]' : 'hidden xl:flex'}`}
+            role={inspectorOpen && !wide ? 'dialog' : undefined}
+            aria-modal={inspectorOpen && !wide ? true : undefined}
             aria-label="Chi tiết sản phẩm"
           >
             <div className="p-4 sm:p-5 border-b border-slate-200 shrink-0 space-y-4">
               <div>
+                <button
+                  type="button"
+                  className="workspace-button xl:hidden self-end mb-2"
+                  onClick={() => setInspectorOpen(false)}
+                >
+                  Đóng chi tiết
+                </button>
                 <p className="text-[10px] font-bold tracking-widest text-teal-700 mono uppercase">
                   PRODUCT INSPECTOR
                 </p>
@@ -443,9 +525,16 @@ export function IntelligenceWorkspace({
                       : 'Không thể hòa vốn',
                   ],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-                    <div className="text-[10px] font-medium text-slate-500">{label}</div>
-                    <div className="mt-0.5 font-bold mono text-sm text-slate-900">{value}</div>
+                  <div
+                    key={label}
+                    className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5"
+                  >
+                    <div className="text-[10px] font-medium text-slate-500">
+                      {label}
+                    </div>
+                    <div className="mt-0.5 font-bold mono text-sm text-slate-900">
+                      {value}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -458,7 +547,10 @@ export function IntelligenceWorkspace({
               </button>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
-              <details open className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+              <details
+                open
+                className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
+              >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
                   <span>Điểm số & phương pháp</span>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
@@ -481,46 +573,61 @@ export function IntelligenceWorkspace({
                   ))}
                   <p className="text-[11px] text-slate-500 leading-5 pt-1 border-t border-slate-200/70">
                     Điểm = Σ(điểm × trọng số) / tổng trọng số có dữ liệu. Biên:
-                    chặn trong 0–100 từ biên % × 2; tăng trưởng: chặn từ 50 + YoY;
-                    cạnh tranh: thấp 80, vừa 50, cao 20. Chưa hiệu chỉnh bằng kết
-                    quả kinh doanh.
+                    chặn trong 0–100 từ biên % × 2; tăng trưởng: chặn từ 50 +
+                    YoY; cạnh tranh: thấp 80, vừa 50, cao 20. Chưa hiệu chỉnh
+                    bằng kết quả kinh doanh.
                   </p>
                 </div>
               </details>
-              <details open className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+              <details
+                open
+                className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
+              >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
                   <span>Nguồn dữ liệu</span>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
                 <dl className="mt-3 space-y-2.5 text-xs">
                   <div>
-                    <dt className="text-[11px] font-semibold text-slate-500">Trạng thái / đơn vị</dt>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      Trạng thái / đơn vị
+                    </dt>
                     <dd className="text-slate-800">
                       {STATUS_LABELS[selected.analysis.provenance.status]} · USD
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-slate-500">Nguồn</dt>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      Nguồn
+                    </dt>
                     <dd className="break-words text-slate-800">
                       {selected.analysis.provenance.source}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-slate-500">Thu thập</dt>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      Thu thập
+                    </dt>
                     <dd className="text-slate-800">
                       {selected.analysis.provenance.collectedAt ??
                         'Chưa ghi nhận'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-slate-500">Phương pháp</dt>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      Phương pháp
+                    </dt>
                     <dd className="leading-5 text-slate-800">
                       {selected.analysis.provenance.method}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] font-semibold text-slate-500">Bằng chứng / giả định</dt>
-                    <dd className="leading-5 text-slate-800">{selected.sku.evidence}</dd>
+                    <dt className="text-[11px] font-semibold text-slate-500">
+                      Bằng chứng / giả định
+                    </dt>
+                    <dd className="leading-5 text-slate-800">
+                      {selected.sku.evidence}
+                    </dd>
                   </div>
                 </dl>
               </details>
@@ -531,11 +638,16 @@ export function IntelligenceWorkspace({
                 retailPrice={selected.analysis.metrics.price}
                 dutyPct={selected.analysis.metrics.dutyPct}
               />
-              <div className="border-t border-slate-200 pt-4 space-y-3">
+              <fieldset
+                disabled={!reviewStorage.ready}
+                className="min-w-0 border-t border-slate-200 pt-4 space-y-3"
+              >
                 <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
                   Kiểm chứng & vòng đời triển khai
                 </h4>
-                <p className="text-xs text-slate-600 leading-5">{selected.sku.barrier}</p>
+                <p className="text-xs text-slate-600 leading-5">
+                  {selected.sku.barrier}
+                </p>
                 <textarea
                   aria-label="Ghi chú kiểm chứng"
                   className="workspace-input w-full min-h-20"
@@ -576,7 +688,7 @@ export function IntelligenceWorkspace({
                     const stage = Number(val);
                     if (stage >= 3 && !selected.analysis.eligible) {
                       setMessage(
-                        'Chưa đủ điều kiện: cần dữ liệu tin cậy ≥60%, biên dương và hoàn tất rà soát rủi ro.'
+                        'Chưa đủ điều kiện: cần dữ liệu đầy đủ ≥60%, ngày quan sát còn hiệu lực, biên dương và hoàn tất rà soát rủi ro.'
                       );
                       return;
                     }
@@ -590,14 +702,18 @@ export function IntelligenceWorkspace({
                 />
                 <p className="text-[11px] text-slate-500 leading-5">
                   Rà soát thủ công không tự nâng trạng thái thành dữ liệu đã đối
-                  chiếu. Đây là kế hoạch nội bộ, không tự đăng bán hoặc chi tiền.
+                  chiếu. Đây là kế hoạch nội bộ, không tự đăng bán hoặc chi
+                  tiền.
                 </p>
                 {message && (
-                  <p role="status" className="text-xs text-amber-700 font-medium">
+                  <p
+                    role="status"
+                    className="text-xs text-amber-700 font-medium"
+                  >
                     {message}
                   </p>
                 )}
-              </div>
+              </fieldset>
             </div>
           </aside>
         ) : (

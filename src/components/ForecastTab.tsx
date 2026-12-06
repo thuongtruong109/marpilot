@@ -1,11 +1,26 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { ChartConfiguration } from 'chart.js';
-import { Download, TrendingUp, Wallet, ShieldAlert, Layers } from 'lucide-react';
+import {
+  Download,
+  TrendingUp,
+  Wallet,
+  ShieldAlert,
+  Layers,
+} from 'lucide-react';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { CustomSlider, SegmentedControl } from '@/components/ui/CustomControls';
-import { buildTwelveMonthForecast, getEffectiveSkuMetrics } from '@/lib/calculations';
+import {
+  buildTwelveMonthForecast,
+  getEffectiveSkuMetrics,
+} from '@/lib/calculations';
+import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
+import {
+  DEFAULT_FORECAST,
+  isForecastSettings,
+} from '@/lib/simulation-settings';
+import { StorageStatus } from './workspace/StorageStatus';
 import { REGION_INFO } from '@/lib/market-data';
 import type { PriceTier, RegionCode, SkuItem } from '@/types/mmo';
 
@@ -15,44 +30,148 @@ interface ForecastTabProps {
   activeTier: PriceTier | null;
 }
 
-export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabProps) {
-  const [dutyPct, setDutyPct] = useState(12);
-  const [startOrders, setStartOrders] = useState(450);
-  const [monthlyGrowthPct, setMonthlyGrowthPct] = useState(14);
-  const [aov, setAov] = useState(59.99);
-  const [cogsPct, setCogsPct] = useState(23);
-  const [fulfillPerOrder, setFulfillPerOrder] = useState(5.5);
-  const [adsPct, setAdsPct] = useState(22);
-  const [platformFeePct, setPlatformFeePct] = useState(14);
-  const [returnPct, setReturnPct] = useState(4.5);
-  const [gatewayReservePct, setGatewayReservePct] = useState(8);
-  const [fixedOpexMonthly, setFixedOpexMonthly] = useState(2500);
-  const [scenario, setScenario] = useState<'base' | 'aggressive' | 'conservative'>('base');
-
-  function applyScenario(next: 'base' | 'aggressive' | 'conservative') {
-    setScenario(next);
-    if (next === 'aggressive') {
-      setStartOrders(800);
-      setMonthlyGrowthPct(20);
-      setAdsPct(24);
-      setGatewayReservePct(10);
-    } else if (next === 'conservative') {
-      setStartOrders(250);
-      setMonthlyGrowthPct(8);
-      setAdsPct(19);
-      setGatewayReservePct(5);
-    } else {
-      setStartOrders(450);
-      setMonthlyGrowthPct(14);
-      setAdsPct(22);
-      setGatewayReservePct(8);
-    }
+export function ForecastTab({
+  filteredSkus,
+  region,
+  activeTier,
+}: ForecastTabProps) {
+  const [settings, saveSettings, error, storage] = useLocalWorkspace(
+    'marpilot_forecast_v1',
+    DEFAULT_FORECAST,
+    isForecastSettings
+  );
+  const {
+    startOrders,
+    monthlyGrowthPct,
+    aov,
+    cogsPct,
+    fulfillPerOrder,
+    adsPct,
+    platformFeePct,
+    returnPct,
+    gatewayReservePct,
+    fixedOpexMonthly,
+    dutyPct,
+    initialCash,
+    reserveMonths,
+    scenario,
+  } = settings;
+  const setStartOrders = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      startOrders: value,
+      scenario: 'custom',
+    }));
+  const setMonthlyGrowthPct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      monthlyGrowthPct: value,
+      scenario: 'custom',
+    }));
+  const setAov = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      aov: value,
+      scenario: 'custom',
+    }));
+  const setCogsPct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      cogsPct: value,
+      scenario: 'custom',
+    }));
+  const setFulfillPerOrder = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      fulfillPerOrder: value,
+      scenario: 'custom',
+    }));
+  const setAdsPct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      adsPct: value,
+      scenario: 'custom',
+    }));
+  const setPlatformFeePct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      platformFeePct: value,
+      scenario: 'custom',
+    }));
+  const setReturnPct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      returnPct: value,
+      scenario: 'custom',
+    }));
+  const setGatewayReservePct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      gatewayReservePct: value,
+      scenario: 'custom',
+    }));
+  const setFixedOpexMonthly = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      fixedOpexMonthly: value,
+      scenario: 'custom',
+    }));
+  const setDutyPct = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      dutyPct: value,
+      scenario: 'custom',
+    }));
+  const setInitialCash = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      initialCash: value,
+      scenario: 'custom',
+    }));
+  const setReserveMonths = (value: number) =>
+    saveSettings((previous) => ({
+      ...previous,
+      reserveMonths: value,
+      scenario: 'custom',
+    }));
+  function applyScenario(
+    next: 'base' | 'aggressive' | 'conservative' | 'custom'
+  ) {
+    if (next === 'custom') return;
+    const values =
+      next === 'aggressive'
+        ? {
+            startOrders: 800,
+            monthlyGrowthPct: 20,
+            adsPct: 24,
+            gatewayReservePct: 10,
+          }
+        : next === 'conservative'
+          ? {
+              startOrders: 250,
+              monthlyGrowthPct: 8,
+              adsPct: 19,
+              gatewayReservePct: 5,
+            }
+          : {
+              startOrders: 450,
+              monthlyGrowthPct: 14,
+              adsPct: 22,
+              gatewayReservePct: 8,
+            };
+    void saveSettings((previous) => ({
+      ...previous,
+      ...values,
+      scenario: next,
+    }));
   }
 
   const rows = useMemo(
     () =>
       buildTwelveMonthForecast({
         dutyPct,
+        initialCash,
+        reserveMonths,
         startOrders,
         monthlyGrowthPct,
         aov,
@@ -67,6 +186,8 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
       }),
     [
       dutyPct,
+      initialCash,
+      reserveMonths,
       startOrders,
       monthlyGrowthPct,
       aov,
@@ -90,17 +211,41 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
     const endCash = rows[rows.length - 1]?.cumulativeCashflow || 0;
     const netMarginPct = rev > 0 ? (ebitda / rev) * 100 : 0;
     const blendedMer = ads > 0 ? rev / ads : 0;
-    return { rev, ebitda, ads, orders, peakWorkingCap, endCash, netMarginPct, blendedMer };
+    return {
+      rev,
+      ebitda,
+      ads,
+      orders,
+      peakWorkingCap,
+      endCash,
+      netMarginPct,
+      blendedMer,
+    };
   }, [rows]);
 
+  const minimumCash = Math.min(
+    initialCash,
+    ...rows.map((row) => row.closingCash)
+  );
+  const additionalCapital = Math.max(0, -minimumCash);
+  const firstShortfall =
+    initialCash < 0 ? 0 : rows.findIndex((row) => row.closingCash < 0);
+  const runway =
+    firstShortfall === -1
+      ? 'Ít nhất 12 tháng'
+      : `${firstShortfall} tháng trọn vẹn`;
   const portfolioBenchmark = useMemo(() => {
     if (!filteredSkus.length) return null;
     const avgM =
-      filteredSkus.reduce((a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).marginPct, 0) /
-      filteredSkus.length;
+      filteredSkus.reduce(
+        (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).marginPct,
+        0
+      ) / filteredSkus.length;
     const avgP =
-      filteredSkus.reduce((a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).price, 0) /
-      filteredSkus.length;
+      filteredSkus.reduce(
+        (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).price,
+        0
+      ) / filteredSkus.length;
     return { avgM, avgP };
   }, [filteredSkus, region, activeTier]);
 
@@ -200,7 +345,9 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
         ].join(',')
       ),
     ];
-    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\ufeff' + lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -211,7 +358,81 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
 
   return (
     <div className="space-y-4">
-      <label className="workspace-label">Thuế NK giả định (% giá vốn; chưa gồm VAT/GST)<input className="workspace-input max-w-40" type="number" min={0} max={100} step={0.1} value={dutyPct} onChange={e => setDutyPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></label>
+      <StorageStatus
+        error={error}
+        ready={storage.ready}
+        saving={storage.saving}
+        onRetry={storage.retry}
+      />
+      <div className="enterprise-card rounded-2xl p-4 grid sm:grid-cols-2 gap-3">
+        <label className="workspace-label">
+          Tiền mặt đầu kỳ USD
+          <input
+            type="number"
+            className="workspace-input"
+            step="0.01"
+            value={initialCash}
+            onChange={(event) => setInitialCash(Number(event.target.value))}
+          />
+        </label>
+        <label className="workspace-label">
+          Tháng giữ dự phòng thanh toán
+          <input
+            type="number"
+            className="workspace-input"
+            min={0}
+            max={12}
+            step={1}
+            value={reserveMonths}
+            onChange={(event) =>
+              setReserveMonths(
+                Math.min(
+                  12,
+                  Math.max(0, Math.round(Number(event.target.value)))
+                )
+              )
+            }
+          />
+        </label>
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {[
+          ['Tiền mặt thấp nhất', `$${minimumCash.toFixed(2)}`],
+          [
+            'Vốn bổ sung tối thiểu để không âm tiền',
+            `$${additionalCapital.toFixed(2)}`,
+          ],
+          ['Runway theo kịch bản', runway],
+          [
+            'Dự phòng còn bị giữ cuối kỳ',
+            `$${(rows.at(-1)?.reserveBalance ?? 0).toFixed(2)}`,
+          ],
+        ].map(([label, value]) => (
+          <div key={label} className="enterprise-card rounded-xl p-4">
+            <p className="text-xs text-slate-500">{label}</p>
+            <p className="mt-2 text-sm font-bold mono">{value}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-slate-500">
+        Vốn bổ sung đo thiếu hụt tiền tích lũy; buffer vốn lưu động là chỉ số
+        riêng. Mô hình chưa bao gồm công nợ và lịch tồn kho thực tế. Số dư tiền
+        phản ánh tiền đầu kỳ và dự phòng thanh toán.
+      </p>
+      <label className="workspace-label">
+        Thuế NK giả định (% giá vốn; chưa gồm VAT/GST)
+        <input
+          className="workspace-input max-w-40"
+          type="number"
+          min={0}
+          max={100}
+          step={0.1}
+          value={dutyPct}
+          onChange={(e) =>
+            setDutyPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))
+          }
+        />
+      </label>
       {/* Top KPI Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="enterprise-card rounded-2xl p-4">
@@ -223,7 +444,8 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             ${Math.round(totals.rev).toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            {totals.orders.toLocaleString()} đơn · MER {totals.blendedMer.toFixed(2)}x
+            {totals.orders.toLocaleString()} đơn · MER{' '}
+            {totals.blendedMer.toFixed(2)}x
           </div>
         </div>
 
@@ -240,7 +462,9 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             ${Math.round(totals.ebitda).toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Biên EBITDA: <strong className="mono">{totals.netMarginPct.toFixed(1)}%</strong> · Thuế NK giả định {dutyPct}% giá vốn
+            Biên EBITDA:{' '}
+            <strong className="mono">{totals.netMarginPct.toFixed(1)}%</strong>{' '}
+            · Thuế NK giả định {dutyPct}% giá vốn
           </div>
         </div>
 
@@ -253,7 +477,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             ${Math.round(totals.peakWorkingCap).toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Đã tính Rolling Reserve {gatewayReservePct}% (90 ngày)
+            Đã tính Rolling Reserve {gatewayReservePct}% ({reserveMonths} tháng)
           </div>
         </div>
 
@@ -297,6 +521,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
                 { value: 'conservative', label: 'An toàn' },
                 { value: 'base', label: 'Chuẩn' },
                 { value: 'aggressive', label: 'Scale' },
+                { value: 'custom', label: 'Tùy chỉnh' },
               ]}
             />
           </div>
@@ -305,7 +530,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             <CustomSlider
               label="Đơn hàng tháng đầu (T1)"
               value={startOrders}
-              min={100}
+              min={0}
               max={3000}
               step={50}
               displayValue={`${startOrders} đơn`}
@@ -314,10 +539,10 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             <CustomSlider
               label="Tăng trưởng đơn/tháng"
               value={monthlyGrowthPct}
-              min={0}
+              min={-100}
               max={35}
               step={1}
-              displayValue={`+${monthlyGrowthPct}%/tháng`}
+              displayValue={`${monthlyGrowthPct >= 0 ? '+' : ''}${monthlyGrowthPct}%/tháng`}
               onChange={setMonthlyGrowthPct}
               accent="indigo"
             />
@@ -391,7 +616,8 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
                 Dự phóng Doanh thu, EBITDA &amp; Dòng tiền 12 Tháng ({region})
               </h2>
               <p className="text-xs text-slate-500">
-                Đã khấu trừ thuế NK giả định {dutyPct}% trên giá vốn, Phí sàn {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
+                Đã khấu trừ thuế NK giả định {dutyPct}% trên giá vốn, Phí sàn{' '}
+                {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
               </p>
             </div>
             <button
@@ -416,7 +642,8 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
               Sổ cái P&amp;L &amp; Dòng tiền Chi tiết theo Tháng
             </h3>
             <p className="text-xs text-slate-500">
-              Theo dõi điểm hòa vốn dòng tiền và nhu cầu vốn lưu động khi tăng tốc quy mô
+              Theo dõi điểm hòa vốn dòng tiền và nhu cầu vốn lưu động khi tăng
+              tốc quy mô
             </p>
           </div>
         </div>
@@ -437,8 +664,13 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             </thead>
             <tbody className="divide-y divide-slate-100 mono">
               {rows.map((r) => (
-                <tr key={r.month} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-2.5 pr-3 font-bold text-slate-900">{r.label}</td>
+                <tr
+                  key={r.month}
+                  className="hover:bg-slate-50/80 transition-colors"
+                >
+                  <td className="py-2.5 pr-3 font-bold text-slate-900">
+                    {r.label}
+                  </td>
                   <td className="py-2.5 pr-3">{r.orders.toLocaleString()}</td>
                   <td className="py-2.5 pr-3 font-semibold text-slate-900">
                     ${Math.round(r.grossRevenue).toLocaleString()}
@@ -454,7 +686,9 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
                   </td>
                   <td
                     className={`py-2.5 pr-3 font-bold ${
-                      r.operatingProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                      r.operatingProfit >= 0
+                        ? 'text-emerald-700'
+                        : 'text-rose-700'
                     }`}
                   >
                     ${Math.round(r.operatingProfit).toLocaleString()}

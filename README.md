@@ -1,90 +1,81 @@
 # MarPilot Ultimate
 
-Workspace nghiên cứu sản phẩm, marketing và quản trị dòng tiền, xây dựng trên Next.js App Router, React và TypeScript. Giao diện tiếng Việt, hỗ trợ US, EU, UK, CA và AU.
+Workspace nghiên cứu sản phẩm, marketing và quản trị tiền mặt trên Next.js, React và TypeScript. Giao diện tiếng Việt; hỗ trợ phân tích US, EU, UK, CA và AU. Tiền nhập liệu và sổ thu chi hiện dùng USD.
 
-## Chạy ứng dụng
+## Chạy và kiểm tra
+
+Dùng Node.js 24 và npm; `package-lock.json` là lockfile chính thức.
 
 ```sh
-npm install
+npm ci
 npm run dev
-```
-
-Sao chép `.env.example` thành `.env.local` khi cần AI. Cấu hình `GEMINI_API_KEY`, tùy chọn `GEMINI_MODEL` và `APP_URL` bằng URL triển khai thật. Khóa AI chỉ được đọc ở máy chủ. Model mặc định hiện có là `gemini-4-hydrogen`; xem [danh sách model chính thức](https://aistudio.google.com/docs/models) trước khi đổi.
-
-```sh
 npm run lint
 npm test
 npm run build
 npm run start
 ```
 
-`lint` hiện là kiểm tra TypeScript. Nếu môi trường Windows chặn socket nội bộ của Turbopack, dùng `npm run build -- --webpack`. Không cần đổi cấu hình production. Bản Bun cũ có thể chưa đọc được `bun.lock` phiên bản 2; không tự hạ định dạng lockfile.
+`lint` kiểm tra TypeScript. Build dùng Webpack. Chạy kiểm thử Chromium trên một bản production riêng, không dùng chung `.next` với máy chủ dev:
 
-## Những gì hoạt động trong bản nâng cấp
+```sh
+npx playwright install chromium
+npm run test:e2e
+```
 
-| Phần | Hành vi hiện có |
-| --- | --- |
-| Command Center | Danh mục và inspector song song, tìm kiếm, sắp xếp, theo dõi và lưu truy vấn/trạng thái dưới dạng góc nhìn |
-| Product Intelligence | Điểm cơ hội có công thức và tỷ lệ trọng số có dữ liệu; độ tin cậy tách riêng; nguồn, phương pháp, thời điểm và trạng thái; nhật ký báo giá nhà cung cấp/giá đối thủ gắn theo sản phẩm và thị trường |
-| Risk & Operations | Ghi bằng chứng rà soát, đánh dấu rủi ro nghiêm trọng, quản lý giai đoạn; yêu cầu biên dương, độ tin cậy từ 60%, dữ liệu không mô phỏng/cũ và ghi chú rà soát trước giai đoạn test |
-| Financial Intelligence | Sổ thu chi USD theo dự án, số dư mở sổ, lọc tháng/dự án, đánh dấu đối soát, xuất CSV; mô phỏng vị thế giới hạn bằng vốn |
-| P&L | Unit economics và dự báo 12 tháng; thuế NK trên trị giá hải quan, giữ đúng chi phí bằng 0, tách lợi nhuận khỏi tiền dự phòng được giữ/giải phóng |
-| Marketing | Phễu chỉnh sửa được và phễu từ báo cáo nhập; tỷ lệ chuyển đổi, bỏ giỏ và điểm rơi; không tạo dữ liệu cho sự kiện thiếu |
-| MMO | Mô phỏng Affiliate, Digital Product/POD và SaaS: EPC, lợi nhuận, MRR, ARR run rate, LTV, hoàn CAC |
-| Quy tắc | Tạo/sửa/bật/tắt điều kiện theo biên, độ tin cậy hoặc điểm; chạy thủ công, xem và xuất kết quả tại thời điểm chạy |
-| Data Hub | CSV/JSON tối đa 5 MB và 10.000 dòng; kiểm tra số, báo lỗi, khử trùng theo tên/nền tảng, giữ chi phí nhập; sao lưu/khôi phục JSON phiên bản 2 |
-| Điều hướng | Ctrl/⌘ K mở lệnh nhanh; ↑/↓ chọn, Enter mở, Esc đóng; `/` tập trung ô tìm kiếm; deep link cho toàn bộ phân hệ |
+Nếu đã có Chromium tương thích, đặt `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` bằng đường dẫn executable. CI cài dependency bằng `npm ci`, kiểm tra kiểu, chạy unit test, build và kiểm thử trình duyệt. Kết quả lỗi nằm trong `test-results/playwright/`; mã nguồn được dựng tạm tại `test-results/browser-app/`.
 
-## Quy ước dữ liệu và tài chính
+## Lưu trữ, sao lưu và phục hồi
 
-- Danh mục tích hợp, benchmark, mùa vụ và phần lớn số liệu phân tích cũ là mô phỏng/tham khảo, chưa phải dữ liệu kinh doanh quan sát trực tiếp. Điểm tốt không có nghĩa bằng chứng tốt.
-- Các trạng thái hỗ trợ: verified, observed, estimated, forecast, manual, simulated, stale, unavailable. Danh mục gốc mặc định simulated; tệp nhập là manual; ý tưởng AI là estimated. Dữ liệu quá 30 ngày kể từ thời điểm thu thập được đánh dấu stale trong inspector và giảm độ tin cậy còn tối đa 30%.
-- Điểm cơ hội = tổng điểm nhân trọng số / tổng trọng số có dữ liệu. Trọng số: nhu cầu 20, biên 20, cạnh tranh 15, tăng trưởng 15, marketing 10, nguồn hàng 10, logistics 5, an toàn 5. Các phần thiếu hiển thị rõ, không được tự điền điểm cao. Công thức là heuristic chưa hiệu chỉnh thực nghiệm.
-- Độ tin cậy nhập tệp = 20 + 8 × số trường chi phí được cung cấp (COGS, fulfillment, ads, returns, platform); trần 60%. Đây là chỉ báo đầy đủ đầu vào, không phải xác suất thống kê hay xác nhận độc lập. Mô phỏng/AI không vượt 25% khi nhập lại.
-- Thuế NK mặc định 12% là giả định kịch bản, không phải biểu thuế quốc gia. Cơ sở mặc định là COGS, có thể cung cấp customsValue và dutyPct khi nhập sản phẩm. Mô phỏng theo phân khúc giá dùng COGS của phân khúc làm cơ sở. VAT/GST, thuế thu nhập, phí thanh toán cố định và các khoản ngoài đầu vào chưa được tự tính.
-- Đóng góp/đơn = giá bán − COGS − fulfillment − duty − phí nền tảng − dự phòng đổi trả − ads. Chưa phải lợi nhuận ròng sau toàn bộ chi phí. ROAS hòa vốn không xác định nếu đóng góp trước ads không dương.
-- Dự báo 12 tháng giả định reserve giữ ba tháng rồi giải phóng; cuối kỳ còn ba tháng reserve. Vốn lưu động là heuristic 75% chi phí hàng/fulfillment + 50% ads + reserve, chưa thay thế mô hình công nợ/tồn kho thực tế.
-- Sổ thu chi dùng cơ sở tiền mặt. Số dư tổng gồm mọi kỳ; thẻ tiền vào/ra dùng bộ lọc. Không nhập đồng thời doanh thu đơn và payout làm hai khoản thu cho cùng một dòng tiền.
-- Phễu phải dùng cùng kỳ, phạm vi và cửa sổ attribution; số sự kiện không đồng nghĩa số người dùng duy nhất. Định dạng số nhập dùng dấu chấm thập phân, có thể có dấu phẩy nhóm nghìn; giá trị mơ hồ như `12,50` bị từ chối.
-- FX chỉ nhận đủ năm tỷ giá dương và hữu hạn, base USD. Dữ liệu nhà cung cấp quá bảy ngày không gắn nhãn live. Mất kết nối dùng bộ tham chiếu có nhãn mô phỏng.
-- Báo cáo Census Q3/2026 đã đối chiếu ngày 06/12/2026 với [báo cáo gốc](https://www.census.gov/retail/ecommerce.html): 347,3 tỷ USD đã điều chỉnh mùa vụ, +10,4% YoY, tỷ trọng 17,9%. Điều này không xác nhận dự báo cả năm hoặc dữ liệu từng SKU.
+Dữ liệu nghiệp vụ dùng IndexedDB theo trình duyệt và origin. Mỗi lần sửa thực hiện đọc–sửa–ghi trong cùng transaction; tab cùng trình duyệt nhận thông báo cập nhật. Dữ liệu localStorage cũ được kiểm tra và di chuyển lần đầu; bản gốc được giữ lại. Các tùy chọn giao diện vẫn dùng localStorage.
 
-## Nhập và sao lưu
+Dữ liệu lỗi không bị tự ghi đè bằng danh sách trống. Giao dịch thứ 10.001 bị từ chối và giữ nguyên 10.000 giao dịch đã lưu. UI báo đang tải/lưu/lỗi; sổ thu chi hỗ trợ hoàn tác xóa. Danh sách lớn hiển thị theo trang 50 dòng.
 
-CSV sản phẩm cần `name,price`; tùy chọn `category,cogs,weightKg,fulfill,refPct,adsPct,returnEst,dutyPct,customsValue,trendYoY,ltvMult,platforms,evidence,angle,barrier`. `platforms` phân cách bằng dấu chấm phẩy. Các chi phí thiếu sử dụng giả định được ghi trong metadata. CSV hỗ trợ BOM, CRLF, dấu ngoặc kép và ô nhiều dòng; xuất dữ liệu người dùng có chống công thức bảng tính.
+Trong **Data & AI**, xuất backup JSON v3 để chuyển toàn bộ workspace sang trình duyệt khác. Khôi phục kiểm tra mọi phần trước khi ghi; các phần và điểm phục hồi cùng commit hoặc cùng hủy. Giữ năm điểm trước khôi phục gần nhất. Có thể tải điểm trước khôi phục hoặc bản phục hồi thô khi dữ liệu đang lỗi. Bản phục hồi thô dùng để chẩn đoán/cứu dữ liệu, không phải định dạng nhập trực tiếp.
 
-CSV quảng cáo nhận `spend,clicks,impressions,purchases,revenue,addToCart,checkouts` và một số tên cột Ads Manager tương đương. Các sự kiện không có trong tệp giữ trạng thái thiếu. Báo cáo chỉ có spend/purchases/revenue vẫn nhập được.
+Backup v3 phải đủ các phần; `null` đưa phần đó về mặc định. Vẫn nhận backup v2: phần không có giữ nguyên dữ liệu hiện tại, phần có `null` được xóa/đặt mặc định. Dữ liệu trình duyệt có thể mất khi xóa site data hoặc trình duyệt thu hồi bộ nhớ; backup tải xuống là bản sao độc lập cần giữ bên ngoài trình duyệt.
 
-Dùng **Data & AI → Tải xuống Backup JSON** để giữ danh mục tùy chỉnh, watchlist, checklist, cấu hình giá, lịch sử, reviews, sổ thu chi, quy tắc, nhật ký nguồn hàng/đối thủ và góc nhìn. Nạp lại tệp JSON phiên bản 2 để thay thế các phần tương ứng. Bản xuất cũng kèm danh mục tham khảo và FX tại thời điểm xuất; tỷ giá khi mở lại vẫn lấy từ máy chủ. CSV dùng để trao đổi bảng, JSON dùng để khôi phục workspace đầy đủ.
+## Quy ước nhập và chất lượng dữ liệu
 
-Dữ liệu lưu ở localStorage theo trình duyệt và origin, chưa đồng bộ giữa thiết bị. Các khóa cũ `mmo_cmd_*` được giữ để tương thích. Các phần mới dùng `marpilot_*_v1`. Hãy xuất bản sao khi cần chuyển môi trường.
+CSV/JSON bảng tối đa 5 MB và 10.000 dòng; backup tối đa 64 MB. CSV sản phẩm cần `name,price`; có thể thêm `currency,externalId,market,category,cogs,weightKg,fulfill,refPct,adsPct,returnEst,dutyPct,customsValue,trendYoY,ltvMult,platforms,evidence,angle,barrier,observed_at`. `platforms` phân cách bằng dấu chấm phẩy. Chỉ nhận USD hoặc tệp không khai báo tiền tệ; tiền tệ khác bị từ chối để tránh gán nhầm giá trị.
 
-## Cấu trúc mã
+Khử trùng ưu tiên mã sản phẩm ngoài + thị trường, nếu thiếu dùng danh tính tên/nền tảng đã chuẩn hóa. Xuất CSV giữ metadata nguồn của từng trường qua `provenance_json`; xuất rồi nhập lại không biến giá giả định thành đầu vào thủ công. Có hỗ trợ BOM, CRLF, ô nhiều dòng và chống công thức bảng tính trong dữ liệu người dùng xuất ra.
 
-- `src/lib/economics.ts`: công thức unit economics dùng chung.
-- `src/lib/calculations.ts`: lọc, mùa vụ, xuất danh mục và forecast.
-- `src/lib/csv.ts`, `data-import.ts`: đọc/ghi CSV, chuẩn hóa, kiểm tra và khử trùng nhập liệu.
-- `src/lib/intelligence.ts`: provenance, điểm cơ hội, reviews, điều kiện và risk gate.
-- `src/lib/finance.ts`: sổ tiền mặt, affiliate và quản trị vị thế.
-- `src/lib/workspace-*.ts`: lưu/khôi phục và kiểm tra dữ liệu workspace.
-- `src/hooks/useLocalWorkspace.ts`: hydrate và lưu dữ liệu sau mount, báo lỗi bộ nhớ.
-- `src/components/workspace/`: các phân hệ mới, palette, phễu và nhãn dữ liệu.
-- `src/app/api/ai/route.ts`: AI phía máy chủ, giới hạn đầu vào, timeout và kiểm tra kết quả có cấu trúc. Không gửi chi tiết lỗi nhà cung cấp về client.
+- Danh mục có sẵn là mô phỏng; AI chỉ đề xuất giả thuyết chưa được xác minh.
+- Chỉ báo **đầy đủ đầu vào** tách khỏi xác minh: 20 + 8 × số trường chi phí thực sự được cung cấp, tối đa 60%. Đây không phải xác suất hay chứng nhận dữ liệu đúng.
+- Thời điểm nhập không thay thế thời điểm quan sát. Dữ liệu quan sát quá 30 ngày bị đánh dấu cũ; tệp tự khai `verified/observed` được hạ về thủ công.
+- Điều kiện chuyển sang test yêu cầu dữ liệu thủ công đủ đầu vào, có thời điểm quan sát gần, biên dương và bằng chứng rà soát. Review gắn với thị trường, dấu vân tay sản phẩm và hạn 30 ngày; thay đổi dữ liệu liên quan yêu cầu rà soát lại. Đây là kiểm tra nội bộ, không chứng nhận tuân thủ pháp lý.
+- Điểm cơ hội là heuristic có trọng số theo phần có dữ liệu, chưa hiệu chỉnh bằng kết quả kinh doanh thực nghiệm.
 
-## Kiểm thử trình duyệt
+CSV quảng cáo nhận `spend,clicks,impressions,purchases,revenue,addToCart,checkouts`. Mỗi dòng cần spend rõ ràng. Chỉ số thiếu ở bất kỳ dòng nào không được dùng để tính tỷ lệ tổng; UI báo mức bao phủ và N/A. Mặc định đây là báo cáo sự kiện tổng hợp: purchases có thể lớn hơn checkouts. Chỉ khi mọi dòng khai `funnel_mode=cohort` mới kiểm tra thứ tự phễu và tính tỷ lệ chuyển tiếp. Cần cùng kỳ, phạm vi và cửa sổ attribution để so sánh có ý nghĩa.
 
-`tests/browser-smoke.mjs` chạy Chromium qua Playwright, dùng máy chủ production tại `http://127.0.0.1:3100` hoặc `SMOKE_URL`. Script kiểm tra tất cả phân hệ, phễu, sổ thu chi qua reload, nhập hợp lệ/sai, risk gate, góc nhìn, quy tắc, backup/restore, mobile và đầu vào AI API. Cần Playwright được cài trong môi trường kiểm thử; có thể truyền `PLAYWRIGHT_MODULE` (đường dẫn `index.mjs`) và `CHROMIUM_PATH` để dùng bản đã cài. Chạy `node tests/browser-smoke.mjs`; ảnh kiểm tra nằm trong `test-results/` và không commit.
+## Tài chính và tỷ giá
 
-## Phạm vi tiếp theo của đề án
+Đóng góp/đơn trừ COGS, fulfillment, thuế nhập khẩu giả định, phí sàn, đổi trả và ads; chưa phải lợi nhuận sau mọi chi phí/thuế. Thuế nhập khẩu mặc định 12% là giả định kịch bản, không phải biểu thuế theo quốc gia. Không tự tính VAT/GST, thuế thu nhập hay các khoản không có trong đầu vào.
 
-| Nhóm đề xuất | Phần còn cần triển khai ngoài bản hiện tại |
-| --- | --- |
-| Unified Data Engine | PostgreSQL, lịch sử thay đổi, xác thực người dùng, RBAC, đồng bộ đa thiết bị, hàng đợi và object storage |
-| Marketplace / Supplier / Fulfillment | OAuth/API được cấp quyền, báo giá thực tế, đối soát kho/đơn/nhà cung cấp và worker crawler riêng |
-| Marketing / Competitor / Creative | Kết nối Ads/GA4, dữ liệu đối thủ có nguồn, creative library và attribution từ dữ liệu sự kiện thật |
-| SEO / Customer Intelligence | Search Console/keyword provider, dữ liệu khách hàng, RFM/cohort theo lịch sử mua thực tế |
-| AI Strategy Center | Retrieval có bằng chứng, nguồn ở cấp nhận định, điều phối job và phê duyệt hành động |
-| Automation | Scheduler/worker bền vững, retry, webhook đã xác thực và kênh thông báo |
-| Trading & Investment | Dữ liệu thị trường có giấy phép, portfolio/journal/backtest/paper trading. Hiện chỉ có công cụ quản trị rủi ro vốn |
+Dự báo có tiền đầu kỳ, số dư cuối tháng, dự phòng giữ/giải phóng theo số tháng, thiếu hụt tiền tích lũy và runway theo kịch bản. Vốn bổ sung để tránh âm tiền khác với buffer vốn lưu động. Mô hình chưa có lịch công nợ, nhập kho và thanh toán thực tế. Sổ thu chi dùng cơ sở tiền mặt, lưu đến cent; tránh ghi đồng thời doanh thu và payout thành hai khoản thu cho cùng dòng tiền.
 
-Ứng dụng hiện không kết nối store/ads/broker, không đặt đơn hoặc đặt lệnh thật, và không có workflow chạy nền khi đóng trình duyệt. Các trạng thái này được hiển thị trong Data Hub; không có nút kết nối giả. Không triển khai đồng loạt microservices khi chưa có nền dữ liệu và yêu cầu vận hành tương ứng.
+FX lấy phía client sau khi trang đã hiển thị. Chỉ nhận đủ năm tỷ giá dương hữu hạn, base USD và timestamp hợp lệ; nguồn chính cũ được thử tiếp nguồn phụ. Dữ liệu quá bảy ngày không mang nhãn live. Mất kết nối dùng tham chiếu có nhãn rõ.
+
+## Bật AI và triển khai
+
+Sao chép `.env.example` thành `.env.local`. Đặt API key, model thực sự được tài khoản nhà cung cấp cho phép, mật khẩu AI dài ít nhất 16 ký tự và khóa ký phiên ngẫu nhiên ít nhất 32 ký tự. Không commit các giá trị này. Trên production, cấu hình APP_URL đúng origin HTTPS và Upstash Redis REST URL/token. Nếu thiếu cấu hình an toàn hoặc không kiểm tra được quota, API từ chối yêu cầu. Không có Redis thì chỉ development/test mới dùng bộ đếm trong tiến trình.
+
+Người dùng mở **Cài đặt / Data & AI → Quyền dùng AI** để đăng nhập. Phiên ký có thời hạn tám giờ, cookie HttpOnly/SameSite Strict và Secure trên production. API kiểm tra origin, giới hạn JSON 10 KB, thời gian đọc, trường đầu vào, output token, timeout nhà cung cấp và hạn mức chung: mặc định 5 yêu cầu/phút, 50/ngày, 2 đồng thời. Số lần đăng nhập giới hạn 10/phút. Hạn mức tính cho cả ứng dụng; ngày tính theo UTC. Cần đặt thêm ngân sách ở nhà cung cấp vì số yêu cầu không tương đương chi phí tiền cố định.
+
+Đây là quyền sử dụng AI cho một chủ workspace; chưa phải tài khoản SaaS/RBAC. Đăng xuất xóa cookie ở trình duyệt đó; đổi `AI_SESSION_SECRET` thu hồi mọi phiên cũ. `/api/health` chỉ phản ánh tiến trình đang phục vụ, không xác minh Gemini/Redis. Phản hồi AI lỗi có mã yêu cầu để đối chiếu log metadata phía máy chủ, không trả chi tiết lỗi nhà cung cấp.
+
+Trước khi phục vụ khách hàng production, cần cấp secrets/Redis thật, kiểm thử HTTPS/proxy/origin, gọi model được cấp quyền, xác minh quota khi nhiều instance, kiểm tra khả năng phục hồi backup ở thiết bị đích và theo dõi lỗi/chi phí. Bộ test hiện mock Gemini và Redis; chưa thay thế kiểm chứng tích hợp với dịch vụ thật hoặc thử tải production.
+
+## Trải nghiệm và kiến trúc
+
+Ctrl/⌘ K mở lệnh nhanh; phím mũi tên/Enter/Esc hoạt động trong palette và select. Hộp thoại giữ focus, khôi phục focus khi đóng; inspector trên mobile hiển thị như drawer. Deep link/back/forward giữ phân hệ; góc nhìn lưu đầy đủ bộ lọc và thứ tự. Phân hệ nặng được tải khi cần; có trạng thái tải và ranh giới lỗi với đường phục hồi dữ liệu.
+
+- `src/lib/workspace-db.ts`: IndexedDB, transaction, thông báo giữa tab, điểm phục hồi.
+- `src/lib/workspace-schema.ts`, `workspace-validation.ts`, `validation.ts`: giới hạn và kiểm tra dữ liệu.
+- `src/lib/workspace-storage.ts`: backup v2/v3 và xuất dữ liệu gốc.
+- `src/lib/data-import.ts`, `data-quality.ts`, `intelligence.ts`: nhập liệu, provenance, đánh giá và review.
+- `src/lib/economics.ts`, `calculations.ts`, `finance.ts`: công thức và dòng tiền.
+- `src/lib/server/`: phiên AI, quota và giới hạn request.
+- `src/hooks/`, `src/components/workspace/`: lưu trữ phía client, accessibility và các phân hệ.
+
+Ứng dụng hiện phù hợp workspace phân tích lưu trên thiết bị. Chưa có đồng bộ cloud/đa thiết bị, tài khoản nhóm, PostgreSQL, OAuth sàn/Ads/GA4, đối soát kho/đơn, crawler, scheduler bền vững hay giao dịch thật. Quy tắc được chạy thủ công; không chạy nền khi đóng trình duyệt. Các tích hợp này cần backend, quyền truy cập và dữ liệu thực tế trước khi mở rộng thành nền tảng SaaS nhiều người dùng.

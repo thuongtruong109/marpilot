@@ -21,6 +21,7 @@ export function MarketingFunnel({
           : imported.purchases,
       ]
     : demo;
+  const cohort = !imported || imported.funnelMode === 'cohort';
   const labels = [
     'Impressions',
     'Clicks',
@@ -31,23 +32,28 @@ export function MarketingFunnel({
   const present = values.filter(
     (v): v is number => typeof v === 'number' && Number.isFinite(v)
   );
-  const valid = present.every((v, i) => v >= 0 && (!i || v <= present[i - 1]));
+  const valid =
+    !cohort || present.every((v, i) => v >= 0 && (!i || v <= present[i - 1]));
   const rate = (
     numerator: number | undefined,
     denominator: number | undefined
   ) =>
-    numerator !== undefined && denominator !== undefined && denominator > 0
-      ? `${((numerator / denominator) * 100).toFixed(1)}%`
-      : 'Chưa đủ dữ liệu';
-  const loss = values
-    .slice(1)
-    .map((v, i) =>
-      v !== undefined && values[i] !== undefined && values[i]! > 0
-        ? { index: i, pct: 1 - v / values[i]! }
-        : null
-    )
-    .filter((v): v is { index: number; pct: number } => v !== null)
-    .sort((a, b) => b.pct - a.pct)[0];
+    !cohort
+      ? 'Chưa có cohort'
+      : numerator !== undefined && denominator !== undefined && denominator > 0
+        ? `${((numerator / denominator) * 100).toFixed(1)}%`
+        : 'Chưa đủ dữ liệu';
+  const loss = !cohort
+    ? undefined
+    : values
+        .slice(1)
+        .map((v, i) =>
+          v !== undefined && values[i] !== undefined && values[i]! > 0
+            ? { index: i, pct: 1 - v / values[i]! }
+            : null
+        )
+        .filter((v): v is { index: number; pct: number } => v !== null)
+        .sort((a, b) => b.pct - a.pct)[0];
   const max = Math.max(1, ...present);
   return (
     <section className="enterprise-card rounded-2xl p-5 space-y-4">
@@ -59,6 +65,25 @@ export function MarketingFunnel({
             : 'Dữ liệu mô phỏng có thể chỉnh sửa; dùng cùng kỳ báo cáo và cửa sổ attribution.'}
         </p>
       </div>
+      {imported && !cohort && (
+        <p className="rounded-lg border border-slate-200 p-3 text-xs text-slate-600">
+          Đây là sự kiện quảng cáo tổng hợp. Không suy ra tỷ lệ rời bỏ theo hành
+          trình hoặc buộc purchases ≤ clicks. Chỉ tính phễu tuần tự khi tệp khai
+          báo funnel_mode=cohort và dùng cùng phạm vi đo.
+        </p>
+      )}
+      {imported?.metricCoverage && (
+        <p className="text-[11px] text-slate-500">
+          Bao phủ dữ liệu:{' '}
+          {Object.entries(imported.metricCoverage)
+            .map(
+              ([metric, coverage]) =>
+                `${metric} ${coverage.available}/${coverage.total} dòng`
+            )
+            .join(' · ')}
+          . Chỉ số thiếu ở bất kỳ dòng nào không được dùng để tính tỷ lệ tổng.
+        </p>
+      )}
       {!imported && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
           {labels.map((label, i) => (
@@ -130,7 +155,8 @@ export function MarketingFunnel({
             <div>
               <p className="text-xs text-slate-500">Giỏ hàng chưa mua</p>
               <strong className="text-lg mono">
-                {values[2] !== undefined &&
+                {cohort &&
+                values[2] !== undefined &&
                 values[2]! > 0 &&
                 values[4] !== undefined
                   ? `${((1 - values[4]! / values[2]!) * 100).toFixed(1)}%`

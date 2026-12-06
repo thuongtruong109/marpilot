@@ -2,6 +2,9 @@
 
 import { useState } from 'react';
 import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
+import { StorageStatus } from './StorageStatus';
+import { MAX_RECORDS } from '@/lib/validation';
+import { Pagination, usePagedItems } from '@/components/ui/Pagination';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   cashTotals,
@@ -16,7 +19,7 @@ import { downloadFile } from '@/lib/workspace-storage';
 const money = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 export function FinanceWorkspace() {
-  const [ledger, setLedger, error] = useLocalWorkspace<CashLedger>(
+  const [ledger, setLedger, error, storage] = useLocalWorkspace<CashLedger>(
     'marpilot_ledger_v1',
     { openingBalance: 0, entries: [] },
     isCashLedger
@@ -29,6 +32,7 @@ export function FinanceWorkspace() {
   const [amount, setAmount] = useState('');
   const [type, setType] = useState<'income' | 'expense'>('income');
   const [message, setMessage] = useState('');
+  const [deleted, setDeleted] = useState<CashEntry | null>(null);
   const [capital, setCapital] = useState(10000);
   const [risk, setRisk] = useState(1);
   const [entryPrice, setEntryPrice] = useState(100);
@@ -37,7 +41,11 @@ export function FinanceWorkspace() {
   const sizing = positionSize(capital, risk, entryPrice, stop, fee);
   const totals = cashTotals(ledger, month, project);
   const projects = [...new Set(ledger.entries.map((e) => e.project))];
-  function addEntry(e: React.FormEvent) {
+  const sortedEntries = [...totals.entries].sort((a, b) =>
+    b.date.localeCompare(a.date)
+  );
+  const paging = usePagedItems(sortedEntries, `${month}:${project}`);
+  async function addEntry(e: React.FormEvent) {
     e.preventDefault();
     const entry: CashEntry = {
       id: crypto.randomUUID(),
@@ -56,7 +64,13 @@ export function FinanceWorkspace() {
       setMessage('Nhập ngày, dự án, mô tả và số tiền dương hợp lệ.');
       return;
     }
-    setLedger((prev) => ({ ...prev, entries: [entry, ...prev.entries] }));
+    if (
+      !(await setLedger((prev) => ({
+        ...prev,
+        entries: [entry, ...prev.entries],
+      })))
+    )
+      return;
     setAmount('');
     setDescription('');
     setMessage('Đã ghi giao dịch vào sổ thu chi.');
@@ -70,10 +84,40 @@ export function FinanceWorkspace() {
           duyệt này; xuất sao lưu ở Data & AI.
         </p>
       </div>
-      {error && (
-        <p role="alert" className="text-rose-700 text-sm">
-          {error}
-        </p>
+      <StorageStatus
+        error={error}
+        ready={storage.ready}
+        saving={storage.saving}
+        onRetry={storage.retry}
+      />
+      <p className="text-xs text-slate-500">
+        {ledger.entries.length.toLocaleString('vi-VN')} /{' '}
+        {MAX_RECORDS.toLocaleString('vi-VN')} giao dịch. Vượt giới hạn sẽ được
+        từ chối và giữ nguyên sổ.
+      </p>
+      {deleted && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-xl border border-teal-200 p-3 text-xs"
+        >
+          Đã xóa {deleted.description}.{' '}
+          <button
+            className="workspace-button"
+            onClick={async () => {
+              if (
+                await setLedger((prev) => ({
+                  ...prev,
+                  entries: prev.entries.some((e) => e.id === deleted.id)
+                    ? prev.entries
+                    : [deleted, ...prev.entries],
+                }))
+              )
+                setDeleted(null);
+            }}
+          >
+            Hoàn tác
+          </button>
+        </div>
       )}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
@@ -93,6 +137,7 @@ export function FinanceWorkspace() {
       <section className="enterprise-card p-5 rounded-2xl space-y-4">
         <h3 className="text-sm font-bold">Ghi nhận giao dịch</h3>
         <form
+          aria-busy={storage.saving}
           onSubmit={addEntry}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
         >
@@ -155,7 +200,16 @@ export function FinanceWorkspace() {
               placeholder="Thanh toán đơn hàng, ngân sách quảng cáo, phí phần mềm…"
             />
           </label>
-          <button className="workspace-button self-end" type="submit">
+          <button
+            className="workspace-button self-end"
+            type="submit"
+            disabled={
+              !storage.ready ||
+              storage.saving ||
+              !!error ||
+              ledger.entries.length >= MAX_RECORDS
+            }
+          >
             Thêm giao dịch
           </button>
         </form>
@@ -266,54 +320,63 @@ export function FinanceWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {[...totals.entries]
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .map((e) => (
-                  <tr key={e.id} className="border-t border-slate-100">
-                    <td className="p-2 whitespace-nowrap">{e.date}</td>
-                    <td className="p-2">
-                      <strong>{e.project}</strong>
-                      <div className="text-slate-500">{e.description}</div>
-                    </td>
-                    <td className="p-2">
-                      {e.type === 'income' ? 'Thu' : 'Chi'}
-                    </td>
-                    <td
-                      className={`p-2 mono ${e.type === 'income' ? 'text-teal-700' : 'text-rose-700'}`}
+              {paging.items.map((e) => (
+                <tr key={e.id} className="border-t border-slate-100">
+                  <td className="p-2 whitespace-nowrap">{e.date}</td>
+                  <td className="p-2">
+                    <strong>{e.project}</strong>
+                    <div className="text-slate-500">{e.description}</div>
+                  </td>
+                  <td className="p-2">{e.type === 'income' ? 'Thu' : 'Chi'}</td>
+                  <td
+                    className={`p-2 mono ${e.type === 'income' ? 'text-teal-700' : 'text-rose-700'}`}
+                  >
+                    {money(e.amount)}
+                  </td>
+                  <td className="p-2">
+                    <CustomCheckbox
+                      ariaLabel={`Đã đối soát ${e.description}`}
+                      checked={e.reconciled}
+                      onChange={() =>
+                        setLedger((prev) => ({
+                          ...prev,
+                          entries: prev.entries.map((x) =>
+                            x.id === e.id
+                              ? { ...x, reconciled: !x.reconciled }
+                              : x
+                          ),
+                        }))
+                      }
+                    />
+                  </td>
+                  <td className="p-2">
+                    <button
+                      type="button"
+                      className="text-rose-700"
+                      onClick={async () => {
+                        let removed: CashEntry | undefined;
+                        if (
+                          (await setLedger((prev) => {
+                            removed = prev.entries.find(
+                              (item) => item.id === e.id
+                            );
+                            return {
+                              ...prev,
+                              entries: prev.entries.filter(
+                                (item) => item.id !== e.id
+                              ),
+                            };
+                          })) &&
+                          removed
+                        )
+                          setDeleted(removed);
+                      }}
                     >
-                      {money(e.amount)}
-                    </td>
-                    <td className="p-2">
-                      <CustomCheckbox
-                        ariaLabel={`Đã đối soát ${e.description}`}
-                        checked={e.reconciled}
-                        onChange={() =>
-                          setLedger((prev) => ({
-                            ...prev,
-                            entries: prev.entries.map((x) =>
-                              x.id === e.id
-                                ? { ...x, reconciled: !x.reconciled }
-                                : x
-                            ),
-                          }))
-                        }
-                      />
-                    </td>
-                    <td className="p-2">
-                      <button
-                        className="text-rose-700"
-                        onClick={() =>
-                          setLedger((prev) => ({
-                            ...prev,
-                            entries: prev.entries.filter((x) => x.id !== e.id),
-                          }))
-                        }
-                      >
-                        Xóa
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      Xóa
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
           {!totals.entries.length && (
@@ -322,6 +385,7 @@ export function FinanceWorkspace() {
             </p>
           )}
         </div>
+        <Pagination {...paging} />
         <p className="text-xs text-slate-500">
           Đây là báo cáo dòng tiền theo cơ sở tiền mặt. Chưa phải báo cáo lãi lỗ
           dồn tích; không cộng doanh thu đơn hàng với payout để tránh ghi nhận

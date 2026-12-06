@@ -1,10 +1,15 @@
 'use client';
+import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { unitEconomics } from '@/lib/economics';
 
 import { useEffect, useState } from 'react';
 import { Moon, Play, Settings, Sun, Zap } from 'lucide-react';
-import { CompetitionBadge } from '@/components/OverviewTab';
-import { CustomSelect, CustomSlider, SegmentedControl } from '@/components/ui/CustomControls';
+import { CompetitionBadge } from '@/components/ui/CompetitionBadge';
+import {
+  CustomSelect,
+  CustomSlider,
+  SegmentedControl,
+} from '@/components/ui/CustomControls';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
 import type {
   PriceTier,
@@ -63,7 +68,10 @@ export function ReanalyzeModal({
             <span className="text-[11px] font-bold text-teal-700 mono uppercase">
               LIVE REFRESH ENGINE
             </span>
-            <h3 id="reanalyze-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+            <h3
+              id="reanalyze-title"
+              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
+            >
               Phân tích lại &amp; Cập nhật Dữ liệu Mới nhất
             </h3>
           </div>
@@ -92,22 +100,28 @@ export function ReanalyzeModal({
               options={[
                 {
                   value: 'instant',
-                  label: '1. Đồng bộ Tỷ giá FX Trực tuyến + Tái chấm điểm 15 ngành (Tức thì)',
+                  label:
+                    '1. Đồng bộ Tỷ giá FX Trực tuyến + Tái chấm điểm 15 ngành (Tức thì)',
                 },
                 {
                   value: 'ai',
-                  label: '2. Gọi AI Engine phía Máy chủ lấy SKU & Insight mới + Cập nhật FX',
+                  label:
+                    '2. Gọi AI Engine phía Máy chủ lấy SKU & Insight mới + Cập nhật FX',
                 },
                 {
                   value: 'csv',
-                  label: '3. Nạp tệp CSV mới (Kalodata / FastMoss / Helium 10 / Ads) & Phân tích lại',
+                  label:
+                    '3. Nạp tệp CSV mới (Kalodata / FastMoss / Helium 10 / Ads) & Phân tích lại',
                 },
               ]}
             />
           </div>
 
           <div>
-            <label htmlFor="reanalyze-focus" className="block font-semibold text-slate-700 mb-1">
+            <label
+              htmlFor="reanalyze-focus"
+              className="block font-semibold text-slate-700 mb-1"
+            >
               Ngách / Từ khóa trọng tâm cần đào sâu (tùy chọn)
             </label>
             <input
@@ -123,7 +137,9 @@ export function ReanalyzeModal({
           {(running || logs.length > 0) && (
             <div className="rounded-xl bg-slate-900 text-slate-100 p-4 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-teal-300 mono">{stepLabel}</span>
+                <span className="font-bold text-teal-300 mono">
+                  {stepLabel}
+                </span>
                 <span className="mono font-bold">{progressPct}%</span>
               </div>
               <div className="w-full h-2 bg-slate-700 rounded-full overflow-hidden">
@@ -171,7 +187,11 @@ interface PriceTierModalProps {
   open: boolean;
   priceTiers: PriceTier[];
   onClose: () => void;
-  onUpdateTier: (index: number, field: keyof PriceTier, value: string | number) => void;
+  onUpdateTier: (
+    index: number,
+    field: keyof PriceTier,
+    value: string | number
+  ) => void;
   onDeleteTier: (index: number) => void;
   onAddTier: (tier: Omit<PriceTier, 'id'>) => void;
   onResetTiers: () => void;
@@ -225,11 +245,15 @@ export function PriceTierModal({
             <span className="text-[11px] font-bold text-teal-700 mono uppercase">
               CUSTOMER SEGMENT PRICING ENGINE
             </span>
-            <h3 id="tier-modal-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+            <h3
+              id="tier-modal-title"
+              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
+            >
               Quản lý &amp; Tùy chỉnh Mức giá theo Tệp Khách hàng
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Mặc định: $19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ — Bạn có thể chỉnh sửa trực tiếp hoặc thêm mức giá lớn hơn nữa.
+              Mặc định: $19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ — Bạn
+              có thể chỉnh sửa trực tiếp hoặc thêm mức giá lớn hơn nữa.
             </p>
           </div>
           <button
@@ -264,7 +288,11 @@ export function PriceTierModal({
                       step={0.01}
                       min={5}
                       onChange={(e) =>
-                        onUpdateTier(idx, 'price', parseFloat(e.target.value) || 0)
+                        onUpdateTier(
+                          idx,
+                          'price',
+                          parseFloat(e.target.value) || 0
+                        )
                       }
                       className="w-24 border border-slate-300 rounded-lg px-2 py-1 mono font-bold"
                     />
@@ -273,7 +301,9 @@ export function PriceTierModal({
                     <input
                       type="text"
                       value={t.label}
-                      onChange={(e) => onUpdateTier(idx, 'label', e.target.value)}
+                      onChange={(e) =>
+                        onUpdateTier(idx, 'label', e.target.value)
+                      }
                       className="w-full min-w-[140px] border border-slate-300 rounded-lg px-2 py-1"
                     />
                   </td>
@@ -284,7 +314,11 @@ export function PriceTierModal({
                       min={5}
                       max={60}
                       onChange={(e) =>
-                        onUpdateTier(idx, 'cogsPct', parseFloat(e.target.value) || 0)
+                        onUpdateTier(
+                          idx,
+                          'cogsPct',
+                          parseFloat(e.target.value) || 0
+                        )
                       }
                       className="w-16 border border-slate-300 rounded-lg px-2 py-1 mono"
                     />
@@ -296,7 +330,11 @@ export function PriceTierModal({
                       step={0.5}
                       min={0}
                       onChange={(e) =>
-                        onUpdateTier(idx, 'fulfill', parseFloat(e.target.value) || 0)
+                        onUpdateTier(
+                          idx,
+                          'fulfill',
+                          parseFloat(e.target.value) || 0
+                        )
                       }
                       className="w-20 border border-slate-300 rounded-lg px-2 py-1 mono"
                     />
@@ -308,7 +346,11 @@ export function PriceTierModal({
                       min={0}
                       max={45}
                       onChange={(e) =>
-                        onUpdateTier(idx, 'adsPct', parseFloat(e.target.value) || 0)
+                        onUpdateTier(
+                          idx,
+                          'adsPct',
+                          parseFloat(e.target.value) || 0
+                        )
                       }
                       className="w-16 border border-slate-300 rounded-lg px-2 py-1 mono"
                     />
@@ -335,7 +377,10 @@ export function PriceTierModal({
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
             <div>
-              <label htmlFor="new-tier-price" className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="new-tier-price"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
                 Giá ($)
               </label>
               <input
@@ -350,7 +395,10 @@ export function PriceTierModal({
               />
             </div>
             <div className="col-span-2">
-              <label htmlFor="new-tier-label" className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="new-tier-label"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
                 Tệp khách hàng
               </label>
               <input
@@ -363,7 +411,10 @@ export function PriceTierModal({
               />
             </div>
             <div>
-              <label htmlFor="new-tier-cogs" className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="new-tier-cogs"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
                 COGS %
               </label>
               <input
@@ -377,7 +428,10 @@ export function PriceTierModal({
               />
             </div>
             <div>
-              <label htmlFor="new-tier-fulfill" className="block text-[11px] font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="new-tier-fulfill"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
                 Ship ($)
               </label>
               <input
@@ -404,7 +458,10 @@ export function PriceTierModal({
 
         {/* AI Default Niche Focus */}
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
-          <label htmlFor="price-modal-ai-focus" className="block font-bold text-slate-800 mb-1">
+          <label
+            htmlFor="price-modal-ai-focus"
+            className="block font-bold text-slate-800 mb-1"
+          >
             Ngách mặc định khi AI Research
           </label>
           <input
@@ -412,7 +469,8 @@ export function PriceTierModal({
             type="text"
             defaultValue={
               typeof window !== 'undefined'
-                ? localStorage.getItem('mmo_ai_default_focus') || 'Đồ gia dụng thông minh <1kg'
+                ? localStorage.getItem('mmo_ai_default_focus') ||
+                  'Đồ gia dụng thông minh <1kg'
                 : 'Đồ gia dụng thông minh <1kg'
             }
             onChange={(e) => {
@@ -492,7 +550,16 @@ export function UnitEconomicsModal({
 
   if (!sku) return null;
 
-  const result = unitEconomics({ price, cogs, customsValue, shipping: fulfill, dutyPct, platformPct: refPct, returnPct, adCost: price * adsPct / 100 });
+  const result = unitEconomics({
+    price,
+    cogs,
+    customsValue,
+    shipping: fulfill,
+    dutyPct,
+    platformPct: refPct,
+    returnPct,
+    adCost: (price * adsPct) / 100,
+  });
   const { profit, totalCost } = result;
   const margin = result.marginPct;
   const breakEvenRoas = result.breakEvenRoas ?? 0;
@@ -552,7 +619,10 @@ export function UnitEconomicsModal({
             <span className="text-[11px] font-bold text-teal-700 mono">
               {sku.category.toUpperCase()} · {region} · {sku.weightKg || 0.5}KG
             </span>
-            <h3 id="modal-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+            <h3
+              id="modal-title"
+              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
+            >
               {sku.name}
             </h3>
           </div>
@@ -596,7 +666,10 @@ export function UnitEconomicsModal({
           {/* 6 Inputs */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="calc-price" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-price"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Giá bán lẻ ($)
               </label>
               <input
@@ -610,7 +683,10 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
-              <label htmlFor="calc-cogs" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-cogs"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Giá nhập gốc ($)
               </label>
               <input
@@ -624,7 +700,10 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
-              <label htmlFor="calc-fulfill" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-fulfill"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Ship / 3PL / FBA ($)
               </label>
               <input
@@ -638,11 +717,29 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
-              <label htmlFor="calc-customs-value" className="block text-xs font-semibold text-slate-600 mb-1">Trị giá hải quan giả định (USD)</label>
-              <input id="calc-customs-value" type="number" step="0.01" min={0} value={customsValue} onChange={e => setCustomsValue(Math.max(0, Number(e.target.value) || 0))} className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 mono" />
+              <label
+                htmlFor="calc-customs-value"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
+                Trị giá hải quan giả định (USD)
+              </label>
+              <input
+                id="calc-customs-value"
+                type="number"
+                step="0.01"
+                min={0}
+                value={customsValue}
+                onChange={(e) =>
+                  setCustomsValue(Math.max(0, Number(e.target.value) || 0))
+                }
+                className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 mono"
+              />
             </div>
             <div>
-              <label htmlFor="calc-duty" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-duty"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Thuế NK giả định (% giá vốn)
               </label>
               <input
@@ -657,7 +754,10 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
-              <label htmlFor="calc-ref" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-ref"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Phí sàn / Cổng (%)
               </label>
               <input
@@ -672,7 +772,10 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
-              <label htmlFor="calc-return" className="block text-xs font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="calc-return"
+                className="block text-xs font-semibold text-slate-600 mb-1"
+              >
                 Dự phòng hoàn (%)
               </label>
               <input
@@ -699,10 +802,15 @@ export function UnitEconomicsModal({
           />
 
           {/* Results */}
-          <div data-testid="unit-economics-results" className="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div
+            data-testid="unit-economics-results"
+            className="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center"
+          >
             <div>
               <div className="text-[11px] text-slate-500">Tổng chi phí</div>
-              <div className="text-base font-bold text-slate-900 mono">${totalCost.toFixed(2)}</div>
+              <div className="text-base font-bold text-slate-900 mono">
+                ${totalCost.toFixed(2)}
+              </div>
             </div>
             <div>
               <div className="text-[11px] text-slate-500">Đóng góp / đơn</div>
@@ -716,14 +824,16 @@ export function UnitEconomicsModal({
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500">Biên đóng góp (%)</div>
+              <div className="text-[11px] text-slate-500">
+                Biên đóng góp (%)
+              </div>
               <div
                 className={`text-base font-bold mono ${
                   margin >= 15
                     ? 'text-teal-700'
                     : margin >= 0
-                    ? 'text-amber-600'
-                    : 'text-rose-600'
+                      ? 'text-amber-600'
+                      : 'text-rose-600'
                 }`}
               >
                 {margin.toFixed(1)}%
@@ -742,15 +852,15 @@ export function UnitEconomicsModal({
               margin >= 15
                 ? 'bg-teal-50 text-teal-900 border-teal-200'
                 : margin > 0
-                ? 'bg-amber-50 text-amber-900 border-amber-200'
-                : 'bg-rose-50 text-rose-800 border-rose-200'
+                  ? 'bg-amber-50 text-amber-900 border-amber-200'
+                  : 'bg-rose-50 text-rose-800 border-rose-200'
             }`}
           >
             {margin >= 15
               ? `MÔ PHỎNG: Biên đóng góp ${margin.toFixed(1)}% ($${profit.toFixed(2)}/đơn) trong kịch bản hiện tại; cần kiểm chứng trước khi test Ads (ROAS hòa vốn ${breakEvenRoas.toFixed(2)}x).`
               : margin > 0
-              ? `CẨN TRỌNG: Lãi mỏng (${margin.toFixed(1)}%). Hãy thử nâng lên mức giá $49.99–$79.99 bằng cách ghép combo.`
-              : 'NO-GO: Đang lỗ trên mỗi đơn hàng. Hãy chọn mức giá cao hơn ở thanh phía trên hoặc giảm giá nhập.'}
+                ? `CẨN TRỌNG: Lãi mỏng (${margin.toFixed(1)}%). Hãy thử nâng lên mức giá $49.99–$79.99 bằng cách ghép combo.`
+                : 'NO-GO: Đang lỗ trên mỗi đơn hàng. Hãy chọn mức giá cao hơn ở thanh phía trên hoặc giảm giá nhập.'}
           </div>
 
           {/* Multi-Tier Comparison */}
@@ -776,21 +886,27 @@ export function UnitEconomicsModal({
                       m.marginPct >= 18
                         ? 'text-teal-700 font-bold'
                         : m.marginPct >= 8
-                        ? 'text-amber-700 font-semibold'
-                        : 'text-rose-600 font-bold';
+                          ? 'text-amber-700 font-semibold'
+                          : 'text-rose-600 font-bold';
                     return (
                       <tr key={t.id}>
                         <td className="py-1.5 pr-2 font-bold text-slate-900">
                           ${Number(t.price).toFixed(2)}
                         </td>
-                        <td className="py-1.5 pr-2 font-sans text-slate-600">{t.label}</td>
+                        <td className="py-1.5 pr-2 font-sans text-slate-600">
+                          {t.label}
+                        </td>
                         <td className={`py-1.5 pr-2 ${cls}`}>
                           {m.profit >= 0 ? '$' : '-$'}
                           {Math.abs(m.profit).toFixed(2)}
                         </td>
-                        <td className={`py-1.5 pr-2 ${cls}`}>{m.marginPct.toFixed(1)}%</td>
+                        <td className={`py-1.5 pr-2 ${cls}`}>
+                          {m.marginPct.toFixed(1)}%
+                        </td>
                         <td className="py-1.5 text-right text-indigo-700 font-semibold">
-                          {m.breakEvenRoas > 0 ? `${m.breakEvenRoas.toFixed(2)}x` : 'N/A'}
+                          {m.breakEvenRoas > 0
+                            ? `${m.breakEvenRoas.toFixed(2)}x`
+                            : 'N/A'}
                         </td>
                       </tr>
                     );
@@ -865,7 +981,10 @@ export function CompareModal({
     >
       <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3 mb-4">
-          <h3 id="compare-title" className="text-base sm:text-lg font-bold text-slate-900">
+          <h3
+            id="compare-title"
+            className="text-base sm:text-lg font-bold text-slate-900"
+          >
             So sánh Chuyên sâu các SKU đã chọn
           </h3>
           <button
@@ -882,9 +1001,14 @@ export function CompareModal({
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="border-b-2 border-slate-200">
-                <th className="py-2 pr-3 text-slate-500 uppercase mono w-40">Tiêu chí</th>
+                <th className="py-2 pr-3 text-slate-500 uppercase mono w-40">
+                  Tiêu chí
+                </th>
                 {items.map((s) => (
-                  <th key={String(s.id)} className="py-2 px-3 font-bold text-slate-900 text-sm">
+                  <th
+                    key={String(s.id)}
+                    className="py-2 px-3 font-bold text-slate-900 text-sm"
+                  >
                     {s.name}
                   </th>
                 ))}
@@ -892,7 +1016,9 @@ export function CompareModal({
             </thead>
             <tbody className="divide-y divide-slate-100">
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Ngành hàng</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Ngành hàng
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 text-slate-800">
                     {s.category}
@@ -900,26 +1026,41 @@ export function CompareModal({
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Giá bán áp dụng</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Giá bán áp dụng
+                </td>
                 {items.map((s) => (
-                  <td key={String(s.id)} className="py-2.5 px-3 mono font-bold text-slate-900">
-                    ${getEffectiveSkuMetrics(s, region, activeTier).price.toFixed(2)}
+                  <td
+                    key={String(s.id)}
+                    className="py-2.5 px-3 mono font-bold text-slate-900"
+                  >
+                    $
+                    {getEffectiveSkuMetrics(
+                      s,
+                      region,
+                      activeTier
+                    ).price.toFixed(2)}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Giá nhập (COGS)</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Giá nhập (COGS)
+                </td>
                 {items.map((s) => {
                   const m = getEffectiveSkuMetrics(s, region, activeTier);
                   return (
                     <td key={String(s.id)} className="py-2.5 px-3 mono">
-                      ${m.cogs.toFixed(2)} ({((m.cogs / m.price) * 100).toFixed(0)}%)
+                      ${m.cogs.toFixed(2)} (
+                      {((m.cogs / m.price) * 100).toFixed(0)}%)
                     </td>
                   );
                 })}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Trọng lượng</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Trọng lượng
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 mono">
                     {s.weightKg || 0.5} kg
@@ -945,23 +1086,35 @@ export function CompareModal({
                 })}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Điểm mùa vụ</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Điểm mùa vụ
+                </td>
                 {items.map((s) => (
-                  <td key={String(s.id)} className="py-2.5 px-3 mono font-bold text-teal-700">
+                  <td
+                    key={String(s.id)}
+                    className="py-2.5 px-3 mono font-bold text-teal-700"
+                  >
                     {getSkuScore(s, region, timeMode, quarter, month)}/100
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Tăng trưởng YoY</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Tăng trưởng YoY
+                </td>
                 {items.map((s) => (
-                  <td key={String(s.id)} className="py-2.5 px-3 mono text-indigo-700">
+                  <td
+                    key={String(s.id)}
+                    className="py-2.5 px-3 mono text-indigo-700"
+                  >
                     +{s.trendYoY || 20}%
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Cạnh tranh</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Cạnh tranh
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3">
                     <CompetitionBadge level={s.competition || 'Trung bình'} />
@@ -969,7 +1122,9 @@ export function CompareModal({
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Hệ số LTV tái mua</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Hệ số LTV tái mua
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 mono">
                     {(s.ltvMult || 1.5).toFixed(1)}x
@@ -977,7 +1132,9 @@ export function CompareModal({
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Kênh mạnh nhất</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Kênh mạnh nhất
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 text-slate-800">
                     {(s.platforms || []).join(', ')}
@@ -985,7 +1142,9 @@ export function CompareModal({
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Góc đánh Marketing</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Góc đánh Marketing
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 text-slate-800">
                     {s.angle}
@@ -993,7 +1152,9 @@ export function CompareModal({
                 ))}
               </tr>
               <tr>
-                <td className="py-2.5 pr-3 font-semibold text-slate-600">Rào cản / Lưu ý</td>
+                <td className="py-2.5 pr-3 font-semibold text-slate-600">
+                  Rào cản / Lưu ý
+                </td>
                 {items.map((s) => (
                   <td key={String(s.id)} className="py-2.5 px-3 text-amber-800">
                     {s.barrier}
@@ -1017,9 +1178,15 @@ interface AiStatusModalProps {
   onClose: () => void;
 }
 
-export function AiStatusModal({ open, aiConfigured, onClose }: AiStatusModalProps) {
+export function AiStatusModal({
+  open,
+  aiConfigured,
+  onClose,
+}: AiStatusModalProps) {
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
 
   if (!open) return null;
 
@@ -1066,13 +1233,17 @@ export function AiStatusModal({ open, aiConfigured, onClose }: AiStatusModalProp
             <span className="text-[11px] font-bold text-indigo-700 mono uppercase">
               SERVER-SIDE AI ENGINE
             </span>
-            <h3 id="ai-setup-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
+            <h3
+              id="ai-setup-title"
+              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
+            >
               Trạng thái Kết nối AI phía Máy chủ
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Toàn bộ yêu cầu <strong>Phân tích lại</strong>, <strong>AI Lấy SKU mới</strong> và{' '}
-              <strong>Viết 3 Hook Ads</strong> được xử lý trực tiếp qua Next.js Server API (
-              <span className="mono">/api/ai</span>).
+              Toàn bộ yêu cầu <strong>Phân tích lại</strong>,{' '}
+              <strong>AI Lấy SKU mới</strong> và{' '}
+              <strong>Viết 3 Hook Ads</strong> được xử lý trực tiếp qua Next.js
+              Server API (<span className="mono">/api/ai</span>).
             </p>
           </div>
           <button
@@ -1087,15 +1258,23 @@ export function AiStatusModal({ open, aiConfigured, onClose }: AiStatusModalProp
 
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-2">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-600">Kiến trúc thực thi</span>
-            <span className="mono font-bold text-indigo-700">Next.js App Router API (/api/ai)</span>
+            <span className="font-semibold text-slate-600">
+              Kiến trúc thực thi
+            </span>
+            <span className="mono font-bold text-indigo-700">
+              Next.js App Router API (/api/ai)
+            </span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-600">Trạng thái dịch vụ</span>
+            <span className="font-semibold text-slate-600">
+              Trạng thái dịch vụ
+            </span>
             <span
               className={`font-bold ${aiConfigured ? 'text-emerald-700' : 'text-amber-700'}`}
             >
-              {aiConfigured ? 'Đã kết nối sẵn sàng' : 'Chưa kích hoạt Secret máy chủ'}
+              {aiConfigured
+                ? 'Đã kết nối sẵn sàng'
+                : 'Chưa kích hoạt Secret máy chủ'}
             </span>
           </div>
         </div>
@@ -1151,7 +1330,9 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
+    null
+  );
 
   if (!open) return null;
 
@@ -1160,19 +1341,23 @@ export function SettingsModal({
     setResult(null);
     try {
       const res = await fetch('/api/ai');
-      const data = (await res.json()) as { configured?: boolean; message?: string };
+      const data = (await res.json()) as {
+        configured?: boolean;
+        message?: string;
+      };
       setResult({
         ok: Boolean(data.configured),
         message:
           data.message ||
           (data.configured
-            ? 'Kết nối Gemini Server API thành công!'
-            : 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.'),
+            ? 'Cấu hình kiểm soát AI đã sẵn sàng. Đăng nhập quyền AI để gửi yêu cầu.'
+            : 'AI chưa đủ cấu hình khóa, mật khẩu, phiên hoặc hạn mức máy chủ.'),
       });
     } catch (err) {
       setResult({
         ok: false,
-        message: err instanceof Error ? err.message : 'Không kiểm tra được kết nối.',
+        message:
+          err instanceof Error ? err.message : 'Không kiểm tra được kết nối.',
       });
     } finally {
       setTesting(false);
@@ -1196,11 +1381,15 @@ export function SettingsModal({
               <Settings className="w-4.5 h-4.5" />
             </div>
             <div>
-              <h3 id="settings-modal-title" className="text-base font-bold text-slate-900">
+              <h3
+                id="settings-modal-title"
+                className="text-base font-bold text-slate-900"
+              >
                 Cài đặt Hệ thống &amp; AI Engine
               </h3>
               <p className="text-xs text-slate-500">
-                Giao diện, cấu hình AI Server-side &amp; đồng bộ tỷ giá trực tuyến
+                Giao diện, cấu hình AI Server-side &amp; đồng bộ tỷ giá trực
+                tuyến
               </p>
             </div>
           </div>
@@ -1217,7 +1406,9 @@ export function SettingsModal({
         {/* Theme Section */}
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold text-slate-900">Giao diện hiển thị (Theme)</div>
+            <div className="text-xs font-bold text-slate-900">
+              Giao diện hiển thị (Theme)
+            </div>
             <div className="text-[11px] text-slate-500">
               Chuyển đổi giữa chế độ Sáng thanh lịch và Tối chuyên sâu
             </div>
@@ -1251,7 +1442,9 @@ export function SettingsModal({
         {/* AI Config Section */}
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-900">Cấu hình AI Engine (Gemini)</span>
+            <span className="font-bold text-slate-900">
+              Cấu hình AI Engine (Gemini)
+            </span>
             <span
               className={`px-2 py-0.5 rounded-full text-[10px] font-bold mono border ${
                 aiConfigured
@@ -1259,9 +1452,10 @@ export function SettingsModal({
                   : 'bg-amber-50 text-amber-800 border-amber-200'
               }`}
             >
-              {aiConfigured ? 'SERVER READY' : 'CHƯA CẤU HÌNH KEY'}
+              {aiConfigured ? 'CẤU HÌNH SẴN SÀNG' : 'AI ĐANG KHÓA'}
             </span>
           </div>
+          <AiAccessPanel />
           {result && (
             <div
               className={`rounded-lg p-2.5 text-xs font-medium border ${
@@ -1280,7 +1474,7 @@ export function SettingsModal({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-60 transition cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5" />
-            {testing ? 'Đang kiểm tra...' : 'Test kết nối AI'}
+            {testing ? 'Đang kiểm tra...' : 'Kiểm tra cấu hình AI'}
           </button>
         </div>
 

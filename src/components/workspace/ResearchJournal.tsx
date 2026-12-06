@@ -35,7 +35,7 @@ export function ResearchJournal({
   const [message, setMessage] = useState('');
   const list = records.filter((r) => r.skuId === skuId && r.region === region);
   const money = (n: number) => `$${n.toFixed(2)}`;
-  function save(e: React.FormEvent) {
+  async function save(e: React.FormEvent) {
     e.preventDefault();
     const source = publicSourceUrl(url.trim());
     const record: ResearchRecord = {
@@ -59,7 +59,7 @@ export function ResearchJournal({
       setMessage('Kiểm tra tên, giá không âm và URL http(s) hợp lệ.');
       return;
     }
-    setRecords((prev) => [record, ...prev]);
+    if (!(await setRecords((prev) => [record, ...prev]))) return;
     setName('');
     setUrl('');
     setPrice('');

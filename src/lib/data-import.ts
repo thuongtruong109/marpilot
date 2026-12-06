@@ -1,4 +1,18 @@
 import { BASE_SKUS, CATEGORIES } from '@/lib/market-data';
+import {
+  isProvenance,
+  COST_FIELDS,
+  inputCompleteness,
+} from '@/lib/data-quality';
+import {
+  boundedText,
+  isFiniteRange,
+  isCalendarDate,
+  isTimestamp,
+  uniqueIds,
+  MAX_RECORDS,
+} from '@/lib/validation';
+import type { DataProvenance } from '@/types/mmo';
 import { finiteNumber } from '@/lib/economics';
 import type { ImportedAdsSummary, SkuItem } from '@/types/mmo';
 
@@ -40,6 +54,13 @@ export function normalizeImportRows(values: unknown): Row[] {
   return values.map(normalizeRow);
 }
 
+function checkUsd(row: Row) {
+  const currency = pick(row, ['currency', 'account currency', 'currency_code']);
+  if (currency !== undefined && String(currency).trim().toUpperCase() !== 'USD')
+    throw new Error(
+      `Tiền tệ ${String(currency).slice(0, 10)} chưa được hỗ trợ. Chuyển sang USD với tỷ giá có ngày hiệu lực trước khi nhập.`
+    );
+}
 export function importAds(
   rows: Row[],
   source: string
@@ -55,55 +76,87 @@ export function importAds(
     )
   )
     return null;
-  const sum = (aliases: string[]) =>
-    rows.reduce((total, r) => total + number(r, aliases), 0);
-  const spend = sum(['spend', 'amount spent', 'cost']);
-  const clicks = keys.some((k) => ['clicks', 'link clicks'].includes(k))
-    ? sum(['clicks', 'link clicks'])
-    : undefined;
-  const purchases = sum(['purchases', 'conversions', 'results']);
-  const revenue = sum(['purchase value', 'conversion value', 'revenue']);
-  const optional = (aliases: string[]) =>
-    rows.some((r) => pick(r, aliases) !== undefined) ? sum(aliases) : undefined;
-  const impressions = optional(['impressions']);
-  const addToCart = optional(['add to cart', 'addtocart', 'adds to cart']);
-  const checkouts = optional(['checkouts', 'checkout', 'initiated checkouts']);
-  const availableMetrics = Object.entries({
+  rows.forEach(checkUsd);
+  const aliases: Record<string, string[]> = {
     spend: ['spend', 'amount spent', 'cost'],
     purchases: ['purchases', 'conversions', 'results'],
     revenue: ['purchase value', 'conversion value', 'revenue'],
     clicks: ['clicks', 'link clicks'],
-  })
-    .filter(([, aliases]) => rows.some((r) => pick(r, aliases) !== undefined))
-    .map(([name]) => name);
-  const stages = [impressions, clicks, addToCart, checkouts, purchases].filter(
-    (v) => v !== undefined
+    impressions: ['impressions'],
+    addToCart: ['add to cart', 'addtocart', 'adds to cart'],
+    checkouts: ['checkouts', 'checkout', 'initiated checkouts'],
+  };
+  const metricCoverage = Object.fromEntries(
+    Object.entries(aliases).map(([metric, names]) => [
+      metric,
+      {
+        available: rows.filter((row) => pick(row, names) !== undefined).length,
+        total: rows.length,
+      },
+    ])
   );
-  if (stages.some((v, i) => i > 0 && v > stages[i - 1]))
+  if (metricCoverage.spend.available !== rows.length)
     throw new Error(
-      'Phễu Ads không hợp lệ: bước sau lớn hơn bước trước. Kiểm tra cửa sổ attribution và định nghĩa sự kiện.'
+      'Mỗi dòng quảng cáo cần chi tiêu USD rõ ràng; không tự thay ô thiếu bằng 0.'
+    );
+  const sums = Object.fromEntries(
+    Object.entries(aliases).map(([metric, names]) => [
+      metric,
+      rows.reduce((sum, row) => sum + number(row, names), 0),
+    ])
+  );
+  if (Object.values(sums).some((sum) => !Number.isFinite(sum) || sum > 1e12))
+    throw new Error('Tổng số liệu quảng cáo vượt giới hạn hỗ trợ.');
+  const availableMetrics = Object.keys(aliases).filter(
+    (metric) => metricCoverage[metric].available === rows.length
+  );
+  const known = (metric: string) => availableMetrics.includes(metric);
+  const funnelMode = rows.every((row) => row.funnel_mode === 'cohort')
+    ? 'cohort'
+    : 'aggregate';
+  const stages = [
+    'impressions',
+    'clicks',
+    'addToCart',
+    'checkouts',
+    'purchases',
+  ]
+    .filter(known)
+    .map((metric) => sums[metric]);
+  if (
+    funnelMode === 'cohort' &&
+    stages.some((value, i) => i > 0 && value > stages[i - 1])
+  )
+    throw new Error(
+      'Phễu cohort không hợp lệ: bước sau lớn hơn bước trước. Kiểm tra định nghĩa sự kiện.'
     );
   return {
     source,
     rows: rows.length,
-    spend,
-    clicks,
-    impressions,
-    purchases,
-    revenue,
-    addToCart,
-    checkouts,
-    cpa: purchases > 0 ? spend / purchases : 0,
-    roas: spend > 0 ? revenue / spend : 0,
-    cpc: clicks > 0 ? spend / clicks : 0,
+    spend: sums.spend,
+    purchases: sums.purchases,
+    revenue: known('revenue') ? sums.revenue : undefined,
+    clicks: known('clicks') ? sums.clicks : undefined,
+    impressions: known('impressions') ? sums.impressions : undefined,
+    addToCart: known('addToCart') ? sums.addToCart : undefined,
+    checkouts: known('checkouts') ? sums.checkouts : undefined,
+    cpa:
+      known('purchases') && sums.purchases > 0
+        ? sums.spend / sums.purchases
+        : 0,
+    roas: known('revenue') && sums.spend > 0 ? sums.revenue / sums.spend : 0,
+    cpc: known('clicks') && sums.clicks > 0 ? sums.spend / sums.clicks : 0,
     importedAt: new Date().toISOString(),
     availableMetrics,
+    metricCoverage,
+    funnelMode,
   };
 }
 
 export function importProducts(rows: Row[], source: string): SkuItem[] {
-  const collectedAt = new Date().toISOString();
-  return rows.map((r, index) => {
+  const importedAt = new Date().toISOString();
+  const products: SkuItem[] = rows.map((r, index) => {
+    checkUsd(r);
     const name = String(
       pick(r, ['product name', 'title', 'product', 'name', 'asin'], '')
     ).trim();
@@ -133,30 +186,113 @@ export function importProducts(rows: Row[], source: string): SkuItem[] {
           .split(';')
           .map((p) => p.trim())
           .filter(Boolean);
+    if (r.market === '' || r.market === null) delete r.market;
+    if (
+      r.market !== undefined &&
+      !['US', 'EU', 'UK', 'CA', 'AU'].includes(String(r.market).toUpperCase())
+    )
+      throw new Error('Mã thị trường không hợp lệ.');
+    if (r.market !== undefined) r.market = String(r.market).toUpperCase();
     const competition = String(pick(r, ['competition'], 'Trung bình'));
     const suppliedFields = Object.keys(r).filter(
       (k) => r[k] !== '' && r[k] !== null && r[k] !== undefined
     );
-    const provenance = r.provenance as SkuItem['provenance'];
-    // Import never promotes an uploaded assertion to externally verified data.
+    let provenance: DataProvenance | undefined;
+    const rawProvenance = r.provenance ?? r.provenance_json;
+    if (rawProvenance !== undefined && rawProvenance !== '') {
+      const parsed =
+        typeof rawProvenance === 'string'
+          ? JSON.parse(rawProvenance)
+          : rawProvenance;
+      if (!isProvenance(parsed))
+        throw new Error(
+          `Bản ghi ${index + 1}: metadata nguồn dữ liệu không hợp lệ.`
+        );
+      provenance = parsed;
+    }
     const legacyBase = BASE_SKUS.some(
       (s) => String(s.id) === String(r.id) && s.name === name
     );
     const originalStatus = provenance?.status ?? String(r.data_status ?? '');
     const originalSimulated =
       legacyBase ||
-      ['simulated', 'estimated', 'forecast', 'stale'].includes(originalStatus);
-    const observedCosts = [
-      ['cogs', 'cogs_usd', 'cost'],
-      ['fulfill', 'shipping'],
-      ['adspct'],
-      ['returnest'],
-      ['refpct'],
-    ].filter((aliases) =>
-      aliases.some((k) => suppliedFields.includes(k))
-    ).length;
+      ['simulated', 'estimated', 'forecast', 'stale', 'unavailable'].includes(
+        originalStatus
+      );
+    const origins = Object.fromEntries(
+      Object.entries(COST_FIELDS).map(([field, aliases]) => {
+        const present = pick(r, aliases) !== undefined;
+        const declared = provenance?.fieldOrigins?.[field];
+        const legacyDeclared = provenance?.suppliedFields.some((key) =>
+          aliases.includes(key.toLowerCase())
+        );
+        const fromExport =
+          rawProvenance !== undefined || r.data_status !== undefined;
+        return [
+          field,
+          !present
+            ? 'assumed'
+            : (declared ??
+              (fromExport
+                ? legacyDeclared
+                  ? 'manual'
+                  : 'assumed'
+                : 'manual')),
+        ];
+      })
+    ) as NonNullable<DataProvenance['fieldOrigins']>;
+    const observedRaw = pick(r, ['observed_at', 'observedat', 'effective_at']);
+    const observedAt =
+      observedRaw === undefined
+        ? (provenance?.observedAt ??
+          provenance?.effectiveAt ??
+          provenance?.collectedAt)
+        : isCalendarDate(observedRaw)
+          ? `${observedRaw}T00:00:00.000Z`
+          : String(observedRaw);
+    if (
+      observedAt &&
+      (!isTimestamp(observedAt) || Date.parse(observedAt) > Date.now() + 60000)
+    )
+      throw new Error(
+        'Ngày quan sát phải hợp lệ và không nằm trong tương lai.'
+      );
+    const status = originalSimulated
+      ? (([
+          'simulated',
+          'estimated',
+          'forecast',
+          'stale',
+          'unavailable',
+        ].includes(originalStatus)
+          ? originalStatus
+          : 'simulated') as DataProvenance['status'])
+      : 'manual';
+    const metadata: DataProvenance = {
+      status,
+      source: provenance?.source ?? source,
+      importedFrom: source,
+      importedAt,
+      observedAt,
+      currency: 'USD',
+      fieldOrigins: origins,
+      suppliedFields: provenance?.suppliedFields ?? suppliedFields,
+      method:
+        'Người dùng nhập tệp USD; nguồn gốc từng trường được giữ. Trường thiếu là giả định, chưa xác minh độc lập.',
+      confidence: 0,
+    };
+    metadata.completeness = inputCompleteness(metadata);
+    metadata.confidence = originalSimulated
+      ? Math.min(25, provenance?.confidence ?? 15)
+      : metadata.completeness;
     return {
       id: `imp_${crypto.randomUUID()}`,
+      externalId: String(
+        pick(r, ['externalid', 'external_id', 'asin', 'sku', 'product id'], '')
+      ).slice(0, 150),
+      market: ['US', 'EU', 'UK', 'CA', 'AU'].includes(String(r.market))
+        ? (String(r.market) as SkuItem['market'])
+        : undefined,
       name,
       category,
       price,
@@ -204,32 +340,19 @@ export function importProducts(rows: Row[], source: string): SkuItem[] {
       angle: String(
         pick(r, ['angle'], 'Chưa kiểm chứng góc tiếp cận marketing.')
       ),
-      provenance: {
-        status: originalSimulated
-          ? ['simulated', 'estimated', 'forecast', 'stale'].includes(
-              originalStatus
-            )
-            ? (originalStatus as
-                'simulated' | 'estimated' | 'forecast' | 'stale')
-            : 'simulated'
-          : 'manual',
-        source,
-        collectedAt,
-        currency: 'USD',
-        method:
-          'Nhập tệp; thiếu chi phí dùng giả định mô phỏng. Điểm mùa vụ và cạnh tranh chưa được kiểm chứng.',
-        confidence: originalSimulated
-          ? Math.min(25, finiteNumber(provenance?.confidence, 15))
-          : Math.min(60, 20 + observedCosts * 8),
-        suppliedFields,
-      },
+      provenance: metadata,
     };
   });
+  if (!isSkuArray(products))
+    throw new Error(
+      'Sản phẩm chứa trường vượt giới hạn, phần trăm hoặc metadata không hợp lệ.'
+    );
+  return products;
 }
 
 export function mergeProducts(existing: SkuItem[], incoming: SkuItem[]) {
   const identity = (sku: SkuItem) =>
-    `${sku.name.trim().toLowerCase()}|${[...sku.platforms].sort().join(';').toLowerCase()}`;
+    `${sku.externalId ? 'external:' + sku.externalId : sku.name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')}|${sku.market ?? ''}|${[...new Set(sku.platforms)].sort().join(';').toLowerCase()}`;
   const map = new Map(existing.map((sku) => [identity(sku), sku]));
   incoming.forEach((sku) => {
     const previous = map.get(identity(sku));
@@ -241,34 +364,59 @@ export function mergeProducts(existing: SkuItem[], incoming: SkuItem[]) {
 export function isSkuArray(value: unknown): value is SkuItem[] {
   return (
     Array.isArray(value) &&
-    value.length <= 10000 &&
+    value.length <= MAX_RECORDS &&
+    uniqueIds(value) &&
     value.every(
       (s) =>
         s &&
         typeof s === 'object' &&
-        ['name', 'category', 'source', 'evidence', 'angle', 'barrier'].every(
-          (k) => typeof s[k] === 'string'
+        (typeof s.id === 'string'
+          ? s.id.length > 0 &&
+            s.id.length <= 200 &&
+            !['__proto__', 'constructor', 'prototype'].includes(s.id)
+          : Number.isSafeInteger(s.id) && s.id >= 0) &&
+        boundedText(s.priceRange, 100) &&
+        (s.tag === undefined || boundedText(s.tag, 100)) &&
+        (s.isCustom === undefined || typeof s.isCustom === 'boolean') &&
+        boundedText(s.name, 300) &&
+        !!s.name.trim() &&
+        boundedText(s.category, 100) &&
+        boundedText(s.source, 1000) &&
+        ['evidence', 'angle', 'barrier'].every((k) =>
+          boundedText(s[k], 5000)
         ) &&
-        [
-          'price',
-          'cogs',
-          'fulfill',
-          'adsPct',
-          'refPct',
-          'returnEst',
-          'weightKg',
-          'trendYoY',
-          'ltvMult',
-        ].every((k) => Number.isFinite(s[k])) &&
-        (typeof s.id === 'string' || typeof s.id === 'number') &&
+        ['price', 'cogs', 'fulfill'].every((k) =>
+          isFiniteRange(s[k], 0, 1e9)
+        ) &&
+        s.price > 0 &&
+        ['adsPct', 'refPct', 'returnEst', 'cvrEst'].every((k) =>
+          isFiniteRange(s[k], 0, 100)
+        ) &&
+        isFiniteRange(s.weightKg, 0, 1000) &&
+        isFiniteRange(s.trendYoY, -100, 10000) &&
+        isFiniteRange(s.ltvMult, 0, 1000) &&
+        ['Thấp', 'Trung bình', 'Cao'].includes(s.competition) &&
         Array.isArray(s.platforms) &&
-        s.platforms.every((p) => typeof p === 'string') &&
+        s.platforms.length <= 30 &&
+        s.platforms.every((p) => boundedText(p, 100)) &&
         Array.isArray(s.keywords) &&
-        s.keywords.every((p) => typeof p === 'string') &&
+        s.keywords.length <= 100 &&
+        s.keywords.every((p) => boundedText(p, 300)) &&
         Array.isArray(s.peakMonths) &&
+        s.peakMonths.every((m) => Number.isInteger(m) && m >= 1 && m <= 12) &&
         Array.isArray(s.peakQuarters) &&
+        s.peakQuarters.every((q) => ['Q1', 'Q2', 'Q3', 'Q4'].includes(q)) &&
         s.demandByQ &&
-        ['Q1', 'Q2', 'Q3', 'Q4'].every((q) => Number.isFinite(s.demandByQ[q]))
+        ['Q1', 'Q2', 'Q3', 'Q4'].every((q) =>
+          isFiniteRange(s.demandByQ[q], 0, 100)
+        ) &&
+        (s.dutyPct === undefined || isFiniteRange(s.dutyPct, 0, 1000)) &&
+        (s.customsValue === undefined ||
+          isFiniteRange(s.customsValue, 0, 1e9)) &&
+        (s.provenance === undefined || isProvenance(s.provenance)) &&
+        (s.externalId === undefined || boundedText(s.externalId, 150)) &&
+        (s.market === undefined ||
+          ['US', 'EU', 'UK', 'CA', 'AU'].includes(s.market))
     )
   );
 }

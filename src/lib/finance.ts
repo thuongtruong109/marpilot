@@ -1,3 +1,11 @@
+import {
+  boundedText,
+  isCalendarDate,
+  isFiniteRange,
+  uniqueIds,
+  MAX_RECORDS,
+} from './validation';
+
 export interface CashEntry {
   id: string;
   date: string;
@@ -15,19 +23,25 @@ export function isCashLedger(value: unknown): value is CashLedger {
   const v = value as CashLedger;
   return (
     !!v &&
-    Number.isFinite(v.openingBalance) &&
+    isFiniteRange(v.openingBalance, -1e12) &&
+    Math.abs(v.openingBalance * 100 - Math.round(v.openingBalance * 100)) <
+      0.00001 &&
     Array.isArray(v.entries) &&
-    v.entries.length <= 10000 &&
+    v.entries.length <= MAX_RECORDS &&
+    uniqueIds(v.entries) &&
     v.entries.every(
       (e) =>
         e &&
-        typeof e.id === 'string' &&
-        /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
-        Number.isFinite(Date.parse(e.date)) &&
-        typeof e.project === 'string' &&
-        typeof e.description === 'string' &&
+        boundedText(e.id, 100) &&
+        !!e.id &&
+        isCalendarDate(e.date) &&
+        boundedText(e.project, 100) &&
+        !!e.project.trim() &&
+        boundedText(e.description, 300) &&
+        !!e.description.trim() &&
         ['income', 'expense'].includes(e.type) &&
-        Number.isFinite(e.amount) &&
+        isFiniteRange(e.amount, 0, 1e9) &&
+        Math.abs(e.amount * 100 - Math.round(e.amount * 100)) < 0.00001 &&
         e.amount > 0 &&
         typeof e.reconciled === 'boolean'
     )
@@ -37,19 +51,32 @@ export function cashTotals(ledger: CashLedger, month: string, project: string) {
   const entries = ledger.entries.filter(
     (e) => e.date.startsWith(month) && (!project || e.project === project)
   );
-  const income = entries
-    .filter((e) => e.type === 'income')
-    .reduce((s, e) => s + e.amount, 0);
-  const expenses = entries
-    .filter((e) => e.type === 'expense')
-    .reduce((s, e) => s + e.amount, 0);
+  const income =
+    entries
+      .filter((e) => e.type === 'income')
+      .reduce((s, e) => s + Math.round(e.amount * 100), 0) / 100;
+  const expenses =
+    entries
+      .filter((e) => e.type === 'expense')
+      .reduce((s, e) => s + Math.round(e.amount * 100), 0) / 100;
   const balance =
-    ledger.openingBalance +
-    ledger.entries.reduce(
-      (s, e) => s + (e.type === 'income' ? e.amount : -e.amount),
-      0
-    );
-  return { entries, income, expenses, net: income - expenses, balance };
+    (Math.round(ledger.openingBalance * 100) +
+      ledger.entries.reduce(
+        (s, e) =>
+          s +
+          (e.type === 'income'
+            ? Math.round(e.amount * 100)
+            : -Math.round(e.amount * 100)),
+        0
+      )) /
+    100;
+  return {
+    entries,
+    income,
+    expenses,
+    net: Math.round(income * 100 - expenses * 100) / 100,
+    balance,
+  };
 }
 export function affiliateEconomics(
   clicks: number,

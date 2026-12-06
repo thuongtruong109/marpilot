@@ -15,9 +15,14 @@ import {
   PawPrint,
   TrendingUp,
 } from 'lucide-react';
+import { CompetitionBadge } from './ui/CompetitionBadge';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { CATEGORIES, MACRO_VERTICALS, REGION_INFO } from '@/lib/market-data';
-import { getActiveQuarter, getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
+import {
+  getActiveQuarter,
+  getEffectiveSkuMetrics,
+  getSkuScore,
+} from '@/lib/calculations';
 import type {
   CompetitionLevel,
   PriceTier,
@@ -58,28 +63,6 @@ function VerticalIcon({ icon }: { icon: string }) {
     default:
       return <Coffee className="w-4 h-4" />;
   }
-}
-
-export function CompetitionBadge({ level }: { level: CompetitionLevel }) {
-  if (level === 'Thấp') {
-    return (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-        Thấp
-      </span>
-    );
-  }
-  if (level === 'Cao') {
-    return (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-        Cao
-      </span>
-    );
-  }
-  return (
-    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-      Trung bình
-    </span>
-  );
 }
 
 export function OverviewTab({
@@ -165,7 +148,10 @@ export function OverviewTab({
           },
         },
         plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+          legend: {
+            position: 'bottom',
+            labels: { boxWidth: 10, font: { size: 11 } },
+          },
         },
       },
     };
@@ -177,16 +163,21 @@ export function OverviewTab({
       const items = allSkus.filter((s) => s.category === c.id);
       return items.length
         ? Math.round(
-            items.reduce((a, s) => a + getSkuScore(s, region, timeMode, quarter, month), 0) /
-              items.length
+            items.reduce(
+              (a, s) => a + getSkuScore(s, region, timeMode, quarter, month),
+              0
+            ) / items.length
           )
         : 75;
     });
     const activeVert =
-      vertical !== 'all' ? MACRO_VERTICALS.find((v) => v.id === vertical) : null;
+      vertical !== 'all'
+        ? MACRO_VERTICALS.find((v) => v.id === vertical)
+        : null;
     const colors = catObjs.map((c) => {
       if (category !== 'all') return category === c.id ? '#0D9488' : '#CBD5E1';
-      if (activeVert) return activeVert.categories.includes(c.id) ? '#0D9488' : '#CBD5E1';
+      if (activeVert)
+        return activeVert.categories.includes(c.id) ? '#0D9488' : '#CBD5E1';
       return '#0D9488';
     });
 
@@ -217,14 +208,22 @@ export function OverviewTab({
   }, [allSkus, region, timeMode, quarter, month, vertical, category]);
 
   const macroChartConfig = useMemo<ChartConfiguration>(() => {
-    const qLabels = ['Q2 2025', 'Q3 2025', 'Q4 2025', 'Q1 2026', 'Q2 2026', 'Q3 2026', 'Q4 2026 (Lễ)'];
+    const qLabels = [
+      'Q2 2025',
+      'Q3 2025',
+      'Q4 2025',
+      'Q1 2026',
+      'Q2 2026',
+      'Q3 2026',
+      'Q4 2026 (Lễ)',
+    ];
     const qValues = [303.3, 310.8, 318.0, 327.9, 340.2, 347.3, 275.1];
     const qColors = qLabels.map((lbl) =>
       activeQ !== 'all' && lbl.startsWith(activeQ + ' 2026')
         ? '#0F766E'
         : lbl.includes('2026')
-        ? '#334155'
-        : '#CBD5E1'
+          ? '#334155'
+          : '#CBD5E1'
     );
 
     return {
@@ -255,11 +254,28 @@ export function OverviewTab({
     () => ({
       type: 'bar',
       data: {
-        labels: ['Amazon ($35)', 'TikTok ($25)', 'Etsy Off ($35)', 'Shopify ($35)'],
+        labels: [
+          'Amazon ($35)',
+          'TikTok ($25)',
+          'Etsy Off ($35)',
+          'Shopify ($35)',
+        ],
         datasets: [
-          { label: 'Phí sàn/Cổng', data: [5.45, 2.0, 3.85, 1.84], backgroundColor: '#334155' },
-          { label: 'Fulfillment', data: [4.56, 4.7, 6.0, 6.0], backgroundColor: '#0D9488' },
-          { label: 'Ads/Affiliate', data: [4.38, 5.0, 5.25, 6.0], backgroundColor: '#94A3B8' },
+          {
+            label: 'Phí sàn/Cổng',
+            data: [5.45, 2.0, 3.85, 1.84],
+            backgroundColor: '#334155',
+          },
+          {
+            label: 'Fulfillment',
+            data: [4.56, 4.7, 6.0, 6.0],
+            backgroundColor: '#0D9488',
+          },
+          {
+            label: 'Ads/Affiliate',
+            data: [4.38, 5.0, 5.25, 6.0],
+            backgroundColor: '#94A3B8',
+          },
         ],
       },
       options: {
@@ -270,7 +286,10 @@ export function OverviewTab({
           y: { stacked: true, ticks: { callback: (v) => '$' + v } },
         },
         plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+          legend: {
+            position: 'bottom',
+            labels: { boxWidth: 10, font: { size: 11 } },
+          },
         },
       },
     }),
@@ -297,15 +316,20 @@ export function OverviewTab({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           {MACRO_VERTICALS.map((v) => {
-            const skus = allSkus.filter((s) => v.categories.includes(s.category));
+            const skus = allSkus.filter((s) =>
+              v.categories.includes(s.category)
+            );
             const avgMargin = skus.length
               ? skus.reduce(
-                  (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).marginPct,
+                  (a, s) =>
+                    a + getEffectiveSkuMetrics(s, region, activeTier).marginPct,
                   0
                 ) / skus.length
               : 0;
             const avgTrend = skus.length
-              ? Math.round(skus.reduce((a, s) => a + (s.trendYoY || 20), 0) / skus.length)
+              ? Math.round(
+                  skus.reduce((a, s) => a + (s.trendYoY || 20), 0) / skus.length
+                )
               : 0;
             const active = vertical === v.id;
 
@@ -346,7 +370,9 @@ export function OverviewTab({
                   >
                     {avgMargin.toFixed(1)}% ròng
                   </span>
-                  <span className="font-semibold text-indigo-700">+{avgTrend}% YoY</span>
+                  <span className="font-semibold text-indigo-700">
+                    +{avgTrend}% YoY
+                  </span>
                 </div>
               </button>
             );
@@ -361,7 +387,9 @@ export function OverviewTab({
             <Compass className="w-3.5 h-3.5 text-teal-600" />
             NHẬN ĐỊNH CHIẾN LƯỢC KHU VỰC ({reg.name})
           </div>
-          <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">{reg.brief}</p>
+          <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">
+            {reg.brief}
+          </p>
         </div>
         <button
           type="button"
@@ -389,7 +417,8 @@ export function OverviewTab({
             </button>
           </div>
           <p className="text-xs text-slate-500 mb-3">
-            So sánh Lãi ròng ($/đơn) và Biên đóng góp (%) sau Thuế, Ship &amp; Ads cho từng tệp khách hàng
+            So sánh Lãi ròng ($/đơn) và Biên đóng góp (%) sau Thuế, Ship &amp;
+            Ads cho từng tệp khách hàng
           </p>
           <ChartCanvas
             config={priceTierChartConfig}
@@ -433,7 +462,9 @@ export function OverviewTab({
               )
             </h2>
             <p className="text-xs text-slate-500">
-              Bấm &quot;P&amp;L&quot; trên từng sản phẩm để kiểm tra lãi ròng chi tiết trên mọi mức giá ($19.99, $49.99, $79.99, $99.99, $119.99+)
+              Bấm &quot;P&amp;L&quot; trên từng sản phẩm để kiểm tra lãi ròng
+              chi tiết trên mọi mức giá ($19.99, $49.99, $79.99, $99.99,
+              $119.99+)
             </p>
           </div>
           <button
@@ -466,7 +497,13 @@ export function OverviewTab({
                 </tr>
               ) : (
                 topSkus.map((sku) => {
-                  const score = getSkuScore(sku, region, timeMode, quarter, month);
+                  const score = getSkuScore(
+                    sku,
+                    region,
+                    timeMode,
+                    quarter,
+                    month
+                  );
                   const m = getEffectiveSkuMetrics(sku, region, activeTier);
                   return (
                     <tr key={String(sku.id)} className="hover:bg-slate-50/80">
@@ -483,19 +520,27 @@ export function OverviewTab({
                           {sku.source} · {(sku.platforms || []).join(', ')}
                         </div>
                       </td>
-                      <td className="py-2.5 pr-3 text-xs text-slate-700">{sku.category}</td>
+                      <td className="py-2.5 pr-3 text-xs text-slate-700">
+                        {sku.category}
+                      </td>
                       <td className="py-2.5 pr-3 mono text-xs whitespace-nowrap">
-                        <div className="font-bold text-slate-900">${m.price.toFixed(2)}</div>
+                        <div className="font-bold text-slate-900">
+                          ${m.price.toFixed(2)}
+                        </div>
                         <div
                           className={`${
-                            m.marginPct >= 15 ? 'text-teal-700' : 'text-amber-700'
+                            m.marginPct >= 15
+                              ? 'text-teal-700'
+                              : 'text-amber-700'
                           } text-[11px] font-semibold`}
                         >
                           {m.marginPct.toFixed(1)}% (${m.profit.toFixed(2)})
                         </div>
                       </td>
                       <td className="py-2.5 pr-3">
-                        <CompetitionBadge level={sku.competition || 'Trung bình'} />
+                        <CompetitionBadge
+                          level={sku.competition || 'Trung bình'}
+                        />
                       </td>
                       <td className="py-2.5 pr-3 mono text-xs font-bold text-teal-700">
                         {score}/100
@@ -531,7 +576,8 @@ export function OverviewTab({
             </span>
           </div>
           <p className="text-xs text-slate-500 mb-3">
-            Nguồn: U.S. Census Bureau (Q1–Q3/2026) &amp; Adobe Holiday Forecast (Q4)
+            Nguồn: U.S. Census Bureau (Q1–Q3/2026) &amp; Adobe Holiday Forecast
+            (Q4)
           </p>
           <ChartCanvas
             config={macroChartConfig}
@@ -565,10 +611,12 @@ export function OverviewTab({
             </span>
             <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mt-1">
               <Globe2 className="w-4 h-4 text-indigo-600 shrink-0" />
-              So sánh Hiệu quả 5 Thị trường Trọng điểm (trên {filteredSkus.length} SKU đang lọc)
+              So sánh Hiệu quả 5 Thị trường Trọng điểm (trên{' '}
+              {filteredSkus.length} SKU đang lọc)
             </h2>
             <p className="text-xs text-slate-500">
-              Đánh giá biên đóng góp, thuế nhập khẩu &amp; mức độ sẵn sàng mở rộng đa quốc gia
+              Đánh giá biên đóng góp, thuế nhập khẩu &amp; mức độ sẵn sàng mở
+              rộng đa quốc gia
             </p>
           </div>
           <button
@@ -585,13 +633,15 @@ export function OverviewTab({
             const info = REGION_INFO[rCode];
             const avgM = filteredSkus.length
               ? filteredSkus.reduce(
-                  (a, s) => a + getEffectiveSkuMetrics(s, rCode, activeTier).marginPct,
+                  (a, s) =>
+                    a + getEffectiveSkuMetrics(s, rCode, activeTier).marginPct,
                   0
                 ) / filteredSkus.length
               : 0;
             const avgP = filteredSkus.length
               ? filteredSkus.reduce(
-                  (a, s) => a + getEffectiveSkuMetrics(s, rCode, activeTier).profit,
+                  (a, s) =>
+                    a + getEffectiveSkuMetrics(s, rCode, activeTier).profit,
                   0
                 ) / filteredSkus.length
               : 0;
@@ -606,7 +656,9 @@ export function OverviewTab({
                 }`}
               >
                 <div className="flex items-center justify-between gap-1 mb-1.5">
-                  <span className="text-xs font-extrabold text-slate-900 mono">{info.name}</span>
+                  <span className="text-xs font-extrabold text-slate-900 mono">
+                    {info.name}
+                  </span>
                   {isCurrent && (
                     <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-teal-700 text-white mono">
                       ACTIVE
@@ -622,9 +674,15 @@ export function OverviewTab({
                 <div className="mt-2 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
                   <div
                     className={`h-full rounded-full ${
-                      avgM >= 18 ? 'bg-emerald-500' : avgM >= 12 ? 'bg-teal-500' : 'bg-amber-500'
+                      avgM >= 18
+                        ? 'bg-emerald-500'
+                        : avgM >= 12
+                          ? 'bg-teal-500'
+                          : 'bg-amber-500'
                     }`}
-                    style={{ width: `${Math.min(100, Math.max(10, avgM * 2.5))}%` }}
+                    style={{
+                      width: `${Math.min(100, Math.max(10, avgM * 2.5))}%`,
+                    }}
                   />
                 </div>
               </div>

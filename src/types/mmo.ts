@@ -18,7 +18,8 @@ export type TimeMode = 'all' | 'quarter' | 'month';
 export type QuarterCode = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 export type CompetitionLevel = 'Thấp' | 'Trung bình' | 'Cao';
 export type SearchScope = 'all' | 'category' | 'niche' | 'product';
-export type SortOption = 'score' | 'margin-desc' | 'trend-desc' | 'price-desc' | 'price-asc';
+export type SortOption =
+  'score' | 'margin-desc' | 'trend-desc' | 'price-desc' | 'price-asc';
 export type SkuViewMode = 'grid' | 'table';
 
 export interface PriceTier {
@@ -96,9 +97,19 @@ export interface SkuItem {
   provenance?: DataProvenance;
   dutyPct?: number;
   customsValue?: number;
+  externalId?: string;
+  market?: RegionCode;
 }
 
-export type DataStatus = 'verified' | 'observed' | 'estimated' | 'forecast' | 'manual' | 'simulated' | 'stale' | 'unavailable';
+export type DataStatus =
+  | 'verified'
+  | 'observed'
+  | 'estimated'
+  | 'forecast'
+  | 'manual'
+  | 'simulated'
+  | 'stale'
+  | 'unavailable';
 export interface DataProvenance {
   status: DataStatus;
   source: string;
@@ -109,6 +120,15 @@ export interface DataProvenance {
   method: string;
   confidence: number;
   suppliedFields: string[];
+  fieldOrigins?: Record<
+    string,
+    'manual' | 'assumed' | 'estimated' | 'simulated'
+  >;
+  completeness?: number;
+  importedAt?: string;
+  observedAt?: string;
+  verifiedAt?: string;
+  importedFrom?: string;
 }
 
 export interface EffectiveSkuMetrics {
@@ -154,6 +174,8 @@ export interface ImportedAdsSummary {
   checkouts?: number;
   importedAt?: string;
   availableMetrics?: string[];
+  metricCoverage?: Record<string, { available: number; total: number }>;
+  funnelMode?: 'aggregate' | 'cohort';
 }
 
 export interface AnalysisHistoryItem {
@@ -187,7 +209,12 @@ export interface FulfillmentLane {
 
 export interface RiskMatrixItem {
   id: string;
-  domain: 'Pháp lý & IP' | 'Nền tảng Ads' | 'Chuỗi cung ứng' | 'Tài chính & FX' | 'Hải quan 2026';
+  domain:
+    | 'Pháp lý & IP'
+    | 'Nền tảng Ads'
+    | 'Chuỗi cung ứng'
+    | 'Tài chính & FX'
+    | 'Hải quan 2026';
   title: string;
   severity: 'Cao' | 'Trung bình' | 'Thấp';
   impact: string;
@@ -215,4 +242,7 @@ export interface MonthlyForecastRow {
   netCashflow: number;
   cumulativeCashflow: number;
   workingCapitalNeeded: number;
+  closingCash: number;
+  fundingGap: number;
+  reserveBalance: number;
 }

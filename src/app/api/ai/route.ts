@@ -1,7 +1,20 @@
+import { randomUUID } from 'node:crypto';
+import {
+  AI_COOKIE,
+  aiConfiguration,
+  verifyAiSession,
+} from '@/lib/server/ai-session';
+import { QuotaError, reserveAiCall } from '@/lib/server/ai-quota';
+import {
+  boundedJson,
+  sameOrigin,
+  RequestError,
+} from '@/lib/server/request-json';
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI, Type } from '@google/genai';
 import { CATEGORIES } from '@/lib/market-data';
 
+export const runtime = 'nodejs';
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
 function getGeminiClient() {
@@ -13,6 +26,7 @@ function getGeminiClient() {
     apiKey,
     httpOptions: {
       timeout: 30000,
+      retryOptions: { attempts: 1 },
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -22,57 +36,116 @@ function getGeminiClient() {
 
 export async function GET() {
   return NextResponse.json({
-    configured: Boolean(process.env.GEMINI_API_KEY),
+    configured: aiConfiguration().enabled,
     model: MODEL_NAME,
     mode: 'server-side',
   });
 }
 
 export async function POST(request: NextRequest) {
-  let body: {
-    action?: 'fetch_skus' | 'ad_hooks' | 'test';
-    prompt?: string;
-    region?: string;
-    focus?: string;
-    skuTitle?: string;
-    price?: number | string;
-  };
-
-  try {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== request.nextUrl.origin) return NextResponse.json({ error: 'Nguồn yêu cầu không hợp lệ.' }, { status: 403 });
-    if (Number(request.headers.get('content-length')) > 10000) return NextResponse.json({ error: 'Yêu cầu quá lớn.' }, { status: 413 });
-    const raw = await request.text();
-    if (raw.length > 10000) return NextResponse.json({ error: 'Yêu cầu quá lớn.' }, { status: 413 });
-    body = JSON.parse(raw);
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return NextResponse.json({ error: 'Dữ liệu JSON phải là đối tượng.' }, { status: 400 });
-  } catch {
-    return NextResponse.json({ error: 'Dữ liệu JSON gửi lên không hợp lệ.' }, { status: 400 });
+  const requestId = randomUUID();
+  const started = Date.now();
+  let actionName = 'validate';
+  function reply(
+    body: unknown,
+    init: { status?: number; headers?: Record<string, string> } = {}
+  ) {
+    console.info(
+      JSON.stringify({
+        event: 'ai_request',
+        requestId,
+        action: actionName,
+        status: init.status ?? 200,
+        durationMs: Date.now() - started,
+      })
+    );
+    return NextResponse.json(body, {
+      ...init,
+      headers: {
+        ...init.headers,
+        'Cache-Control': 'no-store',
+        'X-Request-ID': requestId,
+      },
+    });
   }
-
-  const action = body.action || 'test';
-  if (!['test', 'fetch_skus', 'ad_hooks'].includes(action)) return NextResponse.json({ error: 'Hành động AI không được hỗ trợ.' }, { status: 400 });
-  const ai = getGeminiClient();
-  if (!ai) {
-    return NextResponse.json(
+  if (!sameOrigin(request))
+    return reply({ error: 'Nguồn yêu cầu không hợp lệ.' }, { status: 403 });
+  let body: Record<string, unknown>;
+  try {
+    body = await boundedJson(request);
+  } catch (error) {
+    return reply(
+      { error: error instanceof Error ? error.message : 'JSON không hợp lệ.' },
+      { status: error instanceof RequestError ? error.status : 400 }
+    );
+  }
+  const action = body.action ?? 'test';
+  if (
+    typeof action !== 'string' ||
+    !['test', 'fetch_skus', 'ad_hooks'].includes(action)
+  )
+    return reply({ error: 'Hành động AI không được hỗ trợ.' }, { status: 400 });
+  actionName = action;
+  for (const [key, limit] of Object.entries({
+    prompt: 1000,
+    focus: 300,
+    skuTitle: 300,
+    region: 10,
+  })) {
+    if (
+      body[key] !== undefined &&
+      (typeof body[key] !== 'string' || String(body[key]).length > limit)
+    )
+      return reply({ error: `Trường ${key} không hợp lệ.` }, { status: 400 });
+  }
+  if (
+    body.region !== undefined &&
+    !['US', 'EU', 'UK', 'CA', 'AU'].includes(String(body.region))
+  )
+    return reply({ error: 'Thị trường không hợp lệ.' }, { status: 400 });
+  if (
+    body.price !== undefined &&
+    (!['string', 'number'].includes(typeof body.price) ||
+      !Number.isFinite(Number(body.price)) ||
+      Number(body.price) < 0 ||
+      Number(body.price) > 1e9)
+  )
+    return reply({ error: 'Giá không hợp lệ.' }, { status: 400 });
+  if (!aiConfiguration().enabled)
+    return reply(
       {
         error:
-          'Dịch vụ AI phía máy chủ chưa có GEMINI_API_KEY. Hãy kiểm tra khóa trong mục Settings > Secrets.',
+          'AI chưa được bật an toàn: cần khóa, mật khẩu truy cập, khóa phiên và hạn mức máy chủ.',
       },
       { status: 503 }
     );
-  }
+  if (
+    !verifyAiSession(
+      request.cookies.get(AI_COOKIE)?.value,
+      process.env.AI_SESSION_SECRET
+    )
+  )
+    return reply(
+      { error: 'Đăng nhập quyền dùng AI trong Cài đặt trước khi tiếp tục.' },
+      { status: 401 }
+    );
+  const ai = getGeminiClient();
+  if (!ai) return reply({ error: 'AI chưa được cấu hình.' }, { status: 503 });
+  let release: (() => Promise<void>) | undefined;
 
-
-  const validCategories = CATEGORIES.filter((c) => c.id !== 'all').map((c) => c.id);
+  const validCategories = CATEGORIES.filter((c) => c.id !== 'all').map(
+    (c) => c.id
+  );
 
   try {
+    release = await reserveAiCall();
     if (action === 'test') {
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
         contents: 'Trả lời đúng 2 từ: OK 2026',
+        config: { maxOutputTokens: 32 },
       });
-      return NextResponse.json({
+      return reply({
         ok: true,
         text: (response.text || 'OK 2026').trim(),
         model: MODEL_NAME,
@@ -86,10 +159,11 @@ export async function POST(request: NextRequest) {
 
       const response = await ai.models.generateContent({
         model: MODEL_NAME,
+        config: { maxOutputTokens: 1500 },
         contents: `Viết 3 hook video TikTok/Meta Ads ngắn gọn (2 giây đầu, phong cách UGC tự nhiên) bằng tiếng Anh kèm dịch tiếng Việt cho sản phẩm dropshipping bán mức giá $${price} tại ${region}: "${skuTitle}". Trình bày rõ từng số 1, 2, 3, mỗi hook ghi nhãn góc đánh (VD: [Stop-Scroll], [Before/After], [Value Anchor]).`,
       });
 
-      return NextResponse.json({
+      return reply({
         text: (response.text || '').trim(),
       });
     }
@@ -107,25 +181,70 @@ export async function POST(request: NextRequest) {
         model: MODEL_NAME,
         contents: promptText,
         config: {
-          systemInstruction: 'Bạn đề xuất ý tưởng nghiên cứu chưa được kiểm chứng. Không có quyền truy cập dữ liệu sàn hoặc quảng cáo trực tiếp. Không bịa nguồn, doanh số, bằng chứng hoặc kết quả đã xác thực. Mọi giá, chi phí, cạnh tranh và tăng trưởng chỉ là giả định. Trường evidence phải mô tả giả thuyết và dữ liệu cần thu thập để xác minh. Không khẳng định sản phẩm an toàn hoặc miễn rủi ro IP.',
+          maxOutputTokens: 4096,
+          systemInstruction:
+            'Bạn đề xuất ý tưởng nghiên cứu chưa được kiểm chứng. Không có quyền truy cập dữ liệu sàn hoặc quảng cáo trực tiếp. Không bịa nguồn, doanh số, bằng chứng hoặc kết quả đã xác thực. Mọi giá, chi phí, cạnh tranh và tăng trưởng chỉ là giả định. Trường evidence phải mô tả giả thuyết và dữ liệu cần thu thập để xác minh. Không khẳng định sản phẩm an toàn hoặc miễn rủi ro IP.',
           responseMimeType: 'application/json',
           responseSchema: {
             type: Type.ARRAY,
             items: {
               type: Type.OBJECT,
               properties: {
-                name: { type: Type.STRING, description: 'Tên sản phẩm tiếng Việt + thuật ngữ tiếng Anh trong ngoặc' },
-                category: { type: Type.STRING, description: 'Một trong 15 ngành hàng chuẩn' },
-                price: { type: Type.NUMBER, description: 'Giá bán lẻ đề xuất (USD)' },
-                cogs: { type: Type.NUMBER, description: 'Giá nhập xưởng 1688/POD (USD)' },
-                weightKg: { type: Type.NUMBER, description: 'Trọng lượng (kg), dưới 1.5' },
-                competition: { type: Type.STRING, description: 'Thấp, Trung bình, hoặc Cao' },
-                trendYoY: { type: Type.NUMBER, description: 'Tốc độ tăng trưởng YoY (%)' },
-                evidence: { type: Type.STRING, description: 'Giả thuyết nhu cầu chưa kiểm chứng và cách xác minh' },
-                angle: { type: Type.STRING, description: 'Góc đánh Marketing & nâng AOV' },
-                barrier: { type: Type.STRING, description: 'Rào cản vận hành hoặc pháp lý cần lưu ý' },
+                name: {
+                  type: Type.STRING,
+                  description:
+                    'Tên sản phẩm tiếng Việt + thuật ngữ tiếng Anh trong ngoặc',
+                },
+                category: {
+                  type: Type.STRING,
+                  description: 'Một trong 15 ngành hàng chuẩn',
+                },
+                price: {
+                  type: Type.NUMBER,
+                  description: 'Giá bán lẻ đề xuất (USD)',
+                },
+                cogs: {
+                  type: Type.NUMBER,
+                  description: 'Giá nhập xưởng 1688/POD (USD)',
+                },
+                weightKg: {
+                  type: Type.NUMBER,
+                  description: 'Trọng lượng (kg), dưới 1.5',
+                },
+                competition: {
+                  type: Type.STRING,
+                  description: 'Thấp, Trung bình, hoặc Cao',
+                },
+                trendYoY: {
+                  type: Type.NUMBER,
+                  description: 'Tốc độ tăng trưởng YoY (%)',
+                },
+                evidence: {
+                  type: Type.STRING,
+                  description:
+                    'Giả thuyết nhu cầu chưa kiểm chứng và cách xác minh',
+                },
+                angle: {
+                  type: Type.STRING,
+                  description: 'Góc đánh Marketing & nâng AOV',
+                },
+                barrier: {
+                  type: Type.STRING,
+                  description: 'Rào cản vận hành hoặc pháp lý cần lưu ý',
+                },
               },
-              required: ['name', 'category', 'price', 'cogs', 'weightKg', 'competition', 'trendYoY', 'evidence', 'angle', 'barrier'],
+              required: [
+                'name',
+                'category',
+                'price',
+                'cogs',
+                'weightKg',
+                'competition',
+                'trendYoY',
+                'evidence',
+                'angle',
+                'barrier',
+              ],
             },
           },
         },
@@ -134,15 +253,68 @@ export async function POST(request: NextRequest) {
       const rawText = (response.text || '[]').trim();
       const parsed = JSON.parse(rawText);
       if (!Array.isArray(parsed)) throw new Error('Invalid model output');
-      const items = parsed.slice(0, 3).filter(it => it && typeof it.name === 'string' && it.name.length <= 300 && validCategories.includes(it.category) &&
-        ['price', 'cogs', 'weightKg', 'trendYoY'].every(k => typeof it[k] === 'number' && Number.isFinite(it[k])) && it.price > 0 && it.cogs >= 0 && it.weightKg > 0 && it.weightKg < 1.5 &&
-        ['Thấp', 'Trung bình', 'Cao'].includes(it.competition) && ['evidence', 'angle', 'barrier'].every(k => typeof it[k] === 'string' && it[k].length <= 4000));
-      if (!items.length) return NextResponse.json({ error: 'AI chưa trả về ý tưởng đúng cấu trúc. Hãy thử lại.' }, { status: 502 });
-      return NextResponse.json({ items, model: MODEL_NAME, status: 'estimated', generatedAt: new Date().toISOString(), method: 'LLM hypotheses, no marketplace retrieval' });
+      const items = parsed
+        .slice(0, 3)
+        .filter(
+          (it) =>
+            it &&
+            typeof it.name === 'string' &&
+            it.name.length <= 300 &&
+            validCategories.includes(it.category) &&
+            ['price', 'cogs', 'weightKg', 'trendYoY'].every(
+              (k) => typeof it[k] === 'number' && Number.isFinite(it[k])
+            ) &&
+            it.price > 0 &&
+            it.cogs >= 0 &&
+            it.weightKg > 0 &&
+            it.weightKg < 1.5 &&
+            ['Thấp', 'Trung bình', 'Cao'].includes(it.competition) &&
+            ['evidence', 'angle', 'barrier'].every(
+              (k) => typeof it[k] === 'string' && it[k].length <= 4000
+            )
+        );
+      if (!items.length)
+        return reply(
+          { error: 'AI chưa trả về ý tưởng đúng cấu trúc. Hãy thử lại.' },
+          { status: 502 }
+        );
+      return reply({
+        items,
+        model: MODEL_NAME,
+        status: 'estimated',
+        generatedAt: new Date().toISOString(),
+        method: 'LLM hypotheses, no marketplace retrieval',
+      });
     }
 
-    return NextResponse.json({ error: 'Hành động AI không được hỗ trợ.' }, { status: 400 });
-  } catch (err) {
-    return NextResponse.json({ error: 'Không hoàn tất được yêu cầu AI. Kiểm tra cấu hình mô hình, hạn mức hoặc thử lại sau.' }, { status: 502 });
+    return reply({ error: 'Hành động AI không được hỗ trợ.' }, { status: 400 });
+  } catch (error) {
+    if (error instanceof QuotaError)
+      return reply(
+        { error: error.message },
+        {
+          status: error.status,
+          headers: { 'Retry-After': String(error.retryAfter) },
+        }
+      );
+    const upstreamStatus =
+      error && typeof error === 'object' && 'status' in error
+        ? Number(error.status)
+        : 0;
+    return reply(
+      {
+        error:
+          upstreamStatus === 429
+            ? 'Nhà cung cấp AI đang giới hạn yêu cầu. Thử lại sau.'
+            : 'Không hoàn tất được yêu cầu AI. Gửi mã yêu cầu cho quản trị viên để kiểm tra.',
+        requestId,
+      },
+      {
+        status: upstreamStatus === 429 ? 429 : 502,
+        headers: upstreamStatus === 429 ? { 'Retry-After': '60' } : {},
+      }
+    );
+  } finally {
+    await release?.();
   }
 }

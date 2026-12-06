@@ -177,9 +177,17 @@ test('simulated CSV data does not become trusted when re-imported', () => {
   assert.ok(sku.provenance!.confidence <= 25);
   close(sku.cogs, BASE_SKUS[0].cogs);
   const declared = { ...sample, customsValue: 35 };
-  const [restored] = importProducts(normalizeImportRows(parseCSV(skusToCSV([declared], 'US', 'all', 'Q4', 12, null))), 'declared.csv');
+  const [restored] = importProducts(
+    normalizeImportRows(
+      parseCSV(skusToCSV([declared], 'US', 'all', 'Q4', 12, null))
+    ),
+    'declared.csv'
+  );
   close(restored.customsValue!, 35);
-  close(getEffectiveSkuMetrics(restored, 'US', null).profit, getEffectiveSkuMetrics(declared, 'US', null).profit);
+  close(
+    getEffectiveSkuMetrics(restored, 'US', null).profit,
+    getEffectiveSkuMetrics(declared, 'US', null).profit
+  );
 });
 test('Ads import derives weighted totals and does not invent missing events', () => {
   const data = importAds(
@@ -207,7 +215,9 @@ test('Ads import derives weighted totals and does not invent missing events', ()
 test('Ads funnel rejects inconsistent sequential counts and negative spend', () => {
   assert.throws(() =>
     importAds(
-      normalizeImportRows([{ spend: 5, clicks: 2, purchases: 3 }]),
+      normalizeImportRows([
+        { spend: 5, clicks: 2, purchases: 3, funnel_mode: 'cohort' },
+      ]),
       'ads.csv'
     )
   );

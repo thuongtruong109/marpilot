@@ -16,11 +16,24 @@ const jetbrainsMono = JetBrains_Mono({
   display: 'swap',
 });
 
-const appUrl = process.env.APP_URL?.startsWith('http')
-  ? process.env.APP_URL
-  : 'http://localhost:3000';
+function resolveAppUrl() {
+  try {
+    const url = new URL(process.env.APP_URL || 'http://localhost:3000');
+    if (
+      !['https:', 'http:'].includes(url.protocol) ||
+      url.username ||
+      url.password
+    )
+      return 'http://localhost:3000';
+    return url.origin;
+  } catch {
+    return 'http://localhost:3000';
+  }
+}
+const appUrl = resolveAppUrl();
 
-const SITE_TITLE = 'MarPilot Ultimate – Business, Marketing & Financial Intelligence';
+const SITE_TITLE =
+  'MarPilot Ultimate – Business, Marketing & Financial Intelligence';
 const SITE_DESCRIPTION =
   'Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): danh mục nghiên cứu sản phẩm, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL & kịch bản thuế và tỷ giá.';
 
@@ -59,7 +72,11 @@ export const metadata: Metadata = {
     ],
     shortcut: '/favicon.ico',
     apple: [
-      { url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      {
+        url: '/icons/apple-touch-icon.png',
+        sizes: '180x180',
+        type: 'image/png',
+      },
     ],
   },
   openGraph: {
@@ -139,7 +156,9 @@ export default function RootLayout({
       <body className="bg-slate-50 text-slate-900 antialiased min-h-screen overflow-x-hidden">
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+          }}
         />
         {children}
       </body>

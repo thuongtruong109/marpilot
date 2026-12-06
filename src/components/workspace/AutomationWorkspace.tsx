@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
+import { Pagination, usePagedItems } from '@/components/ui/Pagination';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   analyzeProduct,
   DEFAULT_RULES,
   evaluateRules,
   isReviews,
+  reviewKey,
   isRules,
   type AlertRule,
   type Reviews,
@@ -51,6 +53,11 @@ export function AutomationWorkspace({
     scope: string;
     results: ReturnType<typeof evaluateRules>;
   } | null>(null);
+  useEffect(
+    () => setRun(null),
+    [skus, region, activeTier, timeMode, quarter, month, reviews]
+  );
+  const paging = usePagedItems(run?.results ?? [], run?.time ?? '');
   function updateRule(id: string, patch: Partial<AlertRule>) {
     setRules((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
     setRun(null);
@@ -90,10 +97,11 @@ export function AutomationWorkspace({
             className="workspace-button"
             disabled={rules.length >= 50}
             onClick={() => {
+              const id = crypto.randomUUID();
               setRules((prev) => [
                 ...prev,
                 {
-                  id: crypto.randomUUID(),
+                  id,
                   name: 'Quy tắc mới',
                   metric: 'margin',
                   operator: 'below',
@@ -136,7 +144,7 @@ export function AutomationWorkspace({
               }
               options={[
                 { value: 'margin', label: 'Biên đóng góp %' },
-                { value: 'confidence', label: 'Độ tin cậy %' },
+                { value: 'confidence', label: 'Mức đầy đủ đầu vào %' },
                 { value: 'score', label: 'Điểm cơ hội' },
               ]}
             />
@@ -195,7 +203,7 @@ export function AutomationWorkspace({
                   analysis: analyzeProduct(
                     sku,
                     { region, tier: activeTier, timeMode, quarter, month },
-                    reviews[String(sku.id)]
+                    reviews[reviewKey(sku.id, region)]
                   ),
                 }))
               ),
@@ -229,8 +237,9 @@ export function AutomationWorkspace({
             </button>
           )}
         </div>
+        {run && <Pagination {...paging} />}
         <div className="mt-4 space-y-2 max-h-96 overflow-auto">
-          {run?.results.map((result) => (
+          {paging.items.map((result) => (
             <div
               key={result.id}
               className="rounded-lg border border-slate-200 p-3 text-xs"

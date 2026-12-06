@@ -1,3 +1,5 @@
+import { inputCompleteness, isProvenance } from './data-quality';
+import { isTimestamp, uniqueIds } from './validation';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
 import type {
   DataProvenance,
@@ -33,6 +35,9 @@ export interface ProductReview {
   safety: 'pending' | 'clear' | 'blocked';
   note: string;
   updatedAt: string;
+  market?: RegionCode;
+  expiresAt?: string;
+  productFingerprint?: string;
 }
 export type Reviews = Record<string, ProductReview>;
 export function isReviews(value: unknown): value is Reviews {
@@ -48,7 +53,13 @@ export function isReviews(value: unknown): value is Reviews {
         r.stage < STAGES.length &&
         ['pending', 'clear', 'blocked'].includes(r.safety) &&
         typeof r.note === 'string' &&
-        typeof r.updatedAt === 'string'
+        typeof r.updatedAt === 'string' &&
+        (r.market === undefined ||
+          ['US', 'EU', 'UK', 'CA', 'AU'].includes(r.market)) &&
+        (r.expiresAt === undefined || isTimestamp(r.expiresAt)) &&
+        (r.productFingerprint === undefined ||
+          (typeof r.productFingerprint === 'string' &&
+            r.productFingerprint.length <= 30000))
     )
   );
 }
@@ -63,24 +74,52 @@ export function provenanceFor(sku: SkuItem, now = Date.now()): DataProvenance {
       'Danh mục tham khảo; các chỉ số nhu cầu và chi phí là giả định chưa đối chiếu.',
   };
   const p = sku.provenance;
-  if (
-    !p ||
-    !Object.hasOwn(STATUS_LABELS, p.status) ||
-    typeof p.source !== 'string' ||
-    typeof p.method !== 'string' ||
-    !Array.isArray(p.suppliedFields)
-  )
-    return fallback;
-  const time = p.collectedAt ? Date.parse(p.collectedAt) : NaN;
+  if (!isProvenance(p)) return fallback;
+  const asOf = p.observedAt ?? p.effectiveAt ?? p.collectedAt;
+  const time = asOf ? Date.parse(asOf) : NaN;
   const stale = Number.isFinite(time) && now - time > 30 * 86400000;
-  const confidence = Number.isFinite(p.confidence)
-    ? Math.min(100, Math.max(0, p.confidence))
-    : 0;
+  const completeness = inputCompleteness(p);
+  const claimedVerification = ['verified', 'observed'].includes(p.status);
+  const status = stale ? 'stale' : claimedVerification ? 'manual' : p.status;
   return {
     ...p,
-    status: stale ? 'stale' : p.status,
-    confidence: stale ? Math.min(30, confidence) : confidence,
+    status,
+    completeness,
+    confidence: stale
+      ? Math.min(30, p.confidence)
+      : ['manual', 'verified', 'observed'].includes(p.status)
+        ? completeness
+        : Math.min(25, p.confidence),
+    method: claimedVerification
+      ? `${p.method} · Trạng thái từ tệp nhập; chưa xác minh độc lập.`
+      : p.method,
   };
+}
+export const reviewKey = (skuId: string | number, region: RegionCode) =>
+  `${region}:${skuId}`;
+export function productFingerprint(sku: SkuItem) {
+  return JSON.stringify([
+    sku.name,
+    sku.category,
+    sku.price,
+    sku.cogs,
+    sku.fulfill,
+    sku.adsPct,
+    sku.refPct,
+    sku.returnEst,
+    sku.dutyPct ?? 12,
+    sku.customsValue ?? sku.cogs,
+    sku.source,
+    sku.weightKg,
+    sku.barrier,
+    sku.evidence,
+    sku.market,
+    [...sku.platforms].sort(),
+    sku.provenance?.status,
+    sku.provenance?.source,
+    sku.provenance ? inputCompleteness(sku.provenance) : null,
+    sku.provenance?.observedAt ?? sku.provenance?.collectedAt ?? null,
+  ]);
 }
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
 export function analyzeProduct(
@@ -146,12 +185,26 @@ export function analyzeProduct(
     ? factors.reduce((sum, f) => sum + (f.value ?? 0) * f.weight, 0) / coverage
     : 0;
   const blocked = review?.safety === 'blocked' || metrics.profit <= 0;
+  const asOf =
+    provenance.observedAt ?? provenance.effectiveAt ?? provenance.collectedAt;
+  const observed = asOf ? Date.parse(asOf) : NaN;
+  const recent =
+    Number.isFinite(observed) &&
+    observed <= Date.now() + 60000 &&
+    Date.now() - observed <= 30 * 86400000;
+  const currentReview =
+    review?.market === context.region &&
+    review.productFingerprint === productFingerprint(sku) &&
+    !!review.expiresAt &&
+    Date.parse(review.expiresAt) > Date.now();
   const eligible =
     !blocked &&
+    currentReview &&
     review?.safety === 'clear' &&
     !!review.note.trim() &&
-    provenance.confidence >= 60 &&
-    !['stale', 'simulated', 'estimated'].includes(provenance.status);
+    (provenance.completeness ?? provenance.confidence) >= 60 &&
+    recent &&
+    provenance.status === 'manual';
   return {
     metrics,
     provenance,
@@ -206,6 +259,7 @@ export function isRules(value: unknown): value is AlertRule[] {
   return (
     Array.isArray(value) &&
     value.length <= 50 &&
+    uniqueIds(value) &&
     value.every(
       (r) =>
         r &&

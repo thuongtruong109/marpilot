@@ -26,12 +26,35 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
   const totalWeight = pctTikTokShop + pctMeta + pctGooglePmax + pctSpark || 1;
   const chStats = [
-    { name: 'TikTok Shop Native', w: pctTikTokShop / totalWeight, roas: 3.8, cpa: 16.5 },
-    { name: 'Meta Ads (FB/IG)', w: pctMeta / totalWeight, roas: 1.88, cpa: 31.0 },
-    { name: 'Google PMax', w: pctGooglePmax / totalWeight, roas: 3.27, cpa: 28.14 },
-    { name: 'TikTok Spark Ads', w: pctSpark / totalWeight, roas: 3.2, cpa: 19.5 },
+    {
+      name: 'TikTok Shop Native',
+      w: pctTikTokShop / totalWeight,
+      roas: 3.8,
+      cpa: 16.5,
+    },
+    {
+      name: 'Meta Ads (FB/IG)',
+      w: pctMeta / totalWeight,
+      roas: 1.88,
+      cpa: 31.0,
+    },
+    {
+      name: 'Google PMax',
+      w: pctGooglePmax / totalWeight,
+      roas: 3.27,
+      cpa: 28.14,
+    },
+    {
+      name: 'TikTok Spark Ads',
+      w: pctSpark / totalWeight,
+      roas: 3.2,
+      cpa: 19.5,
+    },
   ];
-  const projectedAdRev = chStats.reduce((a, c) => a + monthlyBudget * c.w * c.roas, 0);
+  const projectedAdRev = chStats.reduce(
+    (a, c) => a + monthlyBudget * c.w * c.roas,
+    0
+  );
   const projectedOrders = Math.round(
     chStats.reduce((a, c) => a + (monthlyBudget * c.w) / c.cpa, 0)
   );
@@ -43,7 +66,10 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
   const effectiveCm = (1 - retRatio) * cmRatio;
   const beCpa = (beAov || 0) * effectiveCm;
   const beRoas = effectiveCm > 0 ? 1 / effectiveCm : 0;
-  const targetCpa = Math.max(0, (beAov || 0) * ((1 - retRatio) * cmRatio - 0.2));
+  const targetCpa = Math.max(
+    0,
+    (beAov || 0) * ((1 - retRatio) * cmRatio - 0.2)
+  );
 
   const adsChartConfig = useMemo<ChartConfiguration>(
     () => ({
@@ -109,7 +135,8 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
               DỮ LIỆU QUẢNG CÁO THỰC TẾ ĐÃ NẠP (ADS MANAGER)
             </span>
             <span className="text-xs text-teal-700 font-medium">
-              Nguồn: {importedAdsSummary.source} ({importedAdsSummary.rows} chiến dịch)
+              Nguồn: {importedAdsSummary.source} ({importedAdsSummary.rows}{' '}
+              chiến dịch)
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-center">
@@ -122,25 +149,38 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">Đơn hàng</div>
               <div className="font-bold mono text-slate-900">
-                {importedAdsSummary.availableMetrics && !importedAdsSummary.availableMetrics.includes('purchases') ? 'N/A' : importedAdsSummary.purchases}
+                {importedAdsSummary.availableMetrics &&
+                !importedAdsSummary.availableMetrics.includes('purchases')
+                  ? 'N/A'
+                  : importedAdsSummary.purchases}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">CPA từ tệp nhập</div>
               <div className="font-bold mono text-teal-800">
-                {importedAdsSummary.purchases > 0 ? `$${importedAdsSummary.cpa.toFixed(2)}` : 'N/A'}
+                {importedAdsSummary.purchases > 0 &&
+                (!importedAdsSummary.availableMetrics ||
+                  importedAdsSummary.availableMetrics.includes('purchases'))
+                  ? `$${importedAdsSummary.cpa.toFixed(2)}`
+                  : 'N/A'}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">ROAS từ tệp nhập</div>
               <div className="font-bold mono text-teal-800">
-                {importedAdsSummary.spend > 0 && (!importedAdsSummary.availableMetrics || importedAdsSummary.availableMetrics.includes('revenue')) ? `${importedAdsSummary.roas.toFixed(2)}x` : 'N/A'}
+                {importedAdsSummary.spend > 0 &&
+                (!importedAdsSummary.availableMetrics ||
+                  importedAdsSummary.availableMetrics.includes('revenue'))
+                  ? `${importedAdsSummary.roas.toFixed(2)}x`
+                  : 'N/A'}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">CPC trung bình</div>
               <div className="font-bold mono text-slate-900">
-                {importedAdsSummary.clicks > 0 ? `$${importedAdsSummary.cpc.toFixed(2)}` : 'N/A'}
+                {importedAdsSummary.clicks > 0
+                  ? `$${importedAdsSummary.cpc.toFixed(2)}`
+                  : 'N/A'}
               </div>
             </div>
           </div>
@@ -155,7 +195,8 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
               Chuỗi Chi phí Toàn Phễu TMĐT 2026 (Full-Funnel Cost Chain)
             </h2>
             <p className="text-xs text-slate-500">
-              Các mức tham khảo trong danh mục mẫu; chưa đối chiếu phương pháp và dữ liệu gốc.
+              Các mức tham khảo trong danh mục mẫu; chưa đối chiếu phương pháp
+              và dữ liệu gốc.
             </p>
           </div>
           <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono">
@@ -165,34 +206,70 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">1. Mobile Traffic</div>
-            <div className="text-lg font-extrabold text-slate-900 mono mt-0.5">84.4%</div>
-            <div className="text-[11px] text-slate-600 mt-1">CVR 1.8–2.87% (Desktop 3.2–4.51%)</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              1. Mobile Traffic
+            </div>
+            <div className="text-lg font-extrabold text-slate-900 mono mt-0.5">
+              84.4%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              CVR 1.8–2.87% (Desktop 3.2–4.51%)
+            </div>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">2. TikTok Shop CVR</div>
-            <div className="text-lg font-extrabold text-teal-700 mono mt-0.5">4.2%</div>
-            <div className="text-[11px] text-slate-600 mt-1">Gấp 2.3x so với off-platform (1.8%)</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              2. TikTok Shop CVR
+            </div>
+            <div className="text-lg font-extrabold text-teal-700 mono mt-0.5">
+              4.2%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              Gấp 2.3x so với off-platform (1.8%)
+            </div>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">3. Bỏ giỏ (Cart)</div>
-            <div className="text-lg font-extrabold text-amber-700 mono mt-0.5">70.22%</div>
-            <div className="text-[11px] text-slate-600 mt-1">40% bỏ do phí ship/thuế ẩn</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              3. Bỏ giỏ (Cart)
+            </div>
+            <div className="text-lg font-extrabold text-amber-700 mono mt-0.5">
+              70.22%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              40% bỏ do phí ship/thuế ẩn
+            </div>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">4. SMS Recovery</div>
-            <div className="text-lg font-extrabold text-teal-700 mono mt-0.5">24.6–39.4%</div>
-            <div className="text-[11px] text-slate-600 mt-1">Vượt trội Email (5–10%); Flow = 41% DT</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              4. SMS Recovery
+            </div>
+            <div className="text-lg font-extrabold text-teal-700 mono mt-0.5">
+              24.6–39.4%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              Vượt trội Email (5–10%); Flow = 41% DT
+            </div>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">5. Hoàn hàng TB</div>
-            <div className="text-lg font-extrabold text-rose-700 mono mt-0.5">19.3%</div>
-            <div className="text-[11px] text-slate-600 mt-1">Luôn trích 5–10% quỹ hoàn khi chạy</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              5. Hoàn hàng TB
+            </div>
+            <div className="text-lg font-extrabold text-rose-700 mono mt-0.5">
+              19.3%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              Luôn trích 5–10% quỹ hoàn khi chạy
+            </div>
           </div>
           <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <div className="text-[11px] font-semibold text-slate-500 uppercase">6. Click ảo (IVT)</div>
-            <div className="text-lg font-extrabold text-rose-700 mono mt-0.5">8.44%</div>
-            <div className="text-[11px] text-slate-600 mt-1">TikTok US · Luôn chạy tối ưu Purchase</div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">
+              6. Click ảo (IVT)
+            </div>
+            <div className="text-lg font-extrabold text-rose-700 mono mt-0.5">
+              8.44%
+            </div>
+            <div className="text-[11px] text-slate-600 mt-1">
+              TikTok US · Luôn chạy tối ưu Purchase
+            </div>
           </div>
         </div>
       </div>
@@ -204,7 +281,8 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             So sánh Hiệu quả Kênh Ads TMĐT 2026 (ROAS vs CPA)
           </h2>
           <p className="text-xs text-slate-500 mb-3">
-            Nguồn: Triple Whale (Aug 2025–Jul 2026), Benchmarketing, AdAdvisor/WordStream (Oct 2026)
+            Nguồn: Triple Whale (Aug 2025–Jul 2026), Benchmarketing,
+            AdAdvisor/WordStream (Oct 2026)
           </p>
           <ChartCanvas
             config={adsChartConfig}
@@ -224,7 +302,10 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
             <div className="grid grid-cols-3 gap-3 mt-4 text-xs">
               <div>
-                <label htmlFor="be-aov" className="block font-semibold text-slate-600 mb-1">
+                <label
+                  htmlFor="be-aov"
+                  className="block font-semibold text-slate-600 mb-1"
+                >
                   AOV ($)
                 </label>
                 <input
@@ -238,7 +319,10 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
                 />
               </div>
               <div>
-                <label htmlFor="be-cm" className="block font-semibold text-slate-600 mb-1">
+                <label
+                  htmlFor="be-cm"
+                  className="block font-semibold text-slate-600 mb-1"
+                >
                   Biên trước Ads (%)
                 </label>
                 <input
@@ -253,7 +337,10 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
                 />
               </div>
               <div>
-                <label htmlFor="be-ret" className="block font-semibold text-slate-600 mb-1">
+                <label
+                  htmlFor="be-ret"
+                  className="block font-semibold text-slate-600 mb-1"
+                >
                   Tỷ lệ hoàn (%)
                 </label>
                 <input
@@ -283,7 +370,9 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
                 </div>
               </div>
               <div>
-                <div className="text-[11px] text-slate-400">Target CPA (Lãi 20%)</div>
+                <div className="text-[11px] text-slate-400">
+                  Target CPA (Lãi 20%)
+                </div>
                 <div className="text-lg font-extrabold text-emerald-400 mono mt-0.5">
                   ${targetCpa.toFixed(2)}
                 </div>
@@ -295,13 +384,17 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <div className="p-2.5 rounded-xl bg-teal-50/70 border border-teal-200">
               <div className="font-bold text-teal-900">Hook 2 giây đầu</div>
               <p className="text-slate-600 mt-0.5">
-                Giảm 30% CPM &amp; gấp 2x tỷ lệ xem hết; mở bằng sản phẩm đang hoạt động.
+                Giảm 30% CPM &amp; gấp 2x tỷ lệ xem hết; mở bằng sản phẩm đang
+                hoạt động.
               </p>
             </div>
             <div className="p-2.5 rounded-xl bg-indigo-50/70 border border-indigo-200">
-              <div className="font-bold text-indigo-900">UGC &amp; Spark Ads</div>
+              <div className="font-bold text-indigo-900">
+                UGC &amp; Spark Ads
+              </div>
               <p className="text-slate-600 mt-0.5">
-                UGC tăng 1.8x CVR so với studio; Spark Ads giảm 10–15% CPM (ROAS ~3.2x).
+                UGC tăng 1.8x CVR so với studio; Spark Ads giảm 10–15% CPM (ROAS
+                ~3.2x).
               </p>
             </div>
           </div>
@@ -356,7 +449,8 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
               Phân bổ Ngân sách Đa kênh &amp; Mô phỏng Blended MER
             </h2>
             <p className="text-xs text-slate-500">
-              Cân bằng tỷ trọng giữa các kênh kéo chuyển đổi nhanh (TikTok Shop) và kênh nuôi phễu bền vững (Meta / Google PMax)
+              Cân bằng tỷ trọng giữa các kênh kéo chuyển đổi nhanh (TikTok Shop)
+              và kênh nuôi phễu bền vững (Meta / Google PMax)
             </p>
           </div>
 
@@ -450,15 +544,28 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
                 className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 space-y-1"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-900">{c.format}</span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {c.format}
+                  </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-teal-700 mono">
                     {c.bestChannel}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-[11px] mono text-slate-600">
-                  <span>Hook: <strong className="text-slate-900">{c.hookWindow}</strong></span>
-                  <span>CTR: <strong className="text-indigo-700">{c.targetCtr}</strong></span>
-                  <span>Thumbstop: <strong className="text-emerald-700">{c.thumbstopRate}</strong></span>
+                  <span>
+                    Hook:{' '}
+                    <strong className="text-slate-900">{c.hookWindow}</strong>
+                  </span>
+                  <span>
+                    CTR:{' '}
+                    <strong className="text-indigo-700">{c.targetCtr}</strong>
+                  </span>
+                  <span>
+                    Thumbstop:{' '}
+                    <strong className="text-emerald-700">
+                      {c.thumbstopRate}
+                    </strong>
+                  </span>
                 </div>
                 <p className="text-[11px] text-slate-600">{c.angleTip}</p>
               </div>

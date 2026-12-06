@@ -3,6 +3,23 @@ import type {
   ImportedAdsSummary,
   PriceTier,
 } from '@/types/mmo';
+import {
+  boundedText,
+  isFiniteRange,
+  isRecord,
+  isTimestamp,
+  MAX_RECORDS,
+} from './validation';
+
+const ADS_METRICS = [
+  'spend',
+  'purchases',
+  'clicks',
+  'impressions',
+  'revenue',
+  'addToCart',
+  'checkouts',
+];
 
 export function isPriceTiers(value: unknown): value is PriceTier[] {
   return (
@@ -13,11 +30,14 @@ export function isPriceTiers(value: unknown): value is PriceTier[] {
     value.every(
       (t) =>
         t &&
-        typeof t.id === 'string' &&
-        typeof t.label === 'string' &&
-        ['price', 'cogsPct', 'fulfill', 'adsPct'].every(
-          (k) => Number.isFinite(t[k]) && t[k] >= 0
-        )
+        boundedText(t.id, 100) &&
+        !!t.id &&
+        boundedText(t.label, 200) &&
+        ['price', 'cogsPct', 'fulfill', 'adsPct'].every((k) =>
+          isFiniteRange(t[k], 0, 1e9)
+        ) &&
+        t.cogsPct <= 100 &&
+        t.adsPct <= 100
     )
   );
 }
@@ -25,17 +45,33 @@ export function isAdsSummary(value: unknown): value is ImportedAdsSummary {
   const v = value as ImportedAdsSummary;
   return (
     !!v &&
-    typeof v.source === 'string' &&
-    ['spend', 'purchases', 'cpa', 'roas', 'cpc', 'rows'].every(
-      (k) => Number.isFinite(v[k]) && v[k] >= 0
+    boundedText(v.source, 1000) &&
+    ['spend', 'purchases', 'cpa', 'roas', 'cpc', 'rows'].every((k) =>
+      isFiniteRange(v[k], 0, 1e15)
     ) &&
     ['clicks', 'impressions', 'revenue', 'addToCart', 'checkouts'].every(
       (k) => v[k] === undefined || (Number.isFinite(v[k]) && v[k] >= 0)
     ) &&
-    (v.importedAt === undefined || typeof v.importedAt === 'string') &&
+    Number.isInteger(v.rows) &&
+    v.rows <= MAX_RECORDS &&
+    (v.importedAt === undefined || isTimestamp(v.importedAt)) &&
+    (v.funnelMode === undefined ||
+      ['aggregate', 'cohort'].includes(v.funnelMode)) &&
+    (v.metricCoverage === undefined ||
+      (isRecord(v.metricCoverage) &&
+        Object.entries(v.metricCoverage).every(
+          ([key, coverage]) =>
+            ADS_METRICS.includes(key) &&
+            isRecord(coverage) &&
+            Number.isInteger(coverage.available) &&
+            Number.isInteger(coverage.total) &&
+            coverage.total === v.rows &&
+            Number(coverage.available) >= 0 &&
+            Number(coverage.available) <= Number(coverage.total)
+        ))) &&
     (v.availableMetrics === undefined ||
       (Array.isArray(v.availableMetrics) &&
-        v.availableMetrics.every((m) => typeof m === 'string')))
+        v.availableMetrics.every((m) => ADS_METRICS.includes(m))))
   );
 }
 export function isHistory(value: unknown): value is AnalysisHistoryItem[] {
@@ -44,7 +80,7 @@ export function isHistory(value: unknown): value is AnalysisHistoryItem[] {
     value.length <= 100 &&
     value.every(
       (h) =>
-        h && ['title', 'summary', 'time'].every((k) => typeof h[k] === 'string')
+        h && ['title', 'summary', 'time'].every((k) => boundedText(h[k], 10000))
     )
   );
 }
@@ -52,7 +88,8 @@ export function isStringArray(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
     value.length <= 10000 &&
-    value.every((x) => typeof x === 'string')
+    new Set(value).size === value.length &&
+    value.every((x) => boundedText(x, 300))
   );
 }
 export function isChecks(value: unknown): value is Record<string, boolean> {
@@ -60,6 +97,9 @@ export function isChecks(value: unknown): value is Record<string, boolean> {
     !!value &&
     typeof value === 'object' &&
     !Array.isArray(value) &&
-    Object.values(value).every((v) => typeof v === 'boolean')
+    Object.keys(value).length <= MAX_RECORDS &&
+    Object.entries(value).every(
+      ([k, v]) => k.length <= 300 && typeof v === 'boolean'
+    )
   );
 }

@@ -1,42 +1,131 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type SetStateAction,
+} from 'react';
+import {
+  mutateWorkspace,
+  readWorkspace,
+  watchWorkspace,
+} from '@/lib/workspace-db';
 
-/** Hydrates after SSR; never overwrites stored data before hydration. */
 export function useLocalWorkspace<T>(
   key: string,
   fallback: T,
   validate: (value: unknown) => value is T
 ) {
+  const initial = useRef(fallback);
   const [value, setValue] = useState<T>(fallback);
-  const [ready, setReady] = useState(false);
+  const draft = useRef(fallback);
   const [error, setError] = useState('');
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (validate(parsed)) setValue(parsed);
-        else
+  const [ready, setReady] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(false);
+  const loaded = useRef(false);
+  const pending = useRef(0);
+  const sequence = useRef(0);
+  const mutation = useRef(0);
+  const refresh = useCallback(
+    async (clearError = true) => {
+      if (pending.current > 0) return;
+      const request = ++sequence.current;
+      try {
+        const current = await readWorkspace(key, initial.current, validate);
+        if (
+          mounted.current &&
+          request === sequence.current &&
+          pending.current === 0
+        ) {
+          draft.current = current;
+          setValue(current);
+          if (clearError) setError('');
+          setReady(true);
+          loaded.current = true;
+        }
+      } catch (err) {
+        if (mounted.current && request === sequence.current) {
           setError(
-            'Dữ liệu lưu không đúng định dạng; đang dùng giá trị mặc định.'
+            err instanceof Error
+              ? err.message
+              : 'Không đọc được dữ liệu. Bản gốc được giữ nguyên.'
           );
+          setReady(true);
+          loaded.current = false;
+        }
       }
-    } catch {
-      setError('Không đọc được bộ nhớ trình duyệt.');
-    }
-    setReady(true);
-    // Keys and validators are module constants at all call sites.
-  }, [key, validate]);
+    },
+    [key, validate]
+  );
   useEffect(() => {
-    if (!ready) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      setError(
-        'Không lưu được thay đổi. Hãy xuất bản sao trước khi đóng trang.'
-      );
-    }
-  }, [key, ready, value]);
-  return [value, setValue, error] as const;
+    mounted.current = true;
+    loaded.current = false;
+    setReady(false);
+    const unwatch = watchWorkspace(key, () => {
+      void refresh();
+    });
+    void refresh();
+    return () => {
+      mounted.current = false;
+      sequence.current++;
+      unwatch();
+    };
+  }, [key, refresh]);
+  const update = useCallback(
+    async (action: SetStateAction<T>): Promise<boolean> => {
+      if (!loaded.current) {
+        setError(
+          'Dữ liệu chưa sẵn sàng hoặc cần phục hồi. Thay đổi chưa được lưu.'
+        );
+        return false;
+      }
+      pending.current++;
+      sequence.current++;
+      const operation = ++mutation.current;
+      setSaving(true);
+      try {
+        // Controlled inputs must reflect each keystroke synchronously. The same pure
+        // updater is applied to the latest committed record inside the transaction.
+        const optimistic =
+          typeof action === 'function'
+            ? (action as (current: T) => T)(structuredClone(draft.current))
+            : action;
+        if (!validate(optimistic))
+          throw new Error(
+            'Thay đổi vượt giới hạn hoặc không hợp lệ. Dữ liệu trước đó vẫn được giữ.'
+          );
+        draft.current = optimistic;
+        setValue(optimistic);
+        const next = await mutateWorkspace(
+          key,
+          initial.current,
+          validate,
+          action
+        );
+        if (mounted.current && operation === mutation.current) {
+          draft.current = next;
+          setValue(next);
+          setError('');
+        }
+        return true;
+      } catch (err) {
+        if (mounted.current)
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Không lưu được thay đổi. Dữ liệu trước đó vẫn được giữ.'
+          );
+        return false;
+      } finally {
+        pending.current--;
+        if (mounted.current && pending.current === 0) await refresh(false);
+        if (mounted.current) setSaving(pending.current > 0);
+      }
+    },
+    [key, validate, refresh]
+  );
+  return [value, update, error, { ready, saving, retry: refresh }] as const;
 }

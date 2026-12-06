@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { AiAccessPanel } from './workspace/AiAccessPanel';
+import { RecoveryActions } from '@/components/workspace/StorageStatus';
 import { Sparkles, UploadCloud } from 'lucide-react';
 import type { AnalysisHistoryItem, ImportedAdsSummary } from '@/types/mmo';
 
@@ -49,7 +51,9 @@ export function DataHubTab({
       const msg = await onRunAiFetchSkus(aiPrompt.trim());
       setAiOutput(msg);
     } catch (err) {
-      setAiOutput('Lỗi: ' + (err instanceof Error ? err.message : 'Không gọi được AI.'));
+      setAiOutput(
+        'Lỗi: ' + (err instanceof Error ? err.message : 'Không gọi được AI.')
+      );
     } finally {
       setAiBusy(false);
     }
@@ -57,16 +61,67 @@ export function DataHubTab({
 
   return (
     <div className="space-y-6">
-      <section className="enterprise-card rounded-2xl p-5 space-y-4"><h2 className="text-base font-bold">Data Intelligence · Nguồn & kết nối</h2>
-        <p className="text-xs text-slate-600">CSV/JSON lưu trong trình duyệt hiện tại. OAuth cho các store / tài khoản quảng cáo và đồng bộ crawler cần dịch vụ kết nối riêng.</p>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">{[
-          ['CSV / JSON', 'Sẵn sàng nhập và sao lưu', 'Sản phẩm, báo cáo Ads; tối đa 5 MB / 10.000 dòng.'],
-          ['Shopify / WooCommerce', 'Cần kết nối OAuth', 'Chưa có phiên đồng bộ đơn hàng hoặc tồn kho.'],
-          ['Meta / Google / TikTok Ads', 'Nhập báo cáo qua tệp', 'Chưa kết nối API quảng cáo trực tiếp.'],
-          ['MarPilot Data Collector', 'Nhập tệp thu thập', 'Dùng CSV/JSON từ crawler của bạn; chưa có worker hoặc lịch chạy.'],
-        ].map(([name, state, note]) => <div key={name} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-bold">{name}</h3><p className="text-xs font-semibold text-teal-700 mt-2">{state}</p><p className="text-xs text-slate-500 mt-1">{note}</p></div>)}</div>
-        <div className="border-t border-slate-200 pt-3 text-xs leading-5"><strong>Nguồn vĩ mô đã đối chiếu ngày 06/12/2026:</strong> U.S. Census Bureau, công bố 19/11/2026: doanh thu TMĐT Mỹ Q3/2026 điều chỉnh mùa vụ 347,3 tỷ USD, tăng 10,4% YoY, chiếm 17,9% bán lẻ. <a className="text-teal-700 underline" href="https://www.census.gov/retail/ecommerce.html" target="_blank" rel="noopener noreferrer">Xem báo cáo gốc ↗</a><p className="text-slate-500">Đây là ước tính thống kê chính thức của quý, không xác nhận các chỉ số SKU hoặc dự báo cả năm trong danh mục.</p></div>
+      <section className="enterprise-card rounded-2xl p-5 space-y-4">
+        <h2 className="text-base font-bold">
+          Data Intelligence · Nguồn & kết nối
+        </h2>
+        <p className="text-xs text-slate-600">
+          Workspace lưu trong IndexedDB có transaction; dữ liệu localStorage cũ
+          được giữ làm bản phục hồi. OAuth cho các store / tài khoản quảng cáo
+          và đồng bộ crawler cần dịch vụ kết nối riêng.
+        </p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            [
+              'CSV / JSON',
+              'Sẵn sàng nhập và sao lưu',
+              'Sản phẩm, báo cáo Ads; CSV/dữ liệu nhập tối đa 5 MB / 10.000 dòng; backup JSON tối đa 64 MB.',
+            ],
+            [
+              'Shopify / WooCommerce',
+              'Cần kết nối OAuth',
+              'Chưa có phiên đồng bộ đơn hàng hoặc tồn kho.',
+            ],
+            [
+              'Meta / Google / TikTok Ads',
+              'Nhập báo cáo qua tệp',
+              'Chưa kết nối API quảng cáo trực tiếp.',
+            ],
+            [
+              'MarPilot Data Collector',
+              'Nhập tệp thu thập',
+              'Dùng CSV/JSON từ crawler của bạn; chưa có worker hoặc lịch chạy.',
+            ],
+          ].map(([name, state, note]) => (
+            <div key={name} className="rounded-xl border border-slate-200 p-3">
+              <h3 className="text-sm font-bold">{name}</h3>
+              <p className="text-xs font-semibold text-teal-700 mt-2">
+                {state}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">{note}</p>
+            </div>
+          ))}
+        </div>
+        <div className="border-t border-slate-200 pt-3 text-xs leading-5">
+          <strong>Nguồn vĩ mô đã đối chiếu ngày 06/12/2026:</strong> U.S. Census
+          Bureau, công bố 19/11/2026: doanh thu TMĐT Mỹ Q3/2026 điều chỉnh mùa
+          vụ 347,3 tỷ USD, tăng 10,4% YoY, chiếm 17,9% bán lẻ.{' '}
+          <a
+            className="text-teal-700 underline"
+            href="https://www.census.gov/retail/ecommerce.html"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Xem báo cáo gốc ↗
+          </a>
+          <p className="text-slate-500">
+            Đây là ước tính thống kê chính thức của quý, không xác nhận các chỉ
+            số SKU hoặc dự báo cả năm trong danh mục.
+          </p>
+        </div>
       </section>
+      <RecoveryActions />
+      <AiAccessPanel />
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* CSV / JSON Importer */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
@@ -78,7 +133,8 @@ export function DataHubTab({
               Import CSV / JSON (Kalodata, FastMoss, Helium 10, Ads Manager)
             </h2>
             <p className="text-xs text-slate-600 mt-1">
-              Tự động nhận diện cột Sản phẩm hoặc cột Quảng cáo để cập nhật toàn hệ thống.
+              Tự động nhận diện cột Sản phẩm hoặc cột Quảng cáo để cập nhật toàn
+              hệ thống.
             </p>
           </div>
 
@@ -167,8 +223,9 @@ export function DataHubTab({
                 Đề xuất SKU &amp; nội dung quảng cáo
               </h2>
               <p className="text-xs text-slate-600 mt-1">
-                AI tạo giả thuyết và gợi ý nội dung, chưa truy cập dữ liệu sàn hoặc tài khoản quảng cáo. Giá, xu hướng và nhu cầu phải đối chiếu trước khi sử dụng.
-
+                AI tạo giả thuyết và gợi ý nội dung, chưa truy cập dữ liệu sàn
+                hoặc tài khoản quảng cáo. Giá, xu hướng và nhu cầu phải đối
+                chiếu trước khi sử dụng.
               </p>
             </div>
             <span
@@ -188,8 +245,12 @@ export function DataHubTab({
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="ai-prompt-input" className="block text-xs font-semibold text-slate-600">
-              Yêu cầu AI tìm thêm SKU mới (tự động lọc không thương hiệu/điện tử)
+            <label
+              htmlFor="ai-prompt-input"
+              className="block text-xs font-semibold text-slate-600"
+            >
+              Yêu cầu AI tìm thêm SKU mới (tự động lọc không thương hiệu/điện
+              tử)
             </label>
             <div className="flex flex-col sm:flex-row gap-2">
               <input
@@ -242,7 +303,8 @@ export function DataHubTab({
             {analysisHistory.length === 0 ? (
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-center text-slate-500">
                 Chưa có phiên &quot;Phân tích lại&quot; nào. Hãy bấm nút{' '}
-                <strong>Phân tích lại</strong> ở góc trên để chạy phiên đầu tiên.
+                <strong>Phân tích lại</strong> ở góc trên để chạy phiên đầu
+                tiên.
               </div>
             ) : (
               analysisHistory.slice(0, 8).map((h, i) => (
@@ -252,7 +314,9 @@ export function DataHubTab({
                 >
                   <div>
                     <div className="font-bold text-slate-900">{h.title}</div>
-                    <div className="text-[11px] text-slate-600 mt-0.5">{h.summary}</div>
+                    <div className="text-[11px] text-slate-600 mt-0.5">
+                      {h.summary}
+                    </div>
                   </div>
                   <span className="mono text-[11px] text-teal-700 font-semibold shrink-0">
                     {h.time}
@@ -265,9 +329,13 @@ export function DataHubTab({
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Sao lưu &amp; Chia sẻ Dữ liệu</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              Sao lưu &amp; Chia sẻ Dữ liệu
+            </h3>
             <p className="text-xs text-slate-600 mt-1">
-              Sao lưu danh mục, theo dõi, đánh giá rủi ro, sổ thu chi, quy tắc, góc nhìn, cấu hình giá và lịch sử. Nạp lại tệp JSON để khôi phục trong trình duyệt.
+              Sao lưu danh mục, theo dõi, đánh giá rủi ro, sổ thu chi, quy tắc,
+              góc nhìn, cấu hình giá và lịch sử. Nạp lại tệp JSON để khôi phục
+              trong trình duyệt.
             </p>
           </div>
           <div className="space-y-2">
