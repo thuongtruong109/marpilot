@@ -3,10 +3,12 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
+  ChevronDown,
   ShieldAlert,
   SlidersHorizontal,
   Star,
 } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   analyzeProduct,
@@ -136,25 +138,27 @@ export function IntelligenceWorkspace({
       <section className="rounded-2xl bg-slate-900 p-5 sm:p-7 text-white bg-exec-grid">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold tracking-widest text-teal-300">
+            <p className="text-[11px] font-bold tracking-widest text-teal-300 mono">
               MARPILOT · INTELLIGENCE WORKSPACE
             </p>
-            <h2 className="mt-2 text-xl sm:text-2xl font-bold">
+            <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight">
               Từ cơ hội đến quyết định có căn cứ.
             </h2>
-            <p className="mt-2 max-w-2xl text-sm text-slate-300">
+            <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
               Sản phẩm, lợi nhuận, nguồn dữ liệu và kế hoạch triển khai trong
               cùng một không gian. Bộ lọc toàn cục đang áp dụng cho {region}.
             </p>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate('sync')}
-            className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-bold hover:bg-teal-500"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-teal-500 transition shadow-sm cursor-pointer"
           >
-            Nạp dữ liệu của bạn <ArrowUpRight className="inline h-4 w-4" />
+            <span>Nạp dữ liệu của bạn</span>
+            <ArrowUpRight className="h-4 w-4" />
           </button>
         </div>
-        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             ['Sản phẩm trong phạm vi', products.length],
             [
@@ -175,9 +179,9 @@ export function IntelligenceWorkspace({
           ].map(([label, value]) => (
             <div
               key={label}
-              className="rounded-xl border border-white/10 bg-white/5 p-3"
+              className="rounded-xl border border-white/10 bg-white/5 px-3.5 py-3"
             >
-              <div className="text-xs text-slate-300">{label}</div>
+              <div className="text-[11px] font-medium text-slate-300">{label}</div>
               <div className="mt-1 text-2xl font-bold mono">{value}</div>
             </div>
           ))}
@@ -196,47 +200,53 @@ export function IntelligenceWorkspace({
       )}
       <section className="enterprise-card rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap gap-2 items-center">
-          <SlidersHorizontal className="h-4 w-4 text-teal-600" />
+          <SlidersHorizontal className="h-4 w-4 text-teal-600 shrink-0" />
           <input
             aria-label="Tìm trong workspace"
-            className="workspace-input flex-1 min-w-40"
+            className="workspace-input flex-1 min-w-44 h-9"
             placeholder="Tên sản phẩm, ngành hàng, nguồn dữ liệu…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select
-            aria-label="Lọc trạng thái workspace"
-            className="workspace-input"
+          <CustomSelect
+            ariaLabel="Lọc trạng thái workspace"
+            variant="subtle"
+            size="sm"
             value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            <option value="all">Tất cả trạng thái</option>
-            <option value="watch">Đang theo dõi</option>
-            <option value="review">Cần kiểm chứng</option>
-            <option value="blocked">Tạm chặn</option>
-          </select>
-          <select
-            aria-label="Sắp xếp cơ hội"
-            className="workspace-input"
+            onChange={setMode}
+            options={[
+              { value: 'all', label: 'Tất cả trạng thái' },
+              { value: 'watch', label: 'Đang theo dõi' },
+              { value: 'review', label: 'Cần kiểm chứng' },
+              { value: 'blocked', label: 'Tạm chặn' },
+            ]}
+          />
+          <CustomSelect
+            ariaLabel="Sắp xếp cơ hội"
+            variant="subtle"
+            size="sm"
+            align="right"
             value={sort}
-            onChange={(e) => setSort(e.target.value as typeof sort)}
-          >
-            <option value="score">Điểm cơ hội ↓</option>
-            <option value="confidence">Độ tin cậy ↓</option>
-            <option value="margin">Biên đóng góp ↓</option>
-          </select>
+            onChange={(val) => setSort(val as typeof sort)}
+            options={[
+              { value: 'score', label: 'Điểm cơ hội ↓' },
+              { value: 'confidence', label: 'Độ tin cậy ↓' },
+              { value: 'margin', label: 'Biên đóng góp ↓' },
+            ]}
+          />
         </div>
-        <div className="flex flex-wrap gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center pt-2 border-t border-slate-100">
           <input
-            className="workspace-input"
+            className="workspace-input h-9 min-w-40"
             aria-label="Tên góc nhìn"
-            placeholder="Tên góc nhìn"
+            placeholder="Lưu góc nhìn hiện tại…"
             maxLength={60}
             value={viewName}
             onChange={(e) => setViewName(e.target.value)}
           />
           <button
-            className="workspace-button"
+            type="button"
+            className="workspace-button h-9"
             disabled={!viewName.trim() || views.length >= 20}
             onClick={() => {
               setViews((prev) => [
@@ -251,10 +261,11 @@ export function IntelligenceWorkspace({
           {views.map((v) => (
             <span
               key={v.name}
-              className="inline-flex rounded-lg border border-slate-200"
+              className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden"
             >
               <button
-                className="px-2 py-1 text-xs text-teal-700"
+                type="button"
+                className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50 transition cursor-pointer"
                 onClick={() => {
                   setQuery(v.query);
                   setMode(v.mode);
@@ -263,7 +274,8 @@ export function IntelligenceWorkspace({
                 {v.name}
               </button>
               <button
-                className="px-2 text-slate-500"
+                type="button"
+                className="px-2 py-1.5 text-xs text-slate-400 hover:text-rose-600 hover:bg-slate-100 transition cursor-pointer"
                 aria-label={`Xóa góc nhìn ${v.name}`}
                 onClick={() =>
                   setViews((prev) => prev.filter((x) => x.name !== v.name))
@@ -275,73 +287,107 @@ export function IntelligenceWorkspace({
           ))}
         </div>
       </section>
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.45fr)_minmax(320px,1fr)] gap-5 items-start">
-        <section className="enterprise-card rounded-2xl overflow-hidden min-w-0">
-          <div className="p-4 border-b border-slate-200">
-            <h3 className="font-bold text-sm">
-              Opportunity Radar{' '}
-              <span className="text-slate-500 font-normal">
-                · {visible.length} sản phẩm
-              </span>
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Điểm cơ hội chuẩn hóa trên các yếu tố có dữ liệu; độ tin cậy đánh
-              giá riêng.
-            </p>
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-stretch">
+        <section className="enterprise-card rounded-2xl overflow-hidden min-w-0 flex flex-col xl:h-[780px]">
+          <div className="p-4 sm:px-5 border-b border-slate-200 shrink-0 flex items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm text-slate-900">
+                  Opportunity Radar
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 mono">
+                  {visible.length} sản phẩm
+                </span>
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Điểm cơ hội chuẩn hóa trên các yếu tố có dữ liệu; độ tin cậy đánh
+                giá riêng.
+              </p>
+            </div>
           </div>
-          <div className="overflow-auto max-h-[780px]">
+          <div className="flex-1 min-h-0 overflow-auto">
             <table className="w-full text-xs">
-              <thead className="bg-slate-50 text-slate-500 sticky top-0">
+              <thead className="bg-slate-50 text-slate-500 sticky top-0 z-10 border-b border-slate-200/80">
                 <tr>
-                  <th className="p-3 text-left">Sản phẩm / bằng chứng</th>
-                  <th className="p-3 text-right">Cơ hội</th>
-                  <th className="p-3 text-right">Biên %</th>
-                  <th className="p-3">Lưu</th>
+                  <th className="px-4 py-2.5 text-left font-bold uppercase tracking-wider text-[10px]">
+                    Sản phẩm / bằng chứng
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-bold uppercase tracking-wider text-[10px]">
+                    Cơ hội
+                  </th>
+                  <th className="px-3 py-2.5 text-right font-bold uppercase tracking-wider text-[10px]">
+                    Biên %
+                  </th>
+                  <th className="px-3 py-2.5 text-center font-bold uppercase tracking-wider text-[10px]">
+                    Lưu
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {visible.map(({ sku, analysis }) => (
-                  <tr
-                    key={sku.id}
-                    className={`border-t border-slate-100 ${selected?.sku.id === sku.id ? 'bg-teal-50' : ''}`}
-                  >
-                    <td className="p-3">
-                      <button
-                        onClick={() => setSelectedId(String(sku.id))}
-                        className="text-left font-semibold text-slate-900 hover:text-teal-700"
-                      >
-                        {sku.name}
-                      </button>
-                      <div className="mt-1 text-[10px] text-slate-500">
-                        {sku.category}
-                      </div>
-                      <div className="mt-2">
-                        <DataBadge sku={sku} />
-                      </div>
-                    </td>
-                    <td className="p-3 text-right mono font-bold">
-                      {analysis.score.toFixed(1)}
-                      <div className="text-[10px] text-slate-500 font-normal">
-                        {analysis.coverage}% trọng số
-                      </div>
-                    </td>
-                    <td
-                      className={`p-3 text-right mono ${analysis.metrics.profit <= 0 ? 'text-rose-700' : 'text-teal-700'}`}
+                {visible.map(({ sku, analysis }) => {
+                  const isSelected = selected?.sku.id === sku.id;
+                  const isSaved = savedIds.includes(String(sku.id));
+                  return (
+                    <tr
+                      key={sku.id}
+                      onClick={() => setSelectedId(String(sku.id))}
+                      className={`border-t border-slate-100 cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-teal-50/80 ring-1 ring-inset ring-teal-500/30'
+                          : 'hover:bg-slate-50/80'
+                      }`}
                     >
-                      {analysis.metrics.marginPct.toFixed(1)}
-                    </td>
-                    <td className="p-3">
-                      <button
-                        aria-label={`${savedIds.includes(String(sku.id)) ? 'Bỏ theo dõi' : 'Theo dõi'} ${sku.name}`}
-                        onClick={() => onWatch(String(sku.id))}
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedId(String(sku.id));
+                          }}
+                          className="text-left font-semibold text-slate-900 hover:text-teal-700 cursor-pointer"
+                        >
+                          {sku.name}
+                        </button>
+                        <div className="mt-0.5 text-[11px] text-slate-500">
+                          {sku.category}
+                        </div>
+                        <div className="mt-2">
+                          <DataBadge sku={sku} />
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-right mono font-bold text-slate-900">
+                        {analysis.score.toFixed(1)}
+                        <div className="text-[10px] text-slate-500 font-normal">
+                          {analysis.coverage}% trọng số
+                        </div>
+                      </td>
+                      <td
+                        className={`px-3 py-3 text-right mono font-semibold ${
+                          analysis.metrics.profit <= 0 ? 'text-rose-700' : 'text-teal-700'
+                        }`}
                       >
-                        <Star
-                          className={`h-4 w-4 ${savedIds.includes(String(sku.id)) ? 'fill-amber-400 text-amber-500' : 'text-slate-400'}`}
-                        />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                        {analysis.metrics.marginPct.toFixed(1)}%
+                      </td>
+                      <td className="px-3 py-3 text-center">
+                        <button
+                          type="button"
+                          aria-label={`${isSaved ? 'Bỏ theo dõi' : 'Theo dõi'} ${sku.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onWatch(String(sku.id));
+                          }}
+                          className="p-1 rounded-lg hover:bg-amber-50 transition cursor-pointer"
+                        >
+                          <Star
+                            className={`h-4 w-4 ${
+                              isSaved ? 'fill-amber-400 text-amber-500' : 'text-slate-400'
+                            }`}
+                          />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
             {!visible.length && (
@@ -352,193 +398,211 @@ export function IntelligenceWorkspace({
             )}
           </div>
         </section>
-        {selected && review && (
+        {selected && review ? (
           <aside
-            className="enterprise-card rounded-2xl p-5 space-y-5 min-w-0"
+            className="enterprise-card rounded-2xl overflow-hidden min-w-0 flex flex-col xl:h-[780px]"
             aria-label="Chi tiết sản phẩm"
           >
-            <div>
-              <p className="text-[10px] font-bold tracking-widest text-teal-700">
-                PRODUCT INSPECTOR
-              </p>
-              <h3 className="mt-1 text-lg font-bold">{selected.sku.name}</h3>
-              <p
-                className={`mt-2 text-xs font-bold ${selected.analysis.blocked ? 'text-rose-700' : 'text-amber-700'}`}
-              >
-                <ShieldAlert className="inline h-4 w-4 mr-1" />
-                {selected.analysis.decision}
-              </p>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              {[
-                ['Giá bán kịch bản', money(selected.analysis.metrics.price)],
-                ['Đóng góp / đơn', money(selected.analysis.metrics.profit)],
-                [
-                  'CPA hòa vốn',
-                  money(
-                    selected.analysis.metrics.price -
-                      (selected.analysis.metrics.totalCost -
-                        (selected.analysis.metrics.price *
-                          selected.analysis.metrics.adsPct) /
-                          100)
-                  ),
-                ],
-                [
-                  'ROAS hòa vốn',
-                  selected.analysis.metrics.breakEvenRoas > 0
-                    ? `${selected.analysis.metrics.breakEvenRoas.toFixed(2)}x`
-                    : 'Không thể hòa vốn',
-                ],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl bg-slate-50 p-3">
-                  <div className="text-[10px] text-slate-500">{label}</div>
-                  <div className="mt-1 font-bold mono text-sm">{value}</div>
+            <div className="p-4 sm:p-5 border-b border-slate-200 shrink-0 space-y-4">
+              <div>
+                <p className="text-[10px] font-bold tracking-widest text-teal-700 mono uppercase">
+                  PRODUCT INSPECTOR
+                </p>
+                <h3 className="mt-1 text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                  {selected.sku.name}
+                </h3>
+                <div
+                  className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                    selected.analysis.blocked
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                  <span>{selected.analysis.decision}</span>
                 </div>
-              ))}
-            </div>
-            <button
-              className="workspace-button w-full"
-              onClick={() => onCalculate(selected.sku)}
-            >
-              Mở mô phỏng chi phí & quảng cáo
-            </button>
-            <details open>
-              <summary className="cursor-pointer text-sm font-bold">
-                Điểm số & phương pháp
-              </summary>
-              <div className="mt-3 space-y-2">
-                {selected.analysis.factors.map((f) => (
-                  <div
-                    key={f.label}
-                    className="flex justify-between gap-2 text-xs"
-                  >
-                    <span className="text-slate-600">
-                      {f.label} · {f.weight}%
-                    </span>
-                    <span className="mono">
-                      {f.value === null
-                        ? 'Chưa có dữ liệu'
-                        : f.value.toFixed(0)}
-                    </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {[
+                  ['Giá bán kịch bản', money(selected.analysis.metrics.price)],
+                  ['Đóng góp / đơn', money(selected.analysis.metrics.profit)],
+                  [
+                    'CPA hòa vốn',
+                    money(
+                      selected.analysis.metrics.price -
+                        (selected.analysis.metrics.totalCost -
+                          (selected.analysis.metrics.price *
+                            selected.analysis.metrics.adsPct) /
+                            100)
+                    ),
+                  ],
+                  [
+                    'ROAS hòa vốn',
+                    selected.analysis.metrics.breakEvenRoas > 0
+                      ? `${selected.analysis.metrics.breakEvenRoas.toFixed(2)}x`
+                      : 'Không thể hòa vốn',
+                  ],
+                ].map(([label, value]) => (
+                  <div key={label} className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
+                    <div className="text-[10px] font-medium text-slate-500">{label}</div>
+                    <div className="mt-0.5 font-bold mono text-sm text-slate-900">{value}</div>
                   </div>
                 ))}
-                <p className="text-[11px] text-slate-500 leading-5">
-                  Điểm = Σ(điểm × trọng số) / tổng trọng số có dữ liệu. Biên:
-                  chặn trong 0–100 từ biên % × 2; tăng trưởng: chặn từ 50 + YoY;
-                  cạnh tranh: thấp 80, vừa 50, cao 20. Chưa hiệu chỉnh bằng kết
-                  quả kinh doanh.
-                </p>
               </div>
-            </details>
-            <details open>
-              <summary className="cursor-pointer text-sm font-bold">
-                Nguồn dữ liệu
-              </summary>
-              <dl className="mt-3 space-y-2 text-xs">
-                <div>
-                  <dt className="text-slate-500">Trạng thái / đơn vị</dt>
-                  <dd>
-                    {STATUS_LABELS[selected.analysis.provenance.status]} · USD
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Nguồn</dt>
-                  <dd className="break-words">
-                    {selected.analysis.provenance.source}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Thu thập</dt>
-                  <dd>
-                    {selected.analysis.provenance.collectedAt ??
-                      'Chưa ghi nhận'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Phương pháp</dt>
-                  <dd className="leading-5">
-                    {selected.analysis.provenance.method}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-slate-500">Bằng chứng / giả định</dt>
-                  <dd className="leading-5">{selected.sku.evidence}</dd>
-                </div>
-              </dl>
-            </details>
-            <ResearchJournal
-              key={`${selected.sku.id}:${region}`}
-              skuId={String(selected.sku.id)}
-              region={region}
-              retailPrice={selected.analysis.metrics.price}
-              dutyPct={selected.analysis.metrics.dutyPct}
-            />
-            <div className="border-t border-slate-200 pt-4 space-y-3">
-              <h4 className="text-sm font-bold">
-                Kiểm chứng & vòng đời triển khai
-              </h4>
-              <p className="text-xs text-slate-600">{selected.sku.barrier}</p>
-              <textarea
-                aria-label="Ghi chú kiểm chứng"
-                className="workspace-input w-full min-h-20"
-                maxLength={3000}
-                value={review.note}
-                placeholder="Ghi nguồn kiểm tra IP, an toàn, báo giá và bằng chứng…"
-                onChange={(e) => updateReview({ note: e.target.value })}
-              />
-              <select
-                aria-label="Đánh giá rủi ro sản phẩm"
-                className="workspace-input w-full"
-                value={review.safety}
-                onChange={(e) => {
-                  if (e.target.value === 'clear' && !review.note.trim()) {
-                    setMessage(
-                      'Cần ghi bằng chứng trước khi xác nhận đã rà soát.'
-                    );
-                    return;
-                  }
-                  updateReview({
-                    safety: e.target.value as typeof review.safety,
-                  });
-                  setMessage('');
-                }}
+              <button
+                type="button"
+                className="workspace-button w-full"
+                onClick={() => onCalculate(selected.sku)}
               >
-                <option value="pending">Chưa rà soát an toàn & IP</option>
-                <option value="clear">Người dùng đã rà soát</option>
-                <option value="blocked">Chặn: rủi ro nghiêm trọng</option>
-              </select>
-              <select
-                aria-label="Giai đoạn sản phẩm"
-                className="workspace-input w-full"
-                value={review.stage}
-                onChange={(e) => {
-                  const stage = Number(e.target.value);
-                  if (stage >= 3 && !selected.analysis.eligible) {
-                    setMessage(
-                      'Chưa đủ điều kiện: cần dữ liệu tin cậy ≥60%, biên dương và hoàn tất rà soát rủi ro.'
-                    );
-                    return;
-                  }
-                  updateReview({ stage });
-                  setMessage('');
-                }}
-              >
-                {STAGES.map((stage, i) => (
-                  <option value={i} key={stage}>
-                    {i + 1}. {stage}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-slate-500">
-                Rà soát thủ công không tự nâng trạng thái thành dữ liệu đã đối
-                chiếu. Đây là kế hoạch nội bộ, không tự đăng bán hoặc chi tiền.
-              </p>
-              {message && (
-                <p role="status" className="text-xs text-amber-700">
-                  {message}
-                </p>
-              )}
+                Mở mô phỏng chi phí & quảng cáo
+              </button>
             </div>
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
+              <details open className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
+                  <span>Điểm số & phương pháp</span>
+                  <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="mt-3 space-y-2">
+                  {selected.analysis.factors.map((f) => (
+                    <div
+                      key={f.label}
+                      className="flex justify-between gap-2 text-xs"
+                    >
+                      <span className="text-slate-600">
+                        {f.label} · {f.weight}%
+                      </span>
+                      <span className="mono font-semibold text-slate-900">
+                        {f.value === null
+                          ? 'Chưa có dữ liệu'
+                          : f.value.toFixed(0)}
+                      </span>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-slate-500 leading-5 pt-1 border-t border-slate-200/70">
+                    Điểm = Σ(điểm × trọng số) / tổng trọng số có dữ liệu. Biên:
+                    chặn trong 0–100 từ biên % × 2; tăng trưởng: chặn từ 50 + YoY;
+                    cạnh tranh: thấp 80, vừa 50, cao 20. Chưa hiệu chỉnh bằng kết
+                    quả kinh doanh.
+                  </p>
+                </div>
+              </details>
+              <details open className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+                <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
+                  <span>Nguồn dữ liệu</span>
+                  <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <dl className="mt-3 space-y-2.5 text-xs">
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">Trạng thái / đơn vị</dt>
+                    <dd className="text-slate-800">
+                      {STATUS_LABELS[selected.analysis.provenance.status]} · USD
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">Nguồn</dt>
+                    <dd className="break-words text-slate-800">
+                      {selected.analysis.provenance.source}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">Thu thập</dt>
+                    <dd className="text-slate-800">
+                      {selected.analysis.provenance.collectedAt ??
+                        'Chưa ghi nhận'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">Phương pháp</dt>
+                    <dd className="leading-5 text-slate-800">
+                      {selected.analysis.provenance.method}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">Bằng chứng / giả định</dt>
+                    <dd className="leading-5 text-slate-800">{selected.sku.evidence}</dd>
+                  </div>
+                </dl>
+              </details>
+              <ResearchJournal
+                key={`${selected.sku.id}:${region}`}
+                skuId={String(selected.sku.id)}
+                region={region}
+                retailPrice={selected.analysis.metrics.price}
+                dutyPct={selected.analysis.metrics.dutyPct}
+              />
+              <div className="border-t border-slate-200 pt-4 space-y-3">
+                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                  Kiểm chứng & vòng đời triển khai
+                </h4>
+                <p className="text-xs text-slate-600 leading-5">{selected.sku.barrier}</p>
+                <textarea
+                  aria-label="Ghi chú kiểm chứng"
+                  className="workspace-input w-full min-h-20"
+                  maxLength={3000}
+                  value={review.note}
+                  placeholder="Ghi nguồn kiểm tra IP, an toàn, báo giá và bằng chứng…"
+                  onChange={(e) => updateReview({ note: e.target.value })}
+                />
+                <CustomSelect
+                  ariaLabel="Đánh giá rủi ro sản phẩm"
+                  className="w-full"
+                  size="sm"
+                  value={review.safety}
+                  onChange={(nextSafety) => {
+                    if (nextSafety === 'clear' && !review.note.trim()) {
+                      setMessage(
+                        'Cần ghi bằng chứng trước khi xác nhận đã rà soát.'
+                      );
+                      return;
+                    }
+                    updateReview({
+                      safety: nextSafety as typeof review.safety,
+                    });
+                    setMessage('');
+                  }}
+                  options={[
+                    { value: 'pending', label: 'Chưa rà soát an toàn & IP' },
+                    { value: 'clear', label: 'Người dùng đã rà soát' },
+                    { value: 'blocked', label: 'Chặn: rủi ro nghiêm trọng' },
+                  ]}
+                />
+                <CustomSelect
+                  ariaLabel="Giai đoạn sản phẩm"
+                  className="w-full"
+                  size="sm"
+                  value={String(review.stage)}
+                  onChange={(val) => {
+                    const stage = Number(val);
+                    if (stage >= 3 && !selected.analysis.eligible) {
+                      setMessage(
+                        'Chưa đủ điều kiện: cần dữ liệu tin cậy ≥60%, biên dương và hoàn tất rà soát rủi ro.'
+                      );
+                      return;
+                    }
+                    updateReview({ stage });
+                    setMessage('');
+                  }}
+                  options={STAGES.map((stage, i) => ({
+                    value: String(i),
+                    label: `${i + 1}. ${stage}`,
+                  }))}
+                />
+                <p className="text-[11px] text-slate-500 leading-5">
+                  Rà soát thủ công không tự nâng trạng thái thành dữ liệu đã đối
+                  chiếu. Đây là kế hoạch nội bộ, không tự đăng bán hoặc chi tiền.
+                </p>
+                {message && (
+                  <p role="status" className="text-xs text-amber-700 font-medium">
+                    {message}
+                  </p>
+                )}
+              </div>
+            </div>
+          </aside>
+        ) : (
+          <aside className="enterprise-card rounded-2xl p-6 flex items-center justify-center text-center text-sm text-slate-500 xl:h-[780px]">
+            Chọn một sản phẩm từ Opportunity Radar để xem chi tiết phân tích.
           </aside>
         )}
       </div>

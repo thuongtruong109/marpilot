@@ -1268,10 +1268,6 @@ export function SettingsModal({
               {aiConfigured ? 'SERVER READY' : 'CHƯA CẤU HÌNH KEY'}
             </span>
           </div>
-          <div className="flex items-center justify-between text-[11px] text-slate-600">
-            <span>API Endpoint</span>
-            <span className="mono font-semibold text-indigo-700">/api/ai (Server-Side)</span>
-          </div>
           {result && (
             <div
               className={`rounded-lg p-2.5 text-xs font-medium border ${

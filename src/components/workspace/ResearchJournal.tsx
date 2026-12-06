@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   isResearch,
@@ -65,9 +67,10 @@ export function ResearchJournal({
     setMessage('Đã lưu bản ghi nghiên cứu do người dùng cung cấp.');
   }
   return (
-    <details className="border-t border-slate-200 pt-4">
-      <summary className="cursor-pointer text-sm font-bold">
-        Nguồn hàng & đối thủ · {list.length} bản ghi
+    <details className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
+      <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
+        <span>Nguồn hàng & đối thủ · {list.length} bản ghi</span>
+        <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
       </summary>
       <div className="mt-3 space-y-3">
         <p className="text-xs text-slate-500">
@@ -80,15 +83,17 @@ export function ResearchJournal({
           </p>
         )}
         <form onSubmit={save} className="space-y-2">
-          <select
-            aria-label="Loại bản ghi nghiên cứu"
-            className="workspace-input w-full"
+          <CustomSelect
+            ariaLabel="Loại bản ghi nghiên cứu"
+            className="w-full"
+            size="sm"
             value={kind}
-            onChange={(e) => setKind(e.target.value as typeof kind)}
-          >
-            <option value="supplier">Báo giá nhà cung cấp</option>
-            <option value="competitor">Giá bán đối thủ</option>
-          </select>
+            onChange={(val) => setKind(val as typeof kind)}
+            options={[
+              { value: 'supplier', label: 'Báo giá nhà cung cấp' },
+              { value: 'competitor', label: 'Giá bán đối thủ' },
+            ]}
+          />
           <input
             aria-label="Tên nhà cung cấp hoặc đối thủ"
             required

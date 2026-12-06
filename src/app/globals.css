@@ -37,25 +37,75 @@ html.dark body {
 }
 
 html.dark header {
-  background-color: rgba(15, 23, 42, 0.88) !important;
+  background-color: rgba(15, 23, 42, 0.9) !important;
   border-color: rgba(51, 65, 85, 0.7) !important;
 }
 
 html.dark .enterprise-card,
-html.dark .bg-white {
+html.dark .bg-white,
+html.dark .bg-white\/95,
+html.dark .bg-white\/90,
+html.dark .bg-white\/85,
+html.dark .bg-white\/80,
+html.dark .glass-panel {
   background-color: #111827 !important;
   border-color: rgba(51, 65, 85, 0.75) !important;
   color: #e2e8f0;
 }
 
+html.dark .bg-white\/95,
+html.dark .bg-white\/90 {
+  background-color: rgba(17, 24, 39, 0.95) !important;
+}
+
 html.dark .bg-slate-50,
-html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/50,
 html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/80,
 html.dark .bg-slate-50\/90,
 html.dark .bg-slate-100,
+html.dark .bg-slate-100\/80,
 html.dark .bg-slate-100\/90 {
   background-color: #1e293b !important;
   border-color: rgba(51, 65, 85, 0.75) !important;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-100\/80:hover,
+html.dark .hover\:bg-slate-200\/70:hover,
+html.dark .hover\:bg-slate-200\/80:hover {
+  background-color: #273449 !important;
+}
+
+html.dark .bg-teal-50,
+html.dark .bg-teal-50\/80,
+html.dark .hover\:bg-teal-50:hover {
+  background-color: rgba(19, 78, 74, 0.38) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/60,
+html.dark .hover\:bg-amber-50:hover {
+  background-color: rgba(120, 53, 15, 0.28) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/60 {
+  background-color: rgba(136, 19, 55, 0.28) !important;
+}
+
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/60 {
+  background-color: rgba(49, 46, 129, 0.35) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/60 {
+  background-color: rgba(6, 78, 59, 0.32) !important;
 }
 
 html.dark .text-slate-900 {
@@ -73,11 +123,47 @@ html.dark .text-slate-500 {
 }
 
 html.dark .border-slate-200,
+html.dark .border-slate-200\/70,
 html.dark .border-slate-200\/80,
 html.dark .border-slate-200\/90,
 html.dark .border-slate-100,
 html.dark .divide-slate-100 > :not(:last-child) {
   border-color: rgba(51, 65, 85, 0.7) !important;
+}
+
+html.dark .border-slate-300 {
+  border-color: rgba(71, 85, 105, 0.8) !important;
+}
+
+html.dark .border-teal-200,
+html.dark .border-teal-200\/80,
+html.dark .border-teal-300 {
+  border-color: rgba(20, 184, 166, 0.35) !important;
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-200\/80 {
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+
+html.dark .border-rose-200,
+html.dark .border-rose-200\/80 {
+  border-color: rgba(244, 63, 94, 0.3) !important;
+}
+
+html.dark .border-indigo-200,
+html.dark .border-indigo-200\/80 {
+  border-color: rgba(99, 102, 241, 0.35) !important;
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/80 {
+  border-color: rgba(16, 185, 129, 0.3) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
 }
 
 .mono {
