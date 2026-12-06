@@ -24,6 +24,60 @@ body {
   color: #0f172a;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Dark Mode Enterprise Theme */
+html.dark body {
+  background-color: #090d16;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(13, 148, 136, 0.14) 0px, transparent 48%),
+    radial-gradient(at 100% 0%, rgba(79, 70, 229, 0.12) 0px, transparent 45%);
+  color: #e2e8f0;
+}
+
+html.dark header {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  border-color: rgba(51, 65, 85, 0.7) !important;
+}
+
+html.dark .enterprise-card,
+html.dark .bg-white {
+  background-color: #111827 !important;
+  border-color: rgba(51, 65, 85, 0.75) !important;
+  color: #e2e8f0;
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/90 {
+  background-color: #1e293b !important;
+  border-color: rgba(51, 65, 85, 0.75) !important;
+}
+
+html.dark .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/90,
+html.dark .border-slate-100,
+html.dark .divide-slate-100 > :not(:last-child) {
+  border-color: rgba(51, 65, 85, 0.7) !important;
 }
 
 .mono {

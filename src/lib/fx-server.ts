@@ -1,22 +1,31 @@
 import { DEFAULT_FX_RATES } from '@/lib/market-data';
 import type { FxPayload } from '@/types/mmo';
 
-export async function fetchServerFxRates(revalidateSeconds = 3600): Promise<FxPayload> {
+async function tryFetchFx(
+  url: string,
+  revalidateSeconds: number,
+  forceFresh: boolean
+): Promise<FxPayload | null> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3500);
+  const timeout = setTimeout(() => controller.abort(), 4500);
 
   try {
-    const res = await fetch('https://open.er-api.com/v6/latest/USD', {
+    const res = await fetch(url, {
       signal: controller.signal,
-      next: { revalidate: revalidateSeconds },
+      ...(forceFresh ? { cache: 'no-store' as const } : { next: { revalidate: revalidateSeconds } }),
     });
 
     if (res.ok) {
       const json = (await res.json()) as {
         rates?: Record<string, number>;
         time_last_update_utc?: string;
+        date?: string;
       };
-      if (json?.rates) {
+      if (json?.rates && typeof json.rates.EUR === 'number') {
+        const nowLabel = new Date().toLocaleTimeString('vi-VN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
         return {
           rates: {
             EUR: json.rates.EUR || DEFAULT_FX_RATES.EUR,
@@ -27,16 +36,36 @@ export async function fetchServerFxRates(revalidateSeconds = 3600): Promise<FxPa
           },
           isLive: true,
           updatedAt: json.time_last_update_utc
-            ? json.time_last_update_utc.slice(0, 16)
-            : 'Hôm nay',
+            ? `${json.time_last_update_utc.slice(0, 16)} (${nowLabel})`
+            : `Live ${nowLabel}`,
         };
       }
     }
   } catch {
-    // Fallback cleanly to reference 2026 rates when offline or upstream times out
+    // Try next provider or fallback
   } finally {
     clearTimeout(timeout);
   }
+  return null;
+}
+
+export async function fetchServerFxRates(
+  revalidateSeconds = 3600,
+  forceFresh = false
+): Promise<FxPayload> {
+  const primary = await tryFetchFx(
+    'https://open.er-api.com/v6/latest/USD',
+    revalidateSeconds,
+    forceFresh
+  );
+  if (primary) return primary;
+
+  const secondary = await tryFetchFx(
+    'https://api.exchangerate-api.com/v4/latest/USD',
+    revalidateSeconds,
+    forceFresh
+  );
+  if (secondary) return secondary;
 
   return {
     rates: { ...DEFAULT_FX_RATES },

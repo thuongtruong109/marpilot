@@ -20,9 +20,9 @@ const appUrl = process.env.APP_URL?.startsWith('http')
   ? process.env.APP_URL
   : 'http://localhost:3000';
 
-const SITE_TITLE = 'MMO Global Market Intelligence 2026 – Dropshipping Command Center';
+const SITE_TITLE = 'NexusCommerce 2026 – Enterprise Market & Dropshipping Intelligence';
 const SITE_DESCRIPTION =
-  'Trung tâm Phân tích Thị trường MMO & Dropshipping Quốc tế 2026 (US, EU, UK, CA, AU): 45+ SKU phi thương hiệu, mô phỏng P&L đa phân khúc giá, DA/BA Lab, Thuế & Tỷ giá Live.';
+  'Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): 45+ SKU phi thương hiệu, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL & Thuế Live FX.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),

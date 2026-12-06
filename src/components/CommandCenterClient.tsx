@@ -13,26 +13,29 @@ import {
   LineChart,
   ListChecks,
   Megaphone,
+  Moon,
   PackageSearch,
   Plus,
   Printer,
   Radar,
   RefreshCw,
   Search,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
+  Sun,
   Tags,
   Truck,
   UserCog,
 } from 'lucide-react';
 import { AnalyticsTab } from '@/components/AnalyticsTab';
 import {
-  AiStatusModal,
   CompareModal,
   PriceTierModal,
   ReanalyzeModal,
+  SettingsModal,
   UnitEconomicsModal,
 } from '@/components/DashboardModals';
 import { DataHubTab } from '@/components/DataHubTab';
@@ -146,7 +149,8 @@ export function CommandCenterClient({
   const [tierModalOpen, setTierModalOpen] = useState(false);
   const [calcSku, setCalcSku] = useState<SkuItem | null>(null);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
-  const [aiStatusModalOpen, setAiStatusModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [reanalyzeOpen, setReanalyzeOpen] = useState(false);
   const [reanalyzeInitialFocus, setReanalyzeInitialFocus] = useState('');
   const [reanalyzeRunning, setReanalyzeRunning] = useState(false);
@@ -178,10 +182,43 @@ export function CommandCenterClient({
       if (savedWatch) setSavedSkuIds(JSON.parse(savedWatch));
       const savedLast = localStorage.getItem('mmo_cmd_last_analyzed');
       if (savedLast) setLastAnalyzed(savedLast);
+      const savedTheme = localStorage.getItem('mmo_theme_2026');
+      if (savedTheme === 'dark' || savedTheme === 'light') {
+        setTheme(savedTheme);
+        document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+      }
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  function handleChangeTheme(next: 'light' | 'dark') {
+    setTheme(next);
+    document.documentElement.classList.toggle('dark', next === 'dark');
+    try {
+      localStorage.setItem('mmo_theme_2026', next);
+    } catch {
+      // ignore
+    }
+  }
+
+  async function syncFreshFxRates(): Promise<boolean> {
+    try {
+      const fxRes = await fetch('/api/fx?refresh=1', { cache: 'no-store' });
+      if (fxRes.ok) {
+        const fxPayload = (await fxRes.json()) as FxPayload;
+        if (fxPayload?.rates) {
+          setFxRates(fxPayload.rates);
+          setFxIsLive(fxPayload.isLive);
+          setFxUpdatedAt(fxPayload.updatedAt);
+          return fxPayload.isLive;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return false;
+  }
 
   // Global keyboard shortcuts & click-outside dropdown
   useEffect(() => {
@@ -198,7 +235,7 @@ export function CommandCenterClient({
         setTierModalOpen(false);
         setCalcSku(null);
         setCompareModalOpen(false);
-        setAiStatusModalOpen(false);
+        setSettingsModalOpen(false);
         if (!reanalyzeRunning) setReanalyzeOpen(false);
       }
     }
@@ -579,22 +616,8 @@ export function CommandCenterClient({
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     try {
-      logStep('Đang đồng bộ tỷ giá FX trực tuyến qua /api/fx...', 25);
-      let latestLive = fxIsLive;
-      try {
-        const fxRes = await fetch('/api/fx');
-        if (fxRes.ok) {
-          const fxPayload = (await fxRes.json()) as FxPayload;
-          if (fxPayload?.rates) {
-            setFxRates(fxPayload.rates);
-            setFxIsLive(fxPayload.isLive);
-            setFxUpdatedAt(fxPayload.updatedAt);
-            latestLive = fxPayload.isLive;
-          }
-        }
-      } catch {
-        latestLive = false;
-      }
+      logStep('Đang đồng bộ tỷ giá FX mới nhất từ Internet (/api/fx?refresh=1)...', 25);
+      const latestLive = await syncFreshFxRates();
       await sleep(200);
 
       let aiAdded = 0;
@@ -904,10 +927,10 @@ export function CommandCenterClient({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
-                  MMO Command Center
+                  NexusCommerce 2026
                 </h1>
                 <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200/80 mono">
-                  2026 PRO
+                  ENTERPRISE
                 </span>
               </div>
               <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
@@ -955,16 +978,27 @@ export function CommandCenterClient({
 
             <button
               type="button"
-              onClick={() => setAiStatusModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-50 border border-indigo-200 text-indigo-900 hover:bg-indigo-100 transition cursor-pointer"
-              title="Kiểm tra trạng thái AI Engine phía máy chủ"
+              onClick={() => handleChangeTheme(theme === 'light' ? 'dark' : 'light')}
+              className="inline-flex items-center justify-center w-8 h-8 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              title={theme === 'light' ? 'Chuyển sang Giao diện Tối (Dark)' : 'Chuyển sang Giao diện Sáng (Light)'}
+              aria-label="Chuyển đổi giao diện Sáng/Tối"
             >
+              {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
+              title="Cài đặt Hệ thống, AI Engine & Đồng bộ FX"
+            >
+              <Settings className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Cài đặt</span>
               <span
-                className={`w-2 h-2 rounded-full ${
+                className={`w-1.5 h-1.5 rounded-full ${
                   aiConfigured ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              <span>{aiConfigured ? 'AI: Server Ready' : 'Trạng thái AI'}</span>
             </button>
 
             <button
@@ -1176,7 +1210,7 @@ export function CommandCenterClient({
         </AnimatePresence>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20">
         {/* Toast Banner */}
         {toast && (
           <div
@@ -1202,7 +1236,7 @@ export function CommandCenterClient({
         )}
 
         {/* Executive Context & Price Tier Banner */}
-        <section className="mb-5 bg-slate-900 bg-exec-grid text-white rounded-2xl p-4 sm:p-5 shadow-md border border-slate-800 space-y-3.5">
+        <section className="mb-4 bg-slate-900 bg-exec-grid text-white rounded-2xl p-4 shadow-md border border-slate-800 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -1257,59 +1291,49 @@ export function CommandCenterClient({
           </div>
 
           {/* Customer Segment Price Tier Switcher Bar */}
-          <div className="pt-2.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <span className="text-[10px] font-semibold text-teal-300 uppercase tracking-wide shrink-0 mono mr-1">
-                Phân khúc giá:
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveTierId('native')}
-                title="Dùng giá bán lẻ gốc của từng SKU"
-                className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
-                  activeTierId === 'native'
-                    ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
-                    : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
-                }`}
-              >
-                Giá gốc
-              </button>
-              {priceTiers.map((t, i) => {
-                const active = activeTierId === t.id;
-                const suffix = i === priceTiers.length - 1 && Number(t.price) >= 149 ? '+' : '';
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setActiveTierId(t.id)}
-                    title={`${t.label} (COGS ${t.cogsPct}%, Ship $${t.fulfill}, Ads ${t.adsPct}%)`}
-                    className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
-                      active
-                        ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
-                        : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
-                    }`}
-                  >
-                    <span className="mono font-bold">
-                      ${Number(t.price).toFixed(2)}
-                      {suffix}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
+          <div className="pt-2.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <span className="text-[10px] font-semibold text-teal-300 uppercase tracking-wide shrink-0 mono mr-1">
+              Phân khúc giá:
+            </span>
             <button
               type="button"
-              onClick={() => setTierModalOpen(true)}
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition cursor-pointer"
+              onClick={() => setActiveTierId('native')}
+              title="Dùng giá bán lẻ gốc của từng SKU"
+              className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
+                activeTierId === 'native'
+                  ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
+                  : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
+              }`}
             >
-              <Plus className="w-3 h-3" /> Mức giá
+              Giá gốc
             </button>
+            {priceTiers.map((t, i) => {
+              const active = activeTierId === t.id;
+              const suffix = i === priceTiers.length - 1 && Number(t.price) >= 149 ? '+' : '';
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setActiveTierId(t.id)}
+                  title={`${t.label} (COGS ${t.cogsPct}%, Ship $${t.fulfill}, Ads ${t.adsPct}%)`}
+                  className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
+                    active
+                      ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
+                      : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
+                  }`}
+                >
+                  <span className="mono font-bold">
+                    ${Number(t.price).toFixed(2)}
+                    {suffix}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
         {/* Smart Spotlight Search + 360° Deep-Dive Intelligence Card */}
-        <section className="mb-6 space-y-3" aria-label="Tìm kiếm toàn diện theo ngành hàng, ngách hoặc sản phẩm">
+        <section className="mb-4 space-y-2.5" aria-label="Tìm kiếm toàn diện theo ngành hàng, ngách hoặc sản phẩm">
           <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 shadow-xs">
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <CustomSelect
@@ -1687,7 +1711,7 @@ export function CommandCenterClient({
 
         {/* Dynamic 4-Card KPI Strip */}
         <section
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4"
           aria-label="Chỉ số KPI trọng tâm"
         >
           {kpiCards.map((c, idx) => (
@@ -2013,10 +2037,23 @@ export function CommandCenterClient({
         onClose={() => setCompareModalOpen(false)}
       />
 
-      <AiStatusModal
-        open={aiStatusModalOpen}
+      <SettingsModal
+        open={settingsModalOpen}
         aiConfigured={aiConfigured}
-        onClose={() => setAiStatusModalOpen(false)}
+        theme={theme}
+        fxIsLive={fxIsLive}
+        fxUpdatedAt={fxUpdatedAt}
+        onChangeTheme={handleChangeTheme}
+        onSyncFxNow={async () => {
+          const ok = await syncFreshFxRates();
+          showToast(
+            ok
+              ? 'Đã cập nhật tỷ giá Live mới nhất từ Internet!'
+              : 'Không kết nối được nguồn tỷ giá, đang dùng tỷ giá tham chiếu.',
+            ok ? 'success' : 'error'
+          );
+        }}
+        onClose={() => setSettingsModalOpen(false)}
       />
     </>
   );

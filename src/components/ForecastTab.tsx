@@ -207,9 +207,9 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Top KPI Summary */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="enterprise-card rounded-2xl p-4">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase mono">
             <span>Doanh thu 12 tháng</span>
@@ -274,8 +274,8 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
       </div>
 
       {/* Controls + Chart */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-4 enterprise-card rounded-2xl p-5 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-4 enterprise-card rounded-2xl p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 mono">

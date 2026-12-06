@@ -57,9 +57,9 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
   }, [region, freightMode, unitExwUsd, unitWeightKg, fxRates.VND]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* MOQ & Landed Cost Batch Calculator */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-5 enterprise-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>

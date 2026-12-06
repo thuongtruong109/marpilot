@@ -2,7 +2,19 @@
 
 import { useMemo } from 'react';
 import type { ChartConfiguration } from 'chart.js';
-import { Coffee, Gift, HeartPulse, Home, PawPrint } from 'lucide-react';
+import {
+  BarChart3,
+  Coffee,
+  Compass,
+  Flame,
+  Gift,
+  Globe2,
+  HeartPulse,
+  Home,
+  Layers,
+  PawPrint,
+  TrendingUp,
+} from 'lucide-react';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { CATEGORIES, MACRO_VERTICALS, REGION_INFO } from '@/lib/market-data';
 import { getActiveQuarter, getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
@@ -268,7 +280,7 @@ export function OverviewTab({
   const topSkus = filteredSkus.slice(0, 7);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* 1. 5 Macro Verticals */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
@@ -351,9 +363,10 @@ export function OverviewTab({
       </section>
 
       {/* 2. Regional Executive Brief */}
-      <div className="bg-white rounded-2xl border-l-4 border-teal-600 border border-slate-200 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="enterprise-card rounded-2xl border-l-4 border-l-teal-600 p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div className="text-[11px] font-bold text-teal-800 uppercase tracking-wide mono">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-teal-800 uppercase tracking-wide mono">
+            <Compass className="w-3.5 h-3.5 text-teal-600" />
             NHẬN ĐỊNH CHIẾN LƯỢC KHU VỰC ({reg.name})
           </div>
           <p className="text-xs sm:text-sm text-slate-700 mt-1 leading-relaxed">{reg.brief}</p>
@@ -368,10 +381,11 @@ export function OverviewTab({
       </div>
 
       {/* 3. Core Visual Pair */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="enterprise-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+              <Layers className="w-4 h-4 text-teal-600 shrink-0" />
               Hiệu quả Kinh tế theo Tệp Giá bán ($19.99 → $149.99+)
             </h2>
             <button
@@ -392,9 +406,10 @@ export function OverviewTab({
           />
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+        <div className="enterprise-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+              <Flame className="w-4 h-4 text-indigo-600 shrink-0" />
               Chỉ số Nhu cầu Mùa vụ theo 15 Ngành hàng
             </h2>
             <span className="text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full mono">
@@ -512,10 +527,11 @@ export function OverviewTab({
       </div>
 
       {/* 5. Macro Trend & Platform Fee Benchmark Pair */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="enterprise-card rounded-2xl p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 mb-1">
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+              <TrendingUp className="w-4 h-4 text-teal-600 shrink-0" />
               Quy mô &amp; Tăng trưởng TMĐT Mỹ theo Quý (2025–2026)
             </h2>
             <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full mono">
@@ -532,8 +548,9 @@ export function OverviewTab({
           />
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-1">
+        <div className="enterprise-card rounded-2xl p-4 sm:p-5">
+          <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mb-1">
+            <BarChart3 className="w-4 h-4 text-indigo-600 shrink-0" />
             Cấu trúc Chi phí Sàn (Đơn $25–$35 USD)
           </h2>
           <p className="text-xs text-slate-500 mb-3">
@@ -554,7 +571,8 @@ export function OverviewTab({
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 mono">
               MULTI-MARKET BENCHMARK
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mt-1">
+              <Globe2 className="w-4 h-4 text-indigo-600 shrink-0" />
               So sánh Hiệu quả 5 Thị trường Trọng điểm (trên {filteredSkus.length} SKU đang lọc)
             </h2>
             <p className="text-xs text-slate-500">

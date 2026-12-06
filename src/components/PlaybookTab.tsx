@@ -1,5 +1,6 @@
 'use client';
 
+import { CheckSquare, Users2 } from 'lucide-react';
 import { CustomCheckbox } from '@/components/ui/CustomControls';
 import { PLAYBOOK_WEEKS, RACI_ROLES } from '@/lib/market-data';
 
@@ -17,10 +18,11 @@ export function PlaybookTab({ checkedTasks, onToggleTask }: PlaybookTabProps) {
   const pct = totalTasks ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* 6-Role RACI */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-1">
+      <div className="enterprise-card rounded-2xl p-4 sm:p-5">
+        <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mb-1">
+          <Users2 className="w-4 h-4 text-teal-600 shrink-0" />
           Phân công Phối hợp 6 Vai trò MMO (RACI Framework)
         </h2>
         <p className="text-xs text-slate-500 mb-4">
@@ -37,10 +39,11 @@ export function PlaybookTab({ checkedTasks, onToggleTask }: PlaybookTabProps) {
       </div>
 
       {/* 4-Week Checklist */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="enterprise-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+              <CheckSquare className="w-4 h-4 text-indigo-600 shrink-0" />
               Checklist Triển khai 4 Tuần (Tự động lưu tiến độ)
             </h2>
             <p className="text-xs text-slate-500">

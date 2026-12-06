@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Play, Zap } from 'lucide-react';
+import { Moon, Play, RefreshCw, Settings, Sun, Zap } from 'lucide-react';
 import { CompetitionBadge } from '@/components/OverviewTab';
-import { CustomSelect } from '@/components/ui/CustomControls';
+import { CustomSelect, SegmentedControl } from '@/components/ui/CustomControls';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
 import type {
   PriceTier,
@@ -1105,6 +1105,227 @@ export function AiStatusModal({ open, aiConfigured, onClose }: AiStatusModalProp
             className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
           >
             Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface SettingsModalProps {
+  open: boolean;
+  aiConfigured: boolean;
+  theme: 'light' | 'dark';
+  fxIsLive: boolean;
+  fxUpdatedAt: string;
+  onChangeTheme: (theme: 'light' | 'dark') => void;
+  onSyncFxNow: () => Promise<void>;
+  onClose: () => void;
+}
+
+export function SettingsModal({
+  open,
+  aiConfigured,
+  theme,
+  fxIsLive,
+  fxUpdatedAt,
+  onChangeTheme,
+  onSyncFxNow,
+  onClose,
+}: SettingsModalProps) {
+  const [testing, setTesting] = useState(false);
+  const [syncingFx, setSyncingFx] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [aiDefaultFocus, setAiDefaultFocus] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('mmo_ai_default_focus') || 'Đồ gia dụng thông minh <1kg';
+    }
+    return 'Đồ gia dụng thông minh <1kg';
+  });
+
+  if (!open) return null;
+
+  async function runConnectionTest() {
+    setTesting(true);
+    setResult(null);
+    try {
+      const res = await fetch('/api/ai');
+      const data = (await res.json()) as { configured?: boolean; message?: string };
+      setResult({
+        ok: Boolean(data.configured),
+        message:
+          data.message ||
+          (data.configured
+            ? 'Kết nối Gemini Server API thành công!'
+            : 'Chưa cấu hình GEMINI_API_KEY trên máy chủ.'),
+      });
+    } catch (err) {
+      setResult({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Không kiểm tra được kết nối.',
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-teal-50 border border-teal-200 text-teal-700 flex items-center justify-center shrink-0">
+              <Settings className="w-4.5 h-4.5" />
+            </div>
+            <div>
+              <h3 id="settings-modal-title" className="text-base font-bold text-slate-900">
+                Cài đặt Hệ thống &amp; AI Engine
+              </h3>
+              <p className="text-xs text-slate-500">
+                Giao diện, cấu hình AI Server-side &amp; đồng bộ tỷ giá trực tuyến
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg text-lg font-bold leading-none cursor-pointer"
+            aria-label="Đóng"
+          >
+            ✕
+          </button>
+        </div>
+
+        {/* Theme Section */}
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-xs font-bold text-slate-900">Giao diện hiển thị (Theme)</div>
+            <div className="text-[11px] text-slate-500">
+              Chuyển đổi giữa chế độ Sáng thanh lịch và Tối chuyên sâu
+            </div>
+          </div>
+          <SegmentedControl
+            value={theme}
+            onChange={(v) => onChangeTheme(v as 'light' | 'dark')}
+            layoutId="settings-theme"
+            options={[
+              {
+                value: 'light',
+                label: (
+                  <>
+                    <Sun className="w-3.5 h-3.5" /> Sáng
+                  </>
+                ),
+              },
+              {
+                value: 'dark',
+                label: (
+                  <>
+                    <Moon className="w-3.5 h-3.5" /> Tối
+                  </>
+                ),
+              },
+            ]}
+          />
+        </div>
+
+        {/* AI Config Section */}
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-slate-900">Cấu hình AI Engine (Gemini)</span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold mono border ${
+                aiConfigured
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'
+              }`}
+            >
+              {aiConfigured ? 'SERVER READY' : 'CHƯA CẤU HÌNH KEY'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between text-[11px] text-slate-600">
+            <span>API Endpoint</span>
+            <span className="mono font-semibold text-indigo-700">/api/ai (Server-Side)</span>
+          </div>
+          <div>
+            <label htmlFor="ai-focus-preset" className="block font-semibold text-slate-700 mb-1">
+              Ngách mặc định khi AI Research
+            </label>
+            <input
+              id="ai-focus-preset"
+              type="text"
+              value={aiDefaultFocus}
+              onChange={(e) => {
+                setAiDefaultFocus(e.target.value);
+                try {
+                  localStorage.setItem('mmo_ai_default_focus', e.target.value);
+                } catch {
+                  // ignore
+                }
+              }}
+              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
+            />
+          </div>
+          {result && (
+            <div
+              className={`rounded-lg p-2.5 text-xs font-medium border ${
+                result.ok
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              {result.message}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={testing}
+            onClick={runConnectionTest}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-60 transition cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            {testing ? 'Đang kiểm tra...' : 'Test kết nối AI'}
+          </button>
+        </div>
+
+        {/* Live FX Sync Section */}
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3 text-xs">
+          <div>
+            <div className="font-bold text-slate-900">Đồng bộ Tỷ giá Internet (Live FX)</div>
+            <div className="text-[11px] text-slate-500 mono">
+              {fxIsLive ? `Live · ${fxUpdatedAt}` : `Tham chiếu · ${fxUpdatedAt}`}
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={syncingFx}
+            onClick={async () => {
+              setSyncingFx(true);
+              await onSyncFxNow();
+              setSyncingFx(false);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:border-teal-600 transition cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingFx ? 'spin-icon' : ''}`} />
+            {syncingFx ? 'Đang tải...' : 'Lấy tỷ giá mới'}
+          </button>
+        </div>
+
+        <div className="flex justify-end pt-2 border-t border-slate-200">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
+          >
+            Xong
           </button>
         </div>
       </div>

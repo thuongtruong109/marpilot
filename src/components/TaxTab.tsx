@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Coins, Globe2 } from 'lucide-react';
 import type { FxRates } from '@/types/mmo';
 
 interface TaxTabProps {
@@ -21,12 +22,13 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt }: TaxTabProps) {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Live FX Converter */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
+      <div className="enterprise-card rounded-2xl p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900">
+              <Coins className="w-4 h-4 text-teal-600 shrink-0" />
               Quy đổi Tỷ giá &amp; Giá vốn Nhập khẩu (Live FX Sync)
             </h2>
             <p className="text-xs text-slate-500">
@@ -72,8 +74,9 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt }: TaxTabProps) {
       </div>
 
       {/* 5-Region Tax Matrix */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-1">
+      <div className="enterprise-card rounded-2xl p-4 sm:p-5">
+        <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mb-1">
+          <Globe2 className="w-4 h-4 text-indigo-600 shrink-0" />
           Ma trận Thuế, Hải quan &amp; Quy định Cross-Border 2026 (5 Khu vực)
         </h2>
         <p className="text-xs text-slate-500 mb-4">
