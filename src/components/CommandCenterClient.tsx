@@ -13,7 +13,6 @@ import {
   LineChart,
   ListChecks,
   Megaphone,
-  Moon,
   PackageSearch,
   Plus,
   Printer,
@@ -25,7 +24,6 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
-  Sun,
   Tags,
   Truck,
   UserCog,
@@ -160,6 +158,7 @@ export function CommandCenterClient({
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const filterPopoverRef = useRef<HTMLDivElement | null>(null);
   const hiddenCsvRef = useRef<HTMLInputElement | null>(null);
 
   // Hydrate persisted user preferences after mount (zero SSR hydration mismatch)
@@ -232,6 +231,7 @@ export function CommandCenterClient({
       }
       if (e.key === 'Escape') {
         setDropdownOpen(false);
+        setFiltersOpen(false);
         setTierModalOpen(false);
         setCalcSku(null);
         setCompareModalOpen(false);
@@ -247,6 +247,12 @@ export function CommandCenterClient({
         e.target !== searchInputRef.current
       ) {
         setDropdownOpen(false);
+      }
+      if (
+        filterPopoverRef.current &&
+        !filterPopoverRef.current.contains(e.target as Node)
+      ) {
+        setFiltersOpen(false);
       }
     }
 
@@ -978,19 +984,9 @@ export function CommandCenterClient({
 
             <button
               type="button"
-              onClick={() => handleChangeTheme(theme === 'light' ? 'dark' : 'light')}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              title={theme === 'light' ? 'Chuyển sang Giao diện Tối (Dark)' : 'Chuyển sang Giao diện Sáng (Light)'}
-              aria-label="Chuyển đổi giao diện Sáng/Tối"
-            >
-              {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-400" />}
-            </button>
-
-            <button
-              type="button"
               onClick={() => setSettingsModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              title="Cài đặt Hệ thống, AI Engine & Đồng bộ FX"
+              title="Cài đặt Hệ thống, Giao diện, AI Engine & Đồng bộ FX"
             >
               <Settings className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Cài đặt</span>
@@ -1000,6 +996,179 @@ export function CommandCenterClient({
                 }`}
               />
             </button>
+
+            <div ref={filterPopoverRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setFiltersOpen((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                  filtersOpen
+                    ? 'bg-teal-50 border-teal-300 text-teal-900'
+                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                }`}
+                aria-expanded={filtersOpen}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Bộ lọc</span>
+                {activeFilterCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-teal-700 text-white mono">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {filtersOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[680px] rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200 shadow-2xl shadow-slate-900/15 p-4 z-50 space-y-3.5"
+                  >
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-900">
+                        Bộ lọc Dữ liệu Toàn hệ thống
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleResetFilters}
+                          className="text-[11px] font-semibold text-slate-500 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                        >
+                          Đặt lại tất cả
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFiltersOpen(false)}
+                          className="text-slate-400 hover:text-slate-700 px-1.5 py-0.5 rounded-lg text-sm font-bold cursor-pointer"
+                          aria-label="Đóng bộ lọc"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
+                          Thị trường
+                        </span>
+                        <SegmentedControl
+                          value={region}
+                          onChange={(val) => handleChangeRegion(val as RegionCode)}
+                          layoutId="filter-region"
+                          options={REGION_BUTTONS.map((r) => ({ value: r.code, label: r.label }))}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
+                          Ngành hàng (15)
+                        </span>
+                        <CustomSelect
+                          value={category}
+                          className="w-full"
+                          ariaLabel="Lọc theo ngành hàng"
+                          onChange={(val) => {
+                            setCategory(val);
+                            if (val !== 'all') setVertical('all');
+                          }}
+                          options={CATEGORIES.map((c) => ({ value: c.id, label: c.name }))}
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
+                          Khung thời gian
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <SegmentedControl
+                            value={timeMode}
+                            onChange={(val) => setTimeMode(val as TimeMode)}
+                            layoutId="filter-timemode"
+                            options={[
+                              { value: 'all', label: 'Cả năm' },
+                              { value: 'quarter', label: 'Quý' },
+                              { value: 'month', label: 'Tháng' },
+                            ]}
+                          />
+                          {timeMode === 'quarter' && (
+                            <CustomSelect
+                              value={quarter}
+                              onChange={(val) => setQuarter(val as QuarterCode)}
+                              ariaLabel="Chọn quý"
+                              options={QUARTER_OPTIONS.map((q) => ({ value: q.value, label: q.label }))}
+                            />
+                          )}
+                          {timeMode === 'month' && (
+                            <CustomSelect
+                              value={String(month)}
+                              onChange={(val) => setMonth(Number(val))}
+                              ariaLabel="Chọn tháng"
+                              options={MONTH_OPTIONS.map((m) => ({
+                                value: String(m.value),
+                                label: m.label,
+                              }))}
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
+                          Danh sách theo dõi
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setWatchlistOnly((prev) => !prev)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                            watchlistOnly
+                              ? 'bg-amber-50 border-amber-400 text-amber-900'
+                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-amber-400'
+                          }`}
+                        >
+                          <Star className="w-3.5 h-3.5 text-amber-500" />
+                          <span>Chỉ hiện SKU đã lưu ({savedSkuIds.length})</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase mono w-20 shrink-0">
+                          Kênh bán:
+                        </span>
+                        <SegmentedControl
+                          value={platform}
+                          onChange={setPlatform}
+                          layoutId="filter-platform"
+                          options={PLATFORM_BUTTONS.map((p) => ({
+                            value: p,
+                            label: p === 'all' ? 'Tất cả' : p,
+                          }))}
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase mono w-20 shrink-0">
+                          Cạnh tranh:
+                        </span>
+                        <SegmentedControl
+                          value={competition}
+                          onChange={setCompetition}
+                          layoutId="filter-competition"
+                          options={COMP_BUTTONS.map((c) => ({
+                            value: c,
+                            label: c === 'all' ? 'Mọi mức' : c,
+                          }))}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
 
             <button
               type="button"
@@ -1014,21 +1183,6 @@ export function CommandCenterClient({
               <RefreshCw className={`w-3.5 h-3.5 ${reanalyzeRunning ? 'spin-icon' : ''}`} />
               <span>Phân tích lại</span>
               <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setFiltersOpen((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              aria-expanded={filtersOpen}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Bộ lọc</span>
-              {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-teal-700 text-white mono">
-                  {activeFilterCount}
-                </span>
-              )}
             </button>
           </div>
         </div>
@@ -1067,147 +1221,6 @@ export function CommandCenterClient({
             </nav>
           </div>
         </div>
-
-        {/* Collapsible Filter Drawer */}
-        <AnimatePresence initial={false}>
-          {filtersOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="overflow-hidden bg-slate-50/90 border-t border-slate-200/80"
-            >
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
-                  {/* Region */}
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                      Thị trường
-                    </span>
-                    <SegmentedControl
-                      value={region}
-                      onChange={(val) => handleChangeRegion(val as RegionCode)}
-                      layoutId="filter-region"
-                      options={REGION_BUTTONS.map((r) => ({ value: r.code, label: r.label }))}
-                    />
-                  </div>
-
-                  {/* Timeframe */}
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                      Khung thời gian
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <SegmentedControl
-                        value={timeMode}
-                        onChange={(val) => setTimeMode(val as TimeMode)}
-                        layoutId="filter-timemode"
-                        options={[
-                          { value: 'all', label: 'Cả năm' },
-                          { value: 'quarter', label: 'Quý' },
-                          { value: 'month', label: 'Tháng' },
-                        ]}
-                      />
-                      {timeMode === 'quarter' && (
-                        <CustomSelect
-                          value={quarter}
-                          onChange={(val) => setQuarter(val as QuarterCode)}
-                          ariaLabel="Chọn quý"
-                          options={QUARTER_OPTIONS.map((q) => ({ value: q.value, label: q.label }))}
-                        />
-                      )}
-                      {timeMode === 'month' && (
-                        <CustomSelect
-                          value={String(month)}
-                          onChange={(val) => setMonth(Number(val))}
-                          ariaLabel="Chọn tháng"
-                          options={MONTH_OPTIONS.map((m) => ({
-                            value: String(m.value),
-                            label: m.label,
-                          }))}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Category Dropdown (clean replacement for 16 wrapping pills) */}
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                      Ngành hàng (15)
-                    </span>
-                    <CustomSelect
-                      value={category}
-                      className="w-full"
-                      ariaLabel="Lọc theo ngành hàng"
-                      onChange={(val) => {
-                        setCategory(val);
-                        if (val !== 'all') setVertical('all');
-                      }}
-                      options={CATEGORIES.map((c) => ({ value: c.id, label: c.name }))}
-                    />
-                  </div>
-
-                  {/* Watchlist & Reset */}
-                  <div className="flex items-end justify-between lg:justify-end gap-2 pt-3 lg:pt-4">
-                    <button
-                      type="button"
-                      onClick={() => setWatchlistOnly((prev) => !prev)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                        watchlistOnly
-                          ? 'bg-amber-50 border-amber-400 text-amber-900'
-                          : 'bg-white border-slate-200 text-slate-700 hover:border-amber-400'
-                      }`}
-                    >
-                      <Star className="w-3.5 h-3.5 text-amber-500" />
-                      <span>Đã lưu ({savedSkuIds.length})</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleResetFilters}
-                      className="text-xs font-semibold text-slate-600 hover:text-rose-700 px-2.5 py-1.5 rounded-xl hover:bg-slate-200/60 transition cursor-pointer"
-                    >
-                      Đặt lại
-                    </button>
-                  </div>
-                </div>
-
-                {/* Row 2: Platform & Competition */}
-                <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-200/70">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase mono">
-                      Kênh bán:
-                    </span>
-                    <SegmentedControl
-                      value={platform}
-                      onChange={setPlatform}
-                      layoutId="filter-platform"
-                      options={PLATFORM_BUTTONS.map((p) => ({
-                        value: p,
-                        label: p === 'all' ? 'Tất cả' : p,
-                      }))}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase mono">
-                      Cạnh tranh:
-                    </span>
-                    <SegmentedControl
-                      value={competition}
-                      onChange={setCompetition}
-                      layoutId="filter-competition"
-                      options={COMP_BUTTONS.map((c) => ({
-                        value: c,
-                        label: c === 'all' ? 'Mọi mức' : c,
-                      }))}
-                    />
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20">
