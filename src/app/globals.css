@@ -212,3 +212,35 @@ html.dark .divide-slate-100 > :not(:last-child) {
     box-shadow: none !important;
   }
 }
+
+/* Shared controls for modular intelligence workspaces. */
+.workspace-input { border: 1px solid #cbd5e1; border-radius: .65rem; padding: .6rem .75rem; font-size: .75rem; color: inherit; background: transparent; min-width: 0; }
+.workspace-input:focus-visible { outline: 2px solid #0d9488; outline-offset: 2px; }
+.workspace-label { display: flex; flex-direction: column; gap: .4rem; font-size: .75rem; color: #64748b; }
+.workspace-button { border-radius: .65rem; background: #0f766e; color: white; padding: .6rem .9rem; font-size: .75rem; font-weight: 700; cursor: pointer; }
+.workspace-button:hover { background: #115e59; }
+.workspace-button:disabled { opacity: .45; cursor: not-allowed; }
+html.dark .workspace-input { border-color: #475569; color: #e2e8f0; background: #111827; }
+html.dark .workspace-label { color: #94a3b8; }
+html.dark .bg-teal-50 { background: #12332f; }
+html.dark .bg-amber-50 { background: #302914; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
+
+.command-dialog { width: min(640px, calc(100vw - 32px)); margin: 12vh auto auto; }
+.command-dialog::backdrop { background: rgb(15 23 42 / .55); backdrop-filter: blur(4px); }
+
+/* Keep semantic labels readable against dark cards and tinted surfaces. */
+html.dark .text-teal-600,
+html.dark .text-teal-700 { color: #5eead4 !important; }
+html.dark .text-teal-800,
+html.dark .text-teal-900 { color: #99f6e4 !important; }
+html.dark .text-amber-600,
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900 { color: #fde68a !important; }
+html.dark .text-rose-600,
+html.dark .text-rose-700,
+html.dark .text-rose-800 { color: #fda4af !important; }
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 { color: #c7d2fe !important; }
+html.dark .text-emerald-700 { color: #6ee7b7 !important; }

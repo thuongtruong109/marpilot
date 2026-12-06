@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
+import { MarketingFunnel } from '@/components/workspace/MarketingFunnel';
 import { ChartCanvas } from '@/components/ChartCanvas';
 import { CustomSlider } from '@/components/ui/CustomControls';
 import { AD_BENCHMARK_ROWS, CREATIVE_BENCHMARKS } from '@/lib/market-data';
@@ -100,6 +101,7 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
   return (
     <div className="space-y-6">
+      <MarketingFunnel imported={importedAdsSummary} />
       {importedAdsSummary && (
         <div className="bg-teal-50 border border-teal-200 rounded-2xl p-4">
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -120,25 +122,25 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">Đơn hàng</div>
               <div className="font-bold mono text-slate-900">
-                {importedAdsSummary.purchases}
+                {importedAdsSummary.availableMetrics && !importedAdsSummary.availableMetrics.includes('purchases') ? 'N/A' : importedAdsSummary.purchases}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
-              <div className="text-[11px] text-slate-500">CPA thực tế</div>
+              <div className="text-[11px] text-slate-500">CPA từ tệp nhập</div>
               <div className="font-bold mono text-teal-800">
-                ${importedAdsSummary.cpa.toFixed(2)}
+                {importedAdsSummary.purchases > 0 ? `$${importedAdsSummary.cpa.toFixed(2)}` : 'N/A'}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
-              <div className="text-[11px] text-slate-500">ROAS thực tế</div>
+              <div className="text-[11px] text-slate-500">ROAS từ tệp nhập</div>
               <div className="font-bold mono text-teal-800">
-                {importedAdsSummary.roas.toFixed(2)}x
+                {importedAdsSummary.spend > 0 && (!importedAdsSummary.availableMetrics || importedAdsSummary.availableMetrics.includes('revenue')) ? `${importedAdsSummary.roas.toFixed(2)}x` : 'N/A'}
               </div>
             </div>
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">CPC trung bình</div>
               <div className="font-bold mono text-slate-900">
-                ${importedAdsSummary.cpc.toFixed(2)}
+                {importedAdsSummary.clicks > 0 ? `$${importedAdsSummary.cpc.toFixed(2)}` : 'N/A'}
               </div>
             </div>
           </div>
@@ -153,7 +155,7 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
               Chuỗi Chi phí Toàn Phễu TMĐT 2026 (Full-Funnel Cost Chain)
             </h2>
             <p className="text-xs text-slate-500">
-              Chuẩn đối chiếu từ Foundry, Triple Whale, WordStream &amp; Benchmarketing (2026)
+              Các mức tham khảo trong danh mục mẫu; chưa đối chiếu phương pháp và dữ liệu gốc.
             </p>
           </div>
           <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono">

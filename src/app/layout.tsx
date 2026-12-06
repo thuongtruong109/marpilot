@@ -20,19 +20,19 @@ const appUrl = process.env.APP_URL?.startsWith('http')
   ? process.env.APP_URL
   : 'http://localhost:3000';
 
-const SITE_TITLE = 'NexusCommerce 2026 – Enterprise Market & Dropshipping Intelligence';
+const SITE_TITLE = 'MarPilot Ultimate – Business, Marketing & Financial Intelligence';
 const SITE_DESCRIPTION =
-  'Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): 45+ SKU phi thương hiệu, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL & Thuế Live FX.';
+  'Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): danh mục nghiên cứu sản phẩm, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL & kịch bản thuế và tỷ giá.';
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
     default: SITE_TITLE,
-    template: '%s | MMO Global Market Intelligence 2026',
+    template: '%s | MarPilot Ultimate',
   },
   description: SITE_DESCRIPTION,
   keywords: [
-    'MMO Global Market Intelligence 2026',
+    'MarPilot Ultimate',
     'Dropshipping Command Center',
     'Phân tích thị trường Dropshipping US EU UK CA AU',
     'Mô phỏng P&L Dropshipping',
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'vi_VN',
     url: '/',
-    siteName: 'MMO Global Market Intelligence 2026',
+    siteName: 'MarPilot Ultimate',
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
   },
@@ -80,7 +80,7 @@ export const viewport: Viewport = {
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
-  name: 'MMO Global Market Intelligence 2026',
+  name: 'MarPilot Ultimate',
   alternateName: 'Dropshipping Command Center 2026',
   url: appUrl,
   applicationCategory: 'BusinessApplication',
@@ -89,7 +89,7 @@ const jsonLd = {
   description: SITE_DESCRIPTION,
   featureList: [
     'Phân tích 5 khối lĩnh vực và 15 ngành hàng phi thương hiệu toàn cầu (US, EU, UK, CA, AU)',
-    'Kho 45+ SKU chuẩn <1.5kg, không điện tử/pin kèm điểm nhu cầu mùa vụ',
+    'Kho SKU mô phỏng <1.5kg, không điện tử/pin kèm điểm nhu cầu mùa vụ',
     'Mô phỏng Unit Economics P&L theo nhiều phân khúc giá ($19.99 đến $149.99+)',
     'DA/BA Lab: Opportunity Matrix, LTV:CAC Cohort Simulator, Sensitivity Heatmap',
     'Bảng chuẩn Ads 2026, Ma trận Thuế hậu De Minimis/EU €3 & Tỷ giá Live FX',

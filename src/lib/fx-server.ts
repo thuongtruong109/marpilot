@@ -1,3 +1,4 @@
+import { validFxRates } from '@/lib/fx-validation';
 import { DEFAULT_FX_RATES } from '@/lib/market-data';
 import type { FxPayload } from '@/types/mmo';
 
@@ -20,12 +21,13 @@ async function tryFetchFx(
         rates?: Record<string, number>;
         time_last_update_utc?: string;
         date?: string;
+        base?: string;
+        base_code?: string;
       };
-      if (json?.rates && typeof json.rates.EUR === 'number') {
-        const nowLabel = new Date().toLocaleTimeString('vi-VN', {
-          hour: '2-digit',
-          minute: '2-digit',
-        });
+      if (validFxRates(json?.rates) && (json.base ?? json.base_code ?? 'USD') === 'USD') {
+        const reportedAt = json.time_last_update_utc ?? json.date;
+        const reportedTime = reportedAt ? Date.parse(reportedAt) : NaN;
+        const recent = Number.isFinite(reportedTime) && Date.now() - reportedTime < 7 * 86400000 && reportedTime <= Date.now() + 86400000;
         return {
           rates: {
             EUR: json.rates.EUR || DEFAULT_FX_RATES.EUR,
@@ -34,10 +36,8 @@ async function tryFetchFx(
             AUD: json.rates.AUD || DEFAULT_FX_RATES.AUD,
             VND: json.rates.VND || DEFAULT_FX_RATES.VND,
           },
-          isLive: true,
-          updatedAt: json.time_last_update_utc
-            ? `${json.time_last_update_utc.slice(0, 16)} (${nowLabel})`
-            : `Live ${nowLabel}`,
+          isLive: recent,
+          updatedAt: reportedAt ?? 'Nhà cung cấp chưa công bố thời điểm dữ liệu',
         };
       }
     }
@@ -70,6 +70,6 @@ export async function fetchServerFxRates(
   return {
     rates: { ...DEFAULT_FX_RATES },
     isLive: false,
-    updatedAt: 'Tham chiếu 2026',
+    updatedAt: 'Mô phỏng tham chiếu · chưa có thời điểm xác thực',
   };
 }

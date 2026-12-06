@@ -1,4 +1,5 @@
 'use client';
+import { unitEconomics } from '@/lib/economics';
 
 import { useEffect, useState } from 'react';
 import { Moon, Play, Settings, Sun, Zap } from 'lucide-react';
@@ -466,6 +467,7 @@ export function UnitEconomicsModal({
 }: UnitEconomicsModalProps) {
   const [price, setPrice] = useState(29.99);
   const [cogs, setCogs] = useState(6);
+  const [customsValue, setCustomsValue] = useState(6);
   const [fulfill, setFulfill] = useState(5);
   const [dutyPct, setDutyPct] = useState(12);
   const [refPct, setRefPct] = useState(12);
@@ -479,6 +481,7 @@ export function UnitEconomicsModal({
     const m = getEffectiveSkuMetrics(sku, region, activeTier);
     setPrice(m.price);
     setCogs(m.cogs);
+    setCustomsValue(activeTier ? m.cogs : (sku.customsValue ?? m.cogs));
     setFulfill(m.fulfill);
     setDutyPct(m.dutyPct);
     setRefPct(m.refPct);
@@ -489,18 +492,17 @@ export function UnitEconomicsModal({
 
   if (!sku) return null;
 
-  const costBeforeAds = cogs + fulfill + price * ((dutyPct + refPct + returnPct) / 100);
-  const totalCost = costBeforeAds + price * (adsPct / 100);
-  const profit = price - totalCost;
-  const margin = price > 0 ? (profit / price) * 100 : 0;
-  const contribMargin = price > 0 ? (price - costBeforeAds) / price : 0;
-  const breakEvenRoas = contribMargin > 0 ? 1 / contribMargin : 0;
+  const result = unitEconomics({ price, cogs, customsValue, shipping: fulfill, dutyPct, platformPct: refPct, returnPct, adCost: price * adsPct / 100 });
+  const { profit, totalCost } = result;
+  const margin = result.marginPct;
+  const breakEvenRoas = result.breakEvenRoas ?? 0;
 
   function applyTierPreset(tier: PriceTier | null) {
     if (!sku) return;
     const m = getEffectiveSkuMetrics(sku, region, tier);
     setPrice(m.price);
     setCogs(m.cogs);
+    setCustomsValue(tier ? m.cogs : (sku.customsValue ?? m.cogs));
     setFulfill(m.fulfill);
     setAdsPct(m.adsPct);
   }
@@ -636,8 +638,12 @@ export function UnitEconomicsModal({
               />
             </div>
             <div>
+              <label htmlFor="calc-customs-value" className="block text-xs font-semibold text-slate-600 mb-1">Trị giá hải quan giả định (USD)</label>
+              <input id="calc-customs-value" type="number" step="0.01" min={0} value={customsValue} onChange={e => setCustomsValue(Math.max(0, Number(e.target.value) || 0))} className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 mono" />
+            </div>
+            <div>
               <label htmlFor="calc-duty" className="block text-xs font-semibold text-slate-600 mb-1">
-                Thuế NK / VAT (%)
+                Thuế NK giả định (% giá vốn)
               </label>
               <input
                 type="number"
@@ -700,13 +706,13 @@ export function UnitEconomicsModal({
           </div>
 
           {/* Results */}
-          <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div data-testid="unit-economics-results" className="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
             <div>
               <div className="text-[11px] text-slate-500">Tổng chi phí</div>
               <div className="text-base font-bold text-slate-900 mono">${totalCost.toFixed(2)}</div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500">Lãi ròng / đơn</div>
+              <div className="text-[11px] text-slate-500">Đóng góp / đơn</div>
               <div
                 className={`text-base font-bold mono ${
                   profit >= 0 ? 'text-teal-700' : 'text-rose-600'
@@ -717,7 +723,7 @@ export function UnitEconomicsModal({
               </div>
             </div>
             <div>
-              <div className="text-[11px] text-slate-500">Biên ròng (%)</div>
+              <div className="text-[11px] text-slate-500">Biên đóng góp (%)</div>
               <div
                 className={`text-base font-bold mono ${
                   margin >= 15
@@ -748,7 +754,7 @@ export function UnitEconomicsModal({
             }`}
           >
             {margin >= 15
-              ? `GO: Biên lãi ròng ${margin.toFixed(1)}% ($${profit.toFixed(2)}/đơn) đạt chuẩn an toàn để scale Ads (ROAS hòa vốn ${breakEvenRoas.toFixed(2)}x).`
+              ? `MÔ PHỎNG: Biên đóng góp ${margin.toFixed(1)}% ($${profit.toFixed(2)}/đơn) trong kịch bản hiện tại; cần kiểm chứng trước khi test Ads (ROAS hòa vốn ${breakEvenRoas.toFixed(2)}x).`
               : margin > 0
               ? `CẨN TRỌNG: Lãi mỏng (${margin.toFixed(1)}%). Hãy thử nâng lên mức giá $49.99–$79.99 bằng cách ghép combo.`
               : 'NO-GO: Đang lỗ trên mỗi đơn hàng. Hãy chọn mức giá cao hơn ở thanh phía trên hoặc giảm giá nhập.'}
@@ -929,7 +935,7 @@ export function CompareModal({
               </tr>
               <tr>
                 <td className="py-2.5 pr-3 font-semibold text-slate-600">
-                  Biên ròng tại {region}
+                  Biên đóng góp tại {region}
                 </td>
                 {items.map((s) => {
                   const m = getEffectiveSkuMetrics(s, region, activeTier);

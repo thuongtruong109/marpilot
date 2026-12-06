@@ -4,6 +4,12 @@ import type { RegionCode, TabId } from '@/types/mmo';
 
 const VALID_REGIONS: RegionCode[] = ['US', 'EU', 'UK', 'CA', 'AU'];
 const VALID_TABS: TabId[] = [
+  'workspace',
+  'finance',
+  'mmo',
+  'automation',
+  'forecast',
+  'supply',
   'overview',
   'marketing',
   'skus',
@@ -23,10 +29,10 @@ interface HomePageProps {
 export default async function HomePage({ searchParams }: HomePageProps) {
   const params = await searchParams;
   const rawRegion = (params.region || 'US').toUpperCase() as RegionCode;
-  const rawTab = (params.tab || 'overview').toLowerCase() as TabId;
+  const rawTab = (params.tab || 'workspace').toLowerCase() as TabId;
 
   const initialRegion: RegionCode = VALID_REGIONS.includes(rawRegion) ? rawRegion : 'US';
-  const initialTab: TabId = VALID_TABS.includes(rawTab) ? rawTab : 'overview';
+  const initialTab: TabId = VALID_TABS.includes(rawTab) ? rawTab : 'workspace';
 
   const initialFx = await fetchServerFxRates(3600);
   const aiConfigured = Boolean(process.env.GEMINI_API_KEY);

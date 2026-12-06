@@ -1,4 +1,5 @@
 'use client';
+import { DataBadge } from '@/components/workspace/DataBadge';
 
 import { Download, Star } from 'lucide-react';
 import { CompetitionBadge } from '@/components/OverviewTab';
@@ -86,7 +87,7 @@ export function SkuExplorerTab({
             align="right"
             options={[
               { value: 'score', label: 'Điểm phù hợp mùa vụ' },
-              { value: 'margin-desc', label: 'Biên lãi ròng cao nhất' },
+              { value: 'margin-desc', label: 'Biên đóng góp cao nhất' },
               { value: 'trend-desc', label: 'Tăng trưởng (Trend YoY)' },
               { value: 'price-desc', label: 'Giá bán cao → thấp' },
               { value: 'price-asc', label: 'Giá bán thấp → cao' },
@@ -125,6 +126,7 @@ export function SkuExplorerTab({
                   } p-4 flex flex-col justify-between gap-3 card-hover`}
                 >
                   <div>
+                    <div className="mb-2"><DataBadge sku={sku} /></div>
                     <div className="flex items-center justify-between gap-2 mb-2">
                       <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 truncate">
                         {sku.category}

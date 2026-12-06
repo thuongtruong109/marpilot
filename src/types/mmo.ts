@@ -1,6 +1,10 @@
 export type RegionCode = 'US' | 'EU' | 'UK' | 'CA' | 'AU';
 export type RoleId = 'all' | 'ads' | 'research' | 'da' | 'ba' | 'ops';
 export type TabId =
+  | 'workspace'
+  | 'finance'
+  | 'mmo'
+  | 'automation'
   | 'overview'
   | 'marketing'
   | 'skus'
@@ -89,6 +93,22 @@ export interface SkuItem {
   angle: string;
   isCustom?: boolean;
   tag?: string;
+  provenance?: DataProvenance;
+  dutyPct?: number;
+  customsValue?: number;
+}
+
+export type DataStatus = 'verified' | 'observed' | 'estimated' | 'forecast' | 'manual' | 'simulated' | 'stale' | 'unavailable';
+export interface DataProvenance {
+  status: DataStatus;
+  source: string;
+  sourceUrl?: string;
+  collectedAt?: string;
+  effectiveAt?: string;
+  currency: 'USD';
+  method: string;
+  confidence: number;
+  suppliedFields: string[];
 }
 
 export interface EffectiveSkuMetrics {
@@ -127,6 +147,13 @@ export interface ImportedAdsSummary {
   cpa: number;
   roas: number;
   cpc: number;
+  clicks?: number;
+  impressions?: number;
+  revenue?: number;
+  addToCart?: number;
+  checkouts?: number;
+  importedAt?: string;
+  availableMetrics?: string[];
 }
 
 export interface AnalysisHistoryItem {

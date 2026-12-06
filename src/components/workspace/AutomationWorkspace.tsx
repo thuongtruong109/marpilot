@@ -1,0 +1,251 @@
+'use client';
+
+import { useState } from 'react';
+import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
+import {
+  analyzeProduct,
+  DEFAULT_RULES,
+  evaluateRules,
+  isReviews,
+  isRules,
+  type AlertRule,
+  type Reviews,
+} from '@/lib/intelligence';
+import { downloadFile } from '@/lib/workspace-storage';
+import type {
+  PriceTier,
+  QuarterCode,
+  RegionCode,
+  SkuItem,
+  TimeMode,
+} from '@/types/mmo';
+
+export function AutomationWorkspace({
+  skus,
+  region,
+  activeTier,
+  timeMode,
+  quarter,
+  month,
+}: {
+  skus: SkuItem[];
+  region: RegionCode;
+  activeTier: PriceTier | null;
+  timeMode: TimeMode;
+  quarter: QuarterCode;
+  month: number;
+}) {
+  const [rules, setRules, error] = useLocalWorkspace<AlertRule[]>(
+    'marpilot_rules_v1',
+    DEFAULT_RULES,
+    isRules
+  );
+  const [reviews] = useLocalWorkspace<Reviews>(
+    'marpilot_reviews_v1',
+    {},
+    isReviews
+  );
+  const [run, setRun] = useState<{
+    time: string;
+    scope: string;
+    results: ReturnType<typeof evaluateRules>;
+  } | null>(null);
+  function updateRule(id: string, patch: Partial<AlertRule>) {
+    setRules((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    setRun(null);
+  }
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="font-bold text-xl">Automation & Action Center</h2>
+        <p className="text-sm text-slate-600 mt-1">
+          Quy tắc kiểm tra nội bộ, chạy thủ công trên danh mục đang lọc. Chưa có
+          scheduler hoặc gửi thông báo bên ngoài.
+        </p>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-rose-700">
+          {error}
+        </p>
+      )}
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+        {[
+          'Dữ liệu đã nạp',
+          'Chuẩn hóa',
+          'Chấm điểm & rủi ro',
+          'Kiểm tra điều kiện',
+          'Danh sách hành động',
+        ].map((name, i) => (
+          <div key={name} className="enterprise-card p-3 rounded-xl text-xs">
+            <span className="text-teal-600 font-bold mono">0{i + 1}</span>
+            <p className="mt-1 font-semibold">{name}</p>
+          </div>
+        ))}
+      </div>
+      <section className="enterprise-card rounded-2xl p-5 space-y-4">
+        <div className="flex gap-3 justify-between items-center">
+          <h3 className="text-sm font-bold">Điều kiện cảnh báo</h3>
+          <button
+            className="workspace-button"
+            disabled={rules.length >= 50}
+            onClick={() => {
+              setRules((prev) => [
+                ...prev,
+                {
+                  id: crypto.randomUUID(),
+                  name: 'Quy tắc mới',
+                  metric: 'margin',
+                  operator: 'below',
+                  threshold: 10,
+                  enabled: true,
+                },
+              ]);
+              setRun(null);
+            }}
+          >
+            Thêm quy tắc
+          </button>
+        </div>
+        {rules.map((rule) => (
+          <div
+            key={rule.id}
+            className="flex flex-wrap gap-2 items-center border-t border-slate-100 pt-3"
+          >
+            <input
+              aria-label={`Bật ${rule.name}`}
+              type="checkbox"
+              checked={rule.enabled}
+              onChange={(e) =>
+                updateRule(rule.id, { enabled: e.target.checked })
+              }
+            />
+            <input
+              className="workspace-input flex-1 min-w-36"
+              aria-label="Tên quy tắc"
+              value={rule.name}
+              maxLength={100}
+              onChange={(e) => updateRule(rule.id, { name: e.target.value })}
+            />
+            <select
+              className="workspace-input"
+              aria-label={`Chỉ số ${rule.name}`}
+              value={rule.metric}
+              onChange={(e) =>
+                updateRule(rule.id, {
+                  metric: e.target.value as AlertRule['metric'],
+                })
+              }
+            >
+              <option value="margin">Biên đóng góp %</option>
+              <option value="confidence">Độ tin cậy %</option>
+              <option value="score">Điểm cơ hội</option>
+            </select>
+            <select
+              className="workspace-input"
+              aria-label={`So sánh ${rule.name}`}
+              value={rule.operator}
+              onChange={(e) =>
+                updateRule(rule.id, {
+                  operator: e.target.value as AlertRule['operator'],
+                })
+              }
+            >
+              <option value="below">Nhỏ hơn</option>
+              <option value="above">Lớn hơn hoặc bằng</option>
+            </select>
+            <input
+              className="workspace-input w-24"
+              aria-label={`Ngưỡng ${rule.name}`}
+              type="number"
+              min={-1000}
+              max={100}
+              value={rule.threshold}
+              onChange={(e) =>
+                updateRule(rule.id, {
+                  threshold: Math.min(
+                    100,
+                    Math.max(-1000, Number(e.target.value) || 0)
+                  ),
+                })
+              }
+            />
+            <button
+              className="text-xs text-rose-700 px-2"
+              onClick={() => {
+                setRules((prev) => prev.filter((r) => r.id !== rule.id));
+                setRun(null);
+              }}
+            >
+              Xóa
+            </button>
+          </div>
+        ))}
+        <button
+          className="workspace-button"
+          onClick={() =>
+            setRun({
+              time: new Date().toISOString(),
+              scope: `${region} · ${skus.length} SKU · ${timeMode === 'all' ? 'Cả năm' : timeMode === 'quarter' ? quarter : `T${month}`}`,
+              results: evaluateRules(
+                rules,
+                skus.map((sku) => ({
+                  sku,
+                  analysis: analyzeProduct(
+                    sku,
+                    { region, tier: activeTier, timeMode, quarter, month },
+                    reviews[String(sku.id)]
+                  ),
+                }))
+              ),
+            })
+          }
+        >
+          Chạy kiểm tra {skus.length} sản phẩm
+        </button>
+      </section>
+      <section className="enterprise-card rounded-2xl p-5">
+        <div className="flex justify-between gap-3 items-start">
+          <div>
+            <h3 className="text-sm font-bold">Kết quả kiểm tra</h3>
+            <p className="text-xs text-slate-500 mt-1">
+              {run
+                ? `Ảnh chụp tại ${run.time} · ${run.scope} · ${run.results.length} điều kiện khớp`
+                : 'Chưa chạy kiểm tra. Kết quả chỉ xuất hiện sau khi thực thi.'}
+            </p>
+          </div>
+          {run && (
+            <button
+              className="workspace-button"
+              onClick={() =>
+                downloadFile(
+                  'marpilot-actions.json',
+                  JSON.stringify(run, null, 2)
+                )
+              }
+            >
+              Xuất kết quả
+            </button>
+          )}
+        </div>
+        <div className="mt-4 space-y-2 max-h-96 overflow-auto">
+          {run?.results.map((result) => (
+            <div
+              key={result.id}
+              className="rounded-lg border border-slate-200 p-3 text-xs"
+            >
+              <strong>{result.rule}</strong>
+              <p className="mt-1 text-slate-600">
+                {result.sku} · {result.decision}
+              </p>
+            </div>
+          ))}
+          {run && !run.results.length && (
+            <p className="text-sm text-slate-500">
+              Không có điều kiện nào khớp trong lần chạy này.
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

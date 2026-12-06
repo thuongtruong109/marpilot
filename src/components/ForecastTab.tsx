@@ -16,6 +16,7 @@ interface ForecastTabProps {
 }
 
 export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabProps) {
+  const [dutyPct, setDutyPct] = useState(12);
   const [startOrders, setStartOrders] = useState(450);
   const [monthlyGrowthPct, setMonthlyGrowthPct] = useState(14);
   const [aov, setAov] = useState(59.99);
@@ -51,6 +52,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
   const rows = useMemo(
     () =>
       buildTwelveMonthForecast({
+        dutyPct,
         startOrders,
         monthlyGrowthPct,
         aov,
@@ -64,6 +66,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
         fixedOpexMonthly,
       }),
     [
+      dutyPct,
       startOrders,
       monthlyGrowthPct,
       aov,
@@ -208,6 +211,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
 
   return (
     <div className="space-y-4">
+      <label className="workspace-label">Thuế NK giả định (% giá vốn; chưa gồm VAT/GST)<input className="workspace-input max-w-40" type="number" min={0} max={100} step={0.1} value={dutyPct} onChange={e => setDutyPct(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></label>
       {/* Top KPI Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="enterprise-card rounded-2xl p-4">
@@ -236,7 +240,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
             ${Math.round(totals.ebitda).toLocaleString()}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Biên EBITDA: <strong className="mono">{totals.netMarginPct.toFixed(1)}%</strong> · Thuế {REGION_INFO[region].defaultDuty}%
+            Biên EBITDA: <strong className="mono">{totals.netMarginPct.toFixed(1)}%</strong> · Thuế NK giả định {dutyPct}% giá vốn
           </div>
         </div>
 
@@ -387,7 +391,7 @@ export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabPro
                 Dự phóng Doanh thu, EBITDA &amp; Dòng tiền 12 Tháng ({region})
               </h2>
               <p className="text-xs text-slate-500">
-                Đã khấu trừ Thuế nhập khẩu {REGION_INFO[region].defaultDuty}%, Phí sàn {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
+                Đã khấu trừ thuế NK giả định {dutyPct}% trên giá vốn, Phí sàn {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
               </p>
             </div>
             <button

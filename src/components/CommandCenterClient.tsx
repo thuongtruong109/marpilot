@@ -26,6 +26,15 @@ import {
   Truck,
   UserCog,
 } from 'lucide-react';
+import { isPriceTiers, isAdsSummary, isHistory, isStringArray, isChecks } from '@/lib/workspace-validation';
+import { validFxRates } from '@/lib/fx-validation';
+import { CommandPalette } from '@/components/workspace/CommandPalette';
+import { IntelligenceWorkspace } from '@/components/workspace/IntelligenceWorkspace';
+import { FinanceWorkspace } from '@/components/workspace/FinanceWorkspace';
+import { MmoWorkspace } from '@/components/workspace/MmoWorkspace';
+import { AutomationWorkspace } from '@/components/workspace/AutomationWorkspace';
+import { normalizeImportRows, importAds, importProducts, mergeProducts, isSkuArray } from '@/lib/data-import';
+import { restoreWorkspace, workspaceBackup } from '@/lib/workspace-storage';
 import { AnalyticsTab } from '@/components/AnalyticsTab';
 import {
   CompareModal,
@@ -165,18 +174,18 @@ export function CommandCenterClient({
       const savedTiers = localStorage.getItem('mmo_cmd_price_tiers_2026');
       if (savedTiers) {
         const parsed = JSON.parse(savedTiers);
-        if (Array.isArray(parsed) && parsed.length > 0) setPriceTiers(parsed);
+        if (isPriceTiers(parsed)) setPriceTiers(parsed);
       }
       const savedChecks = localStorage.getItem('mmo_cmd_checklist_2026');
-      if (savedChecks) setCheckedTasks(JSON.parse(savedChecks));
+      if (savedChecks) { const parsed = JSON.parse(savedChecks); if (isChecks(parsed)) setCheckedTasks(parsed); }
       const savedCustom = localStorage.getItem('mmo_cmd_custom_skus_2026');
-      if (savedCustom) setCustomSkus(JSON.parse(savedCustom));
+      if (savedCustom) { const parsed = JSON.parse(savedCustom); if (isSkuArray(parsed)) setCustomSkus(parsed); }
       const savedAds = localStorage.getItem('mmo_cmd_ads_2026');
-      if (savedAds) setImportedAdsSummary(JSON.parse(savedAds));
+      if (savedAds) { const parsed = JSON.parse(savedAds); if (isAdsSummary(parsed)) setImportedAdsSummary(parsed); }
       const savedHist = localStorage.getItem('mmo_cmd_history_2026');
-      if (savedHist) setAnalysisHistory(JSON.parse(savedHist));
+      if (savedHist) { const parsed = JSON.parse(savedHist); if (isHistory(parsed)) setAnalysisHistory(parsed); }
       const savedWatch = localStorage.getItem('mmo_cmd_watchlist_2026');
-      if (savedWatch) setSavedSkuIds(JSON.parse(savedWatch));
+      if (savedWatch) { const parsed = JSON.parse(savedWatch); if (isStringArray(parsed)) setSavedSkuIds(parsed); }
       const savedLast = localStorage.getItem('mmo_cmd_last_analyzed');
       if (savedLast) setLastAnalyzed(savedLast);
       const savedTheme = localStorage.getItem('mmo_theme_2026');
@@ -204,7 +213,7 @@ export function CommandCenterClient({
       const fxRes = await fetch('/api/fx?refresh=1', { cache: 'no-store' });
       if (fxRes.ok) {
         const fxPayload = (await fxRes.json()) as FxPayload;
-        if (fxPayload?.rates) {
+        if (validFxRates(fxPayload?.rates)) {
           setFxRates(fxPayload.rates);
           setFxIsLive(fxPayload.isLive);
           setFxUpdatedAt(fxPayload.updatedAt);
@@ -222,7 +231,7 @@ export function CommandCenterClient({
     function handleKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       const isInput = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
-      if ((e.key === '/' && !isInput) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) {
+      if (e.key === '/' && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
@@ -379,7 +388,7 @@ export function CommandCenterClient({
     setTab(nextTab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
-      if (nextTab === 'overview') url.searchParams.delete('tab');
+      if (nextTab === 'workspace') url.searchParams.delete('tab');
       else url.searchParams.set('tab', nextTab);
       window.history.replaceState({}, '', url.toString());
     }
@@ -395,138 +404,55 @@ export function CommandCenterClient({
     }
   }
 
-  // CSV / JSON import handler
-  function handleImportedData(rows: Record<string, string>[], filename: string) {
-    if (!rows || rows.length === 0) {
-      showToast('Tệp không có dữ liệu hợp lệ.', 'error');
-      return;
-    }
-
-    const keys = Object.keys(rows[0]).join(' ');
-    if (
-      keys.includes('spend') ||
-      keys.includes('amount spent') ||
-      (keys.includes('cost') &&
-        (keys.includes('clicks') || keys.includes('purchases') || keys.includes('conversions')))
-    ) {
-      let totalSpend = 0;
-      let totalClicks = 0;
-      let totalPurchases = 0;
-      let totalValue = 0;
-      rows.forEach((r) => {
-        totalSpend +=
-          parseFloat(String(r['spend'] || r['amount spent'] || r['cost'] || '0').replace(/[^0-9.]/g, '')) || 0;
-        totalClicks +=
-          parseFloat(String(r['clicks'] || r['link clicks'] || '0').replace(/[^0-9.]/g, '')) || 0;
-        totalPurchases +=
-          parseFloat(String(r['purchases'] || r['conversions'] || r['results'] || '0').replace(/[^0-9.]/g, '')) || 0;
-        totalValue +=
-          parseFloat(String(r['purchase value'] || r['conversion value'] || r['revenue'] || '0').replace(/[^0-9.]/g, '')) || 0;
-      });
-      const summary: ImportedAdsSummary = {
-        source: filename,
-        rows: rows.length,
-        spend: totalSpend,
-        purchases: totalPurchases,
-        cpa: totalPurchases > 0 ? totalSpend / totalPurchases : 0,
-        roas: totalSpend > 0 ? totalValue / totalSpend : 0,
-        cpc: totalClicks > 0 ? totalSpend / totalClicks : 0,
-      };
-      setImportedAdsSummary(summary);
-      try {
-        localStorage.setItem('mmo_cmd_ads_2026', JSON.stringify(summary));
-      } catch {
-        // ignore
-      }
-      recordAnalysisRun(
-        `Nạp báo cáo Ads (${filename})`,
-        `${rows.length} chiến dịch · Chi tiêu $${totalSpend.toFixed(0)} · ROAS ${summary.roas.toFixed(2)}x`
-      );
+  // Validated import shared by file picker, drop zone and re-analysis.
+  function handleImportedData(values: unknown, filename: string) {
+    const rows = normalizeImportRows(values);
+    if (!rows.length) throw new Error('Tệp không có dữ liệu.');
+    const ads = importAds(rows, filename);
+    if (ads) {
+      setImportedAdsSummary(ads);
+      localStorage.setItem('mmo_cmd_ads_2026', JSON.stringify(ads));
+      recordAnalysisRun(`Nạp Ads (${filename})`, `${ads.rows} dòng · Chi tiêu $${ads.spend.toFixed(2)}`);
       handleSwitchTab('marketing');
-      showToast(`Đã nạp ${rows.length} chiến dịch từ Ads Manager (${filename})!`);
+      showToast(`Đã nạp ${ads.rows} dòng quảng cáo; dữ liệu do người dùng cung cấp.`);
       return;
     }
-
-    const addedItems: SkuItem[] = [];
-    rows.forEach((r, idx) => {
-      const name = r['product name'] || r['title'] || r['product'] || r['name'] || r['asin'] || '';
-      if (!name) return;
-      const priceNum =
-        parseFloat(String(r['price'] || r['retail price'] || r['avg price'] || '29.99').replace(/[^0-9.]/g, '')) ||
-        29.99;
-      const sales = r['sales'] || r['monthly sales'] || r['units sold'] || r['revenue'] || 'N/A';
-      const rawCat = r['category'] || r['niche'] || 'Đồ gia dụng & Lưu trữ';
-      const matchedCat =
-        CATEGORIES.find((c) => c.id !== 'all' && rawCat.toLowerCase().includes(c.id.toLowerCase()))
-          ?.id || 'Đồ gia dụng & Lưu trữ';
-      const plat = r['platform'] || (keys.includes('asin') ? 'Amazon' : 'TikTok Shop');
-
-      addedItems.push({
-        id: `imp_${Date.now()}_${idx}`,
-        isCustom: true,
-        tag: keys.includes('asin') ? 'HELIUM 10' : 'KALODATA/FM',
-        name,
-        category: matchedCat,
-        price: priceNum,
-        priceRange: '$' + priceNum.toFixed(2),
-        cogs: Number((priceNum * 0.24).toFixed(2)),
-        weightKg: 0.45,
-        refPct: plat === 'TikTok Shop' ? 8 : 15,
-        fulfill: 4.8,
-        adsPct: 17,
-        competition: 'Trung bình',
-        trendYoY: 32,
-        cvrEst: 3.4,
-        returnEst: 4,
-        ltvMult: 1.6,
-        platforms: [plat],
-        source: `Import (${filename})`,
-        peakQuarters: ['Q1', 'Q2', 'Q3', 'Q4'],
-        peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        demandByQ: { Q1: 90, Q2: 90, Q3: 90, Q4: 90 },
-        keywords: [name.toLowerCase()],
-        evidence: `Dữ liệu từ tệp ${filename}: Doanh số/Lượt bán ghi nhận ${sales}.`,
-        barrier: 'Kiểm tra kỹ bản quyền IP & đánh giá 1–3 sao đối thủ trước khi nhập lô.',
-        angle: 'Tối ưu bán gói $49.99–$79.99 & giá vốn ≤25% bằng kho nội địa.',
-      });
+    const incoming = importProducts(rows, filename);
+    setCustomSkus(prev => {
+      const next = mergeProducts(prev, incoming);
+      try { localStorage.setItem('mmo_cmd_custom_skus_2026', JSON.stringify(next)); } catch { showToast('Bộ nhớ đầy; hãy xuất sao lưu trước khi đóng trang.', 'error'); }
+      return next;
     });
-
-    if (addedItems.length > 0) {
-      setCustomSkus((prev) => {
-        const next = [...addedItems, ...prev];
-        try {
-          localStorage.setItem('mmo_cmd_custom_skus_2026', JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        return next;
-      });
-      recordAnalysisRun(
-        `Import ${addedItems.length} SKU (${filename})`,
-        `Bổ sung ${addedItems.length} SKU mới và tự động chấm điểm lại toàn hệ thống.`
-      );
-      handleSwitchTab('skus');
-      showToast(`Đã nạp thành công ${addedItems.length} SKU từ ${filename} vào Kho SKU!`);
-    } else {
-      showToast('Không tìm thấy cột Product Name / Title / Price trong tệp.', 'error');
-    }
+    recordAnalysisRun(`Import ${incoming.length} SKU`, `${filename} · Khử trùng theo tên và nền tảng; thiếu chi phí dùng giả định.`);
+    handleSwitchTab('workspace');
+    showToast(`Đã xử lý ${incoming.length} SKU; các bản ghi trùng được cập nhật.`);
   }
 
   function processUploadedFile(file: File) {
+    if (file.size > 5 * 1024 * 1024) { showToast('Tệp vượt giới hạn 5 MB.', 'error'); return; }
+    if (!/\.(csv|json)$/i.test(file.name)) { showToast('Chỉ nhận tệp CSV hoặc JSON.', 'error'); return; }
     const reader = new FileReader();
-    reader.onload = (ev) => {
-      const txt = String(ev.target?.result || '');
-      if (file.name.endsWith('.json')) {
-        try {
-          const parsed = JSON.parse(txt);
-          const arr = Array.isArray(parsed) ? parsed : parsed.skus || [parsed];
-          handleImportedData(arr, file.name);
-        } catch {
-          showToast('Tệp JSON không đúng định dạng.', 'error');
-        }
-      } else {
-        handleImportedData(parseCSV(txt), file.name);
-      }
+    reader.onerror = () => showToast('Không đọc được tệp đã chọn.', 'error');
+    reader.onload = ev => {
+      try {
+        const text = String(ev.target?.result ?? '');
+        if (/\.json$/i.test(file.name)) {
+          const parsed = JSON.parse(text);
+          if (parsed?.schemaVersion === 2) {
+            if (!isSkuArray(parsed.customSkus) || !isPriceTiers(parsed.priceTiers) || !isStringArray(parsed.savedSkuIds)) throw new Error('Bản sao lưu MarPilot không hợp lệ.');
+            if (parsed.adsSummary != null && !isAdsSummary(parsed.adsSummary)) throw new Error('Báo cáo Ads trong bản sao lưu không hợp lệ.');
+            restoreWorkspace(parsed.workspace);
+            setCustomSkus(parsed.customSkus); setPriceTiers(parsed.priceTiers); setSavedSkuIds(parsed.savedSkuIds); setImportedAdsSummary(parsed.adsSummary ?? null);
+            localStorage.setItem('mmo_cmd_custom_skus_2026', JSON.stringify(parsed.customSkus));
+            localStorage.setItem('mmo_cmd_price_tiers_2026', JSON.stringify(parsed.priceTiers));
+            localStorage.setItem('mmo_cmd_watchlist_2026', JSON.stringify(parsed.savedSkuIds));
+            localStorage.setItem('mmo_cmd_ads_2026', JSON.stringify(parsed.adsSummary ?? null));
+            if (isHistory(parsed.analysisHistory)) { setAnalysisHistory(parsed.analysisHistory); localStorage.setItem('mmo_cmd_history_2026', JSON.stringify(parsed.analysisHistory)); }
+            if (isChecks(parsed.checkedTasks)) { setCheckedTasks(parsed.checkedTasks); localStorage.setItem('mmo_cmd_checklist_2026', JSON.stringify(parsed.checkedTasks)); }
+            handleSwitchTab('sync'); showToast('Đã khôi phục danh mục, theo dõi, sổ thu chi, quy tắc và góc nhìn.');
+          } else handleImportedData(Array.isArray(parsed) ? parsed : parsed.skus ?? [parsed], file.name);
+        } else handleImportedData(parseCSV(text), file.name);
+      } catch (err) { showToast(err instanceof Error ? err.message : 'Tệp không hợp lệ.', 'error'); }
     };
     reader.readAsText(file);
   }
@@ -560,7 +486,8 @@ export function CommandCenterClient({
       created.push({
         id: `ai_${Date.now()}_${idx}`,
         isCustom: true,
-        tag: 'AI LIVE',
+        tag: 'AI ƯỚC TÍNH',
+        provenance: { status: 'estimated', source: 'Gemini AI · chưa đối chiếu', collectedAt: new Date().toISOString(), currency: 'USD', confidence: 20, suppliedFields: [], method: 'Ý tưởng từ mô hình ngôn ngữ, không thu thập trực tiếp từ sàn; giá, nhu cầu và chi phí phải kiểm chứng.' },
         name: String(it.name),
         category:
           CATEGORIES.find((c) => c.id === String(it.category))?.id || 'Đồ gia dụng & Lưu trữ',
@@ -572,15 +499,15 @@ export function CommandCenterClient({
         fulfill: 5.5,
         adsPct: 16,
         competition: comp,
-        trendYoY: Number(it.trendYoY) || 35,
+        trendYoY: Number.isFinite(Number(it.trendYoY)) ? Number(it.trendYoY) : 0,
         cvrEst: 3.5,
         returnEst: 4,
         ltvMult: 1.8,
         platforms: ['TikTok Shop', 'Amazon', 'Shopify'],
-        source: 'AI Server Sync (Gemini)',
+        source: 'Gemini AI · ý tưởng chưa kiểm chứng',
         peakQuarters: ['Q1', 'Q2', 'Q3', 'Q4'],
         peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        demandByQ: { Q1: 92, Q2: 91, Q3: 90, Q4: 94 },
+        demandByQ: { Q1: 50, Q2: 50, Q3: 50, Q4: 50 },
         keywords: [String(it.name).toLowerCase()],
         evidence: String(it.evidence || 'Cập nhật mới từ AI Research phía máy chủ.'),
         angle: String(it.angle || 'Bán combo $49.99–$99.99 & UGC hook 2 giây.'),
@@ -590,7 +517,7 @@ export function CommandCenterClient({
 
     if (created.length > 0) {
       setCustomSkus((prev) => {
-        const next = [...created, ...prev];
+        const next = mergeProducts(prev, created);
         try {
           localStorage.setItem('mmo_cmd_custom_skus_2026', JSON.stringify(next));
         } catch {
@@ -656,13 +583,13 @@ export function CommandCenterClient({
         mode === 'ai'
           ? `Phân tích lại + AI Sync (${region})`
           : `Phân tích lại & FX Sync (${region})`,
-        `${filteredSkus.length + aiAdded} SKU khớp · Biên ròng TB ${avgM}% · ${priceTiers.length} mức giá · FX ${latestLive ? 'Live' : 'Chuẩn'}${aiAdded ? ` · +${aiAdded} SKU AI` : ''}`
+        `${filteredSkus.length + aiAdded} SKU khớp · Biên đóng góp TB ${avgM}% · ${priceTiers.length} mức giá · FX ${latestLive ? 'Đã tải trực tuyến' : 'Tham chiếu'}${aiAdded ? ` · +${aiAdded} SKU AI` : ''}`
       );
 
       await sleep(300);
       setReanalyzeOpen(false);
       showToast(
-        `Phân tích lại thành công! (${filteredSkus.length + aiAdded} SKU · Biên ròng TB ${avgM}% · FX ${latestLive ? 'Live' : 'Tham chiếu'})`
+        `Phân tích lại thành công! (${filteredSkus.length + aiAdded} SKU · Biên đóng góp TB ${avgM}% · FX ${latestLive ? 'Live' : 'Tham chiếu'})`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
@@ -714,7 +641,7 @@ export function CommandCenterClient({
       : 0;
     const lowCompCount = filteredSkus.filter((s) => s.competition === 'Thấp').length;
     const avgTrend = filteredSkus.length
-      ? Math.round(filteredSkus.reduce((a, s) => a + (s.trendYoY || 20), 0) / filteredSkus.length)
+      ? Math.round(filteredSkus.reduce((a, s) => a + (s.trendYoY ?? 0), 0) / filteredSkus.length)
       : 0;
     const avgLtvMult = filteredSkus.length
       ? filteredSkus.reduce((a, s) => a + (s.ltvMult || 1.5), 0) / filteredSkus.length
@@ -724,7 +651,7 @@ export function CommandCenterClient({
       return [
         { label: 'TikTok Shop Native CVR', val: '4.20%', sub: 'Gấp 2.3x off-platform (1.8%) · DPA 4.8x ROAS', tone: 'text-teal-700' },
         { label: 'Meta Ads ROAS / CPM', val: '1.88x · $15.06', sub: 'CPA trung vị $26–$38.99 (Triple Whale 2026)', tone: 'text-indigo-700' },
-        { label: 'Lãi ròng TB ở tệp giá', val: `$${avgProfit.toFixed(2)}/đơn`, sub: `Giá bán TB $${avgPrice.toFixed(2)} · Biên ${avgMargin.toFixed(1)}%`, tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700' },
+        { label: 'Đóng góp TB ở tệp giá', val: `$${avgProfit.toFixed(2)}/đơn`, sub: `Giá bán TB $${avgPrice.toFixed(2)} · Biên ${avgMargin.toFixed(1)}%`, tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700' },
         { label: 'Cảnh báo IVT & SMS', val: '8.44% IVT', sub: 'Tối ưu Purchase · SMS thu hồi giỏ 24.6–39.4%', tone: 'text-rose-700' },
       ];
     }
@@ -733,21 +660,21 @@ export function CommandCenterClient({
         { label: 'SKU khớp bộ lọc', val: `${filteredSkus.length} / ${totalSkus}`, sub: `15 ngành phi thương hiệu · ${customSkus.length} SKU nạp thêm`, tone: 'text-slate-900' },
         { label: 'Ngách xanh (Cạnh tranh Thấp)', val: `${lowCompCount} SKU`, sub: 'Ưu tiên test nhanh trước khi thị trường bão hòa', tone: 'text-teal-700' },
         { label: 'Tốc độ tăng trưởng TB', val: `+${avgTrend}% YoY`, sub: 'Dẫn đầu: Athleisure POD, Matcha/Coffee, TPCN', tone: 'text-indigo-700' },
-        { label: 'Giá bán / Biên ròng TB', val: `$${avgPrice.toFixed(2)}`, sub: `Biên ròng ${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)}/đơn) tại ${region}`, tone: 'text-emerald-700' },
+        { label: 'Giá bán / Biên đóng góp TB', val: `$${avgPrice.toFixed(2)}`, sub: `Biên đóng góp ${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)}/đơn) tại ${region}`, tone: 'text-emerald-700' },
       ];
     }
     if (role === 'da') {
       return [
         { label: 'Hệ số Tái mua (LTV Mult)', val: `${avgLtvMult.toFixed(2)}x`, sub: 'Mục tiêu DTC chuẩn: LTV:CAC ≥ 3.0 : 1', tone: 'text-teal-700' },
-        { label: 'Biên lãi ròng TB bộ lọc', val: `${avgMargin.toFixed(1)}%`, sub: `Lãi $${avgProfit.toFixed(2)}/đơn sau Thuế ${reg.defaultDuty}% & Ads`, tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700' },
+        { label: 'Biên đóng góp TB bộ lọc', val: `${avgMargin.toFixed(1)}%`, sub: `Lãi $${avgProfit.toFixed(2)}/đơn sau thuế NK giả định 12% giá vốn & Ads`, tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700' },
         { label: 'Khoảng cách Mobile vs Desktop', val: '84.4% Traffic', sub: 'Mobile CVR 1.8–2.87% vs Desktop 3.2–4.51%', tone: 'text-indigo-700' },
-        { label: 'Dữ liệu thực tế đã nạp', val: `${customSkus.length} SKU`, sub: importedAdsSummary ? `Ads: ${importedAdsSummary.rows} camp (ROAS ${importedAdsSummary.roas.toFixed(2)}x)` : 'Sẵn sàng nạp CSV Kalodata / Ads', tone: 'text-slate-900' },
+        { label: 'Dữ liệu thực tế đã nạp', val: `${customSkus.length} SKU`, sub: importedAdsSummary ? `Ads: ${importedAdsSummary.rows} dòng (ROAS ${!importedAdsSummary.availableMetrics || importedAdsSummary.availableMetrics.includes('revenue') ? importedAdsSummary.roas.toFixed(2) + 'x' : 'N/A'})` : 'Sẵn sàng nạp CSV Kalodata / Ads', tone: 'text-slate-900' },
       ];
     }
     if (role === 'ba') {
       return [
         { label: 'Rào cản Thuế / Hải quan', val: reg.taxVal, sub: reg.taxSub, tone: 'text-amber-700' },
-        { label: 'Biên ròng TB ở phân khúc', val: `${avgMargin.toFixed(1)}%`, sub: `AOV $${avgPrice.toFixed(2)} · Lãi $${avgProfit.toFixed(2)}/đơn`, tone: avgMargin >= 15 ? 'text-teal-700' : 'text-rose-700' },
+        { label: 'Biên đóng góp TB ở phân khúc', val: `${avgMargin.toFixed(1)}%`, sub: `AOV $${avgPrice.toFixed(2)} · Lãi $${avgProfit.toFixed(2)}/đơn`, tone: avgMargin >= 15 ? 'text-teal-700' : 'text-rose-700' },
         { label: 'Thang giá cấu hình', val: `${priceTiers.length} phân khúc`, sub: `Từ $${Number(priceTiers[0]?.price || 19.99).toFixed(2)} đến $${Number(priceTiers[priceTiers.length - 1]?.price || 149.99).toFixed(2)}+`, tone: 'text-indigo-700' },
         { label: 'Quỹ dự phòng Hoàn hàng', val: '5% – 10%', sub: 'Tỷ lệ hoàn TB ngành 19.3% · Cần trừ vào CPA', tone: 'text-rose-700' },
       ];
@@ -755,9 +682,9 @@ export function CommandCenterClient({
     if (role === 'ops') {
       const doneTasks = Object.values(checkedTasks).filter(Boolean).length;
       return [
-        { label: 'Phí Fulfillment rẻ nhất Mỹ', val: 'Walmart WFS', sub: '$3.45+ ($0.75/cu ft) · Tổng chi phí 8%–18%', tone: 'text-teal-700' },
+        { label: 'Ví dụ tuyến Fulfillment', val: 'Walmart WFS', sub: '$3.45+ ($0.75/cu ft) · Tổng chi phí 8%–18%', tone: 'text-teal-700' },
         { label: `Yêu cầu Hải quan ${region}`, val: reg.taxVal, sub: reg.taxSub, tone: 'text-amber-700' },
-        { label: 'Tiêu chuẩn Trọng lượng', val: '100% <1.5 kg', sub: 'Không điện tử/pin · Tối ưu cước air DDP & 3PL', tone: 'text-emerald-700' },
+        { label: 'SKU dưới 1.5 kg', val: `${allSkus.filter(s => s.weightKg < 1.5).length} / ${allSkus.length}`, sub: 'Không điện tử/pin · Tối ưu cước air DDP & 3PL', tone: 'text-emerald-700' },
         { label: 'Tiến độ Launch 4 Tuần', val: `${doneTasks} / 12`, sub: 'Theo dõi đồng bộ trong tab Vận hành & RACI', tone: 'text-indigo-700' },
       ];
     }
@@ -777,10 +704,10 @@ export function CommandCenterClient({
       { label: 'Rào cản Thuế / Hải quan', val: reg.taxVal, sub: reg.taxSub, tone: 'text-amber-700' },
       {
         label: activeTier
-          ? `Lãi ròng ở tệp $${Number(activeTier.price).toFixed(2)}`
-          : 'Biên lãi ròng TB dự kiến',
+          ? `Đóng góp ở tệp $${Number(activeTier.price).toFixed(2)}`
+          : 'Biên đóng góp TB dự kiến',
         val: `${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)})`,
-        sub: `Giá bán TB $${avgPrice.toFixed(2)} sau Thuế ${reg.defaultDuty}% & Ads`,
+        sub: `Giá bán TB $${avgPrice.toFixed(2)} sau thuế NK giả định 12% giá vốn & Ads`,
         tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
       },
     ];
@@ -834,7 +761,7 @@ export function CommandCenterClient({
         filteredSkus.length
     );
     const avgTrend = Math.round(
-      filteredSkus.reduce((a, x) => a + (x.trendYoY || 20), 0) / filteredSkus.length
+      filteredSkus.reduce((a, x) => a + (x.trendYoY ?? 0), 0) / filteredSkus.length
     );
     const avgMargin =
       filteredSkus.reduce(
@@ -891,7 +818,8 @@ export function CommandCenterClient({
     : `Khối lĩnh vực: ${activeVertObj ? activeVertObj.name : ''}`;
 
   const navTabs: { id: TabId; label: string; icon: React.ReactNode }[] = [
-    { id: 'overview', label: 'Tổng quan', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
+    { id: 'workspace', label: 'Command Center', icon: <Radar className="w-3.5 h-3.5" /> },
+    { id: 'overview', label: 'Thị trường', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
     { id: 'marketing', label: 'Ads & MER', icon: <Megaphone className="w-3.5 h-3.5" /> },
     {
       id: 'skus',
@@ -899,6 +827,9 @@ export function CommandCenterClient({
       icon: <PackageSearch className="w-3.5 h-3.5" />,
     },
     { id: 'analytics', label: 'DA / BA Lab', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+    { id: 'finance', label: 'Sổ thu chi', icon: <LineChart className="w-3.5 h-3.5" /> },
+    { id: 'mmo', label: 'MMO Lab', icon: <Compass className="w-3.5 h-3.5" /> },
+    { id: 'automation', label: 'Quy tắc & Hành động', icon: <ListChecks className="w-3.5 h-3.5" /> },
     { id: 'forecast', label: 'P&L 12 Tháng', icon: <LineChart className="w-3.5 h-3.5" /> },
     { id: 'supply', label: '3PL & Rủi ro', icon: <Truck className="w-3.5 h-3.5" /> },
     { id: 'tax', label: 'Thuế & FX', icon: <Globe2 className="w-3.5 h-3.5" /> },
@@ -923,7 +854,7 @@ export function CommandCenterClient({
 
       {/* Sticky Command Header */}
       <header className="bg-white/90 backdrop-blur-xl border-b border-slate-200/80 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white flex items-center justify-center shrink-0 shadow-sm">
               <Radar className="w-5 h-5" />
@@ -931,16 +862,17 @@ export function CommandCenterClient({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
-                  NexusCommerce 2026
+                  MarPilot Ultimate
                 </h1>
                 <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-50 text-teal-800 border border-teal-200/80 mono">
-                  ENTERPRISE
+                  BUSINESS INTELLIGENCE
                 </span>
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <CommandPalette tabs={navTabs} skus={allSkus} onNavigate={handleSwitchTab} onProduct={setCalcSku} />
             <CustomSelect
               value={role}
               variant="subtle"
@@ -1171,7 +1103,7 @@ export function CommandCenterClient({
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20">
+      <main className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20">
         {/* Toast Banner */}
         {toast && (
           <div
@@ -1459,7 +1391,7 @@ export function CommandCenterClient({
                     </div>
                     <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
                       <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        Biên lãi ròng TB
+                        Biên đóng góp TB
                       </div>
                       <div
                         className={`text-base font-extrabold mono mt-0.5 ${
@@ -1612,6 +1544,9 @@ export function CommandCenterClient({
           </section>
         )}
 
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+          <strong>Chế độ nghiên cứu:</strong> Danh mục gốc, benchmark và dự báo là dữ liệu mô phỏng / tham khảo. Các mức thuế, phí và điểm số chưa được kiểm chứng cho từng SKU. Dữ liệu nhập tệp không tự trở thành dữ liệu đã xác thực.
+        </div>
         {/* Active Tab View with Smooth Motion Transition */}
         <AnimatePresence mode="wait">
           <motion.div
@@ -1621,6 +1556,12 @@ export function CommandCenterClient({
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           >
+        {tab === 'workspace' && <IntelligenceWorkspace skus={filteredSkus} region={region} activeTier={activeTier} timeMode={timeMode} quarter={quarter} month={month} savedIds={savedSkuIds} onWatch={id => {
+          setSavedSkuIds(prev => { const next = prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]; try { localStorage.setItem('mmo_cmd_watchlist_2026', JSON.stringify(next)); } catch { showToast('Không lưu được theo dõi.', 'error'); } return next; });
+        }} onCalculate={setCalcSku} onNavigate={handleSwitchTab} />}
+        {tab === 'finance' && <FinanceWorkspace />}
+        {tab === 'mmo' && <MmoWorkspace />}
+        {tab === 'automation' && <AutomationWorkspace skus={filteredSkus} region={region} activeTier={activeTier} timeMode={timeMode} quarter={quarter} month={month} />}
         {tab === 'overview' && (
           <OverviewTab
             allSkus={allSkus}
@@ -1788,7 +1729,7 @@ export function CommandCenterClient({
               } catch {
                 // ignore
               }
-              showToast('Đã xóa dữ liệu Import, quay về 45 SKU chuẩn.');
+              showToast('Đã xóa dữ liệu nạp, quay về danh mục mô phỏng.');
             }}
             onRunAiFetchSkus={async (prompt) => {
               const added = await fetchAiSkusFromServer(prompt);
@@ -1813,7 +1754,10 @@ export function CommandCenterClient({
                 'mmo-command-center-2026-backup.json',
                 JSON.stringify(
                   {
+                    schemaVersion: 2,
                     exportedAt: new Date().toISOString(),
+                    customSkus, savedSkuIds, checkedTasks,
+                    workspace: workspaceBackup(),
                     region,
                     priceTiers,
                     fxRates,

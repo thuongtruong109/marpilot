@@ -114,7 +114,7 @@ export function AnalyticsTab({
           },
         },
         scales: {
-          x: { title: { display: true, text: 'Biên lãi ròng sau Thuế & Ads (%)' } },
+          x: { title: { display: true, text: 'Biên đóng góp sau Thuế & Ads (%)' } },
           y: {
             min: 65,
             max: 102,
@@ -186,7 +186,7 @@ export function AnalyticsTab({
               DATA ANALYST · PORTFOLIO MATRIX
             </span>
             <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
-              Ma trận Cơ hội Ngách hàng: Biên lãi ròng (%) vs Điểm nhu cầu Mùa vụ
+              Ma trận Cơ hội Ngách hàng: Biên đóng góp (%) vs Điểm nhu cầu Mùa vụ
             </h2>
             <p className="text-xs text-slate-500">
               Kích thước bong bóng = Giá bán (AOV) · Màu sắc = Mức cạnh tranh. Vùng góc trên bên phải là &quot;Sweet Spot&quot; ưu tiên scale.
@@ -391,7 +391,7 @@ export function AnalyticsTab({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              Bảng Phân tích Độ nhạy Biên lãi ròng theo Mức giá Tệp khách hàng (Khu vực {reg.name})
+              Bảng Phân tích Độ nhạy Biên đóng góp theo Mức giá Tệp khách hàng (Khu vực {reg.name})
             </h2>
             <p className="text-xs text-slate-500">
               Tự động cập nhật theo toàn bộ các mức giá bạn đã thiết lập ($19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ và các mức bạn thêm mới).
@@ -426,7 +426,7 @@ export function AnalyticsTab({
                       </span>
                     </td>
                     {adsLevels.map((ads) => {
-                      const fees = aov * ((reg.defaultDuty + 12 + 5 + ads) / 100);
+                      const fees = cogs * 0.12 + aov * ((12 + 5 + ads) / 100);
                       const margin = ((aov - cogs - fulfill - fees) / aov) * 100;
                       const cls =
                         margin >= 18
@@ -458,7 +458,7 @@ export function AnalyticsTab({
             Kiểm thử Sức bền Danh mục ({filteredSkus.length} SKU tại {reg.name})
           </h2>
           <p className="text-xs text-slate-500">
-            Mô phỏng biên lãi ròng trung bình khi thị trường gặp biến động xấu (CPM Q4 tăng, Thuế tăng, Tỷ lệ hoàn tăng)
+            Mô phỏng biên đóng góp trung bình khi thị trường gặp biến động xấu (CPM Q4 tăng, Thuế tăng, Tỷ lệ hoàn tăng)
           </p>
         </div>
 
@@ -520,7 +520,7 @@ export function AnalyticsTab({
                   <strong className="mono text-slate-900">
                     {profitableCount}/{filteredSkus.length}
                   </strong>{' '}
-                  SKU vẫn giữ được biên ròng ≥ 10%
+                  SKU vẫn giữ được biên đóng góp ≥ 10%
                 </div>
               </div>
             );

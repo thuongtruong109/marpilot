@@ -1,4 +1,7 @@
-import { MACRO_VERTICALS, REGION_INFO } from '@/lib/market-data';
+import { finiteNumber, SCENARIO_DUTY_PCT, unitEconomics } from '@/lib/economics';
+import { csvCell } from '@/lib/csv';
+export { parseCSV } from '@/lib/csv';
+import { MACRO_VERTICALS } from '@/lib/market-data';
 import type {
   EffectiveSkuMetrics,
   MonthlyForecastRow,
@@ -12,38 +15,23 @@ import type {
 } from '@/types/mmo';
 
 export function getEffectiveSkuMetrics(
-  sku: Pick<SkuItem, 'price' | 'cogs' | 'fulfill' | 'adsPct' | 'refPct' | 'returnEst'>,
+  sku: Pick<SkuItem, 'price' | 'cogs' | 'fulfill' | 'adsPct' | 'refPct' | 'returnEst' | 'dutyPct' | 'customsValue'>,
   region: RegionCode,
   tier: PriceTier | null
 ): EffectiveSkuMetrics {
-  const reg = REGION_INFO[region] || REGION_INFO.US;
-  const dutyPct = reg.defaultDuty || 12;
-  const refPct = Number(sku.refPct) || 12;
-  const retPct = Number(sku.returnEst) || 5;
-
-  let price: number;
-  let cogs: number;
-  let fulfill: number;
-  let adsPct: number;
-
-  if (tier) {
-    price = Number(tier.price) || 19.99;
-    cogs = Number((price * ((Number(tier.cogsPct) || 22) / 100)).toFixed(2));
-    fulfill = Number(tier.fulfill) || 5.0;
-    adsPct = Number(tier.adsPct) || 16;
-  } else {
-    price = Number(sku.price) || 19.99;
-    cogs = Number(sku.cogs) || 0;
-    fulfill = Number(sku.fulfill) || 4.8;
-    adsPct = Number(sku.adsPct) || 16;
-  }
-
-  const costBeforeAds = cogs + fulfill + price * ((dutyPct + refPct + retPct) / 100);
-  const totalCost = costBeforeAds + price * (adsPct / 100);
-  const profit = price - totalCost;
-  const marginPct = price > 0 ? (profit / price) * 100 : 0;
-  const contribRatio = price > 0 ? (price - costBeforeAds) / price : 0;
-  const breakEvenRoas = contribRatio > 0 ? 1 / contribRatio : 0;
+  // Region does not determine a universal duty rate. This is an explicit scenario.
+  const dutyPct = Math.max(0, finiteNumber(sku.dutyPct, SCENARIO_DUTY_PCT));
+  const refPct = Math.max(0, finiteNumber(sku.refPct, 12));
+  const retPct = Math.max(0, finiteNumber(sku.returnEst, 5));
+  const price = Math.max(0, finiteNumber(tier?.price ?? sku.price, 19.99));
+  const cogs = tier ? price * Math.max(0, finiteNumber(tier.cogsPct, 22)) / 100 : Math.max(0, finiteNumber(sku.cogs));
+  const fulfill = Math.max(0, finiteNumber(tier?.fulfill ?? sku.fulfill, 4.8));
+  const adsPct = Math.max(0, finiteNumber(tier?.adsPct ?? sku.adsPct, 16));
+  const result = unitEconomics({ price, cogs, shipping: fulfill, dutyPct,
+    customsValue: tier ? cogs : sku.customsValue,
+    platformPct: refPct, returnPct: retPct, adCost: price * adsPct / 100 });
+  const { totalCost, profit, marginPct } = result;
+  const breakEvenRoas = result.breakEvenRoas ?? 0;
 
   return {
     price,
@@ -83,7 +71,7 @@ export function getSkuScore(
   month: number
 ): number {
   const q = getActiveQuarter(timeMode, quarter, month);
-  const dq = sku.demandByQ || { Q1: 85, Q2: 85, Q3: 85, Q4: 85 };
+  const dq = sku.demandByQ || { Q1: 50, Q2: 50, Q3: 50, Q4: 50 };
   let base =
     q !== 'all' ? dq[q] : Math.round((dq.Q1 + dq.Q2 + dq.Q3 + dq.Q4) / 4);
 
@@ -96,10 +84,10 @@ export function getSkuScore(
   if (timeMode === 'month') {
     base = (sku.peakMonths || []).includes(month)
       ? Math.min(100, base + 6)
-      : Math.max(60, base - 4);
+      : Math.max(0, base - 4);
   }
   if (sku.competition === 'Thấp') base = Math.min(100, base + 2);
-  return Math.min(100, Math.max(55, base));
+  return Math.min(100, Math.max(0, base));
 }
 
 export interface FilterParams {
@@ -218,41 +206,6 @@ export function filterAndSortSkus(params: FilterParams): SkuItem[] {
   return list;
 }
 
-export function parseCSV(text: string): Record<string, string>[] {
-  const lines = text.trim().split(/\r?\n/);
-  if (lines.length < 2) return [];
-  const parseLine = (line: string): string[] => {
-    const res: string[] = [];
-    let cur = '';
-    let inQ = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i];
-      if (ch === '"') {
-        inQ = !inQ;
-      } else if (ch === ',' && !inQ) {
-        res.push(cur.trim());
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    res.push(cur.trim());
-    return res;
-  };
-  const headers = parseLine(lines[0]).map((h) => h.toLowerCase());
-  return lines
-    .slice(1)
-    .filter((l) => l.trim())
-    .map((l) => {
-      const vals = parseLine(l);
-      const obj: Record<string, string> = {};
-      headers.forEach((h, i) => {
-        obj[h] = vals[i] || '';
-      });
-      return obj;
-    });
-}
-
 export function skusToCSV(
   list: SkuItem[],
   region: RegionCode,
@@ -262,11 +215,18 @@ export function skusToCSV(
   activeTier: PriceTier | null
 ): string {
   const header = [
+    'id',
     'Name',
     'Category',
-    'ActivePrice_USD',
-    'COGS_USD',
-    'Weight_kg',
+    'price',
+    'cogs',
+    'weightKg',
+    'fulfill',
+    'refPct',
+    'adsPct',
+    'returnEst',
+    'dutyPct',
+    'customsValue',
     'NetProfit_USD',
     'NetMargin_Pct',
     'DemandScore',
@@ -275,26 +235,35 @@ export function skusToCSV(
     'LTV_Mult',
     'Platforms',
     'Source',
+    'data_status',
   ];
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const lines = [header.join(',')];
   list.forEach((s) => {
     const m = getEffectiveSkuMetrics(s, region, activeTier);
     lines.push(
       [
+        s.id,
         s.name,
         s.category,
         m.price.toFixed(2),
         m.cogs.toFixed(2),
-        s.weightKg || 0.5,
+        s.weightKg ?? 0.5,
+        m.fulfill,
+        m.refPct,
+        m.adsPct,
+        m.retPct,
+        m.dutyPct,
+        activeTier ? m.cogs : (s.customsValue ?? m.cogs),
         m.profit.toFixed(2),
         m.marginPct.toFixed(1),
         getSkuScore(s, region, timeMode, quarter, month),
-        s.trendYoY || 20,
+        s.trendYoY ?? 0,
         s.competition || 'Trung bình',
         s.ltvMult || 1.5,
         (s.platforms || []).join('; '),
         s.source,
+        s.provenance?.status ?? (s.isCustom ? 'estimated' : 'simulated'),
       ]
         .map(esc)
         .join(',')
@@ -315,6 +284,7 @@ export interface ForecastParams {
   returnPct: number;
   gatewayReservePct: number;
   fixedOpexMonthly: number;
+  dutyPct?: number;
 }
 
 export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecastRow[] {
@@ -332,8 +302,7 @@ export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecas
     fixedOpexMonthly,
   } = params;
 
-  const reg = REGION_INFO[region] || REGION_INFO.US;
-  const dutyPct = reg.defaultDuty || 12;
+  const dutyPct = Math.max(0, finiteNumber(params.dutyPct, SCENARIO_DUTY_PCT));
   const rows: MonthlyForecastRow[] = [];
   let cumulativeCashflow = 0;
 
@@ -343,10 +312,11 @@ export function buildTwelveMonthForecast(params: ForecastParams): MonthlyForecas
     const landedCogs = grossRevenue * (cogsPct / 100) + orders * fulfillPerOrder;
     const adSpend = grossRevenue * (adsPct / 100);
     const platformAndTax =
-      grossRevenue * ((dutyPct + platformFeePct + returnPct) / 100) + fixedOpexMonthly;
+      grossRevenue * (cogsPct / 100) * (dutyPct / 100) +
+      grossRevenue * ((platformFeePct + returnPct) / 100) + fixedOpexMonthly;
     const operatingProfit = grossRevenue - landedCogs - adSpend - platformAndTax;
 
-    // Rolling reserve held by Stripe/Shopify Payments + 20% inventory restock buffer
+    // Scenario: a 3-month rolling reserve. Working capital uses explicit heuristic buffers below.
     const reserveHold = grossRevenue * (gatewayReservePct / 100);
     const releasedReserve = m > 3 ? rows[m - 4].grossRevenue * (gatewayReservePct / 100) : 0;
     const netCashflow = operatingProfit - reserveHold + releasedReserve;

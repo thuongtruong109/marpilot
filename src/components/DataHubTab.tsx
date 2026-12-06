@@ -44,7 +44,7 @@ export function DataHubTab({
   async function handleAiSubmit() {
     if (!aiPrompt.trim() || aiBusy) return;
     setAiBusy(true);
-    setAiOutput('Đang kết nối AI Research phía máy chủ (Next.js Route Handler)...');
+    setAiOutput('Đang tạo ý tưởng nghiên cứu chưa kiểm chứng…');
     try {
       const msg = await onRunAiFetchSkus(aiPrompt.trim());
       setAiOutput(msg);
@@ -57,6 +57,16 @@ export function DataHubTab({
 
   return (
     <div className="space-y-6">
+      <section className="enterprise-card rounded-2xl p-5 space-y-4"><h2 className="text-base font-bold">Data Intelligence · Nguồn & kết nối</h2>
+        <p className="text-xs text-slate-600">CSV/JSON lưu trong trình duyệt hiện tại. OAuth cho các store / tài khoản quảng cáo và đồng bộ crawler cần dịch vụ kết nối riêng.</p>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">{[
+          ['CSV / JSON', 'Sẵn sàng nhập và sao lưu', 'Sản phẩm, báo cáo Ads; tối đa 5 MB / 10.000 dòng.'],
+          ['Shopify / WooCommerce', 'Cần kết nối OAuth', 'Chưa có phiên đồng bộ đơn hàng hoặc tồn kho.'],
+          ['Meta / Google / TikTok Ads', 'Nhập báo cáo qua tệp', 'Chưa kết nối API quảng cáo trực tiếp.'],
+          ['MarPilot Data Collector', 'Nhập tệp thu thập', 'Dùng CSV/JSON từ crawler của bạn; chưa có worker hoặc lịch chạy.'],
+        ].map(([name, state, note]) => <div key={name} className="rounded-xl border border-slate-200 p-3"><h3 className="text-sm font-bold">{name}</h3><p className="text-xs font-semibold text-teal-700 mt-2">{state}</p><p className="text-xs text-slate-500 mt-1">{note}</p></div>)}</div>
+        <div className="border-t border-slate-200 pt-3 text-xs leading-5"><strong>Nguồn vĩ mô đã đối chiếu ngày 06/12/2026:</strong> U.S. Census Bureau, công bố 19/11/2026: doanh thu TMĐT Mỹ Q3/2026 điều chỉnh mùa vụ 347,3 tỷ USD, tăng 10,4% YoY, chiếm 17,9% bán lẻ. <a className="text-teal-700 underline" href="https://www.census.gov/retail/ecommerce.html" target="_blank" rel="noopener noreferrer">Xem báo cáo gốc ↗</a><p className="text-slate-500">Đây là ước tính thống kê chính thức của quý, không xác nhận các chỉ số SKU hoặc dự báo cả năm trong danh mục.</p></div>
+      </section>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* CSV / JSON Importer */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
@@ -134,7 +144,7 @@ export function DataHubTab({
             <span>
               {customSkusCount > 0 || importedAdsSummary
                 ? `Đã nạp ${customSkusCount} SKU ngoài${importedAdsSummary ? ' + báo cáo Ads Manager' : ''}.`
-                : 'Chưa nạp dữ liệu ngoài (đang dùng 45 SKU chuẩn).'}
+                : 'Chưa nạp dữ liệu ngoài (đang dùng danh mục mô phỏng).'}
             </span>
             <button
               type="button"
@@ -151,15 +161,14 @@ export function DataHubTab({
           <div className="flex items-start justify-between gap-2">
             <div>
               <span className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 mono">
-                SERVER-SIDE AI RESEARCH
+                AI · Ý TƯỞNG NGHIÊN CỨU
               </span>
               <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1.5">
-                Nghiên cứu SKU &amp; Viết Hook Ads Trực tiếp phía Máy chủ
+                Đề xuất SKU &amp; nội dung quảng cáo
               </h2>
               <p className="text-xs text-slate-600 mt-1">
-                Chạy qua Next.js Server API (<span className="mono">/api/ai</span>) — sẵn sàng cho nút{' '}
-                <strong>&quot;Phân tích lại&quot;</strong>, <strong>&quot;Gọi AI lấy SKU&quot;</strong> và{' '}
-                <strong>&quot;Viết 3 Hook Ads&quot;</strong>.
+                AI tạo giả thuyết và gợi ý nội dung, chưa truy cập dữ liệu sàn hoặc tài khoản quảng cáo. Giá, xu hướng và nhu cầu phải đối chiếu trước khi sử dụng.
+
               </p>
             </div>
             <span
@@ -174,7 +183,7 @@ export function DataHubTab({
                   aiConfigured ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
               />
-              {aiConfigured ? 'Sẵn sàng' : 'Chưa gắn Secret'}
+              {aiConfigured ? 'Đã cấu hình khóa' : 'Cần cấu hình AI'}
             </span>
           </div>
 
@@ -195,7 +204,7 @@ export function DataHubTab({
               />
               <button
                 type="button"
-                disabled={aiBusy}
+                disabled={aiBusy || !aiConfigured}
                 onClick={handleAiSubmit}
                 className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold bg-indigo-700 text-white hover:bg-indigo-800 disabled:opacity-60 transition cursor-pointer"
               >
@@ -258,7 +267,7 @@ export function DataHubTab({
           <div>
             <h3 className="text-sm font-bold text-slate-900">Sao lưu &amp; Chia sẻ Dữ liệu</h3>
             <p className="text-xs text-slate-600 mt-1">
-              Xuất toàn bộ 45+ SKU, cấu hình mức giá tệp khách hàng, tỷ giá FX và lịch sử phân tích.
+              Sao lưu danh mục, theo dõi, đánh giá rủi ro, sổ thu chi, quy tắc, góc nhìn, cấu hình giá và lịch sử. Nạp lại tệp JSON để khôi phục trong trình duyệt.
             </p>
           </div>
           <div className="space-y-2">

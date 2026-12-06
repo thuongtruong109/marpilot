@@ -88,78 +88,24 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
         </div>
       </div>
 
-      {/* 5-Region Tax Matrix */}
-      <div className="enterprise-card rounded-2xl p-4 sm:p-5">
-        <h2 className="inline-flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900 mb-1">
-          <Globe2 className="w-4 h-4 text-indigo-600 shrink-0" />
-          Ma trận Thuế, Hải quan &amp; Quy định Cross-Border 2026 (5 Khu vực)
-        </h2>
-        <p className="text-xs text-slate-500 mb-4">
-          Cơ sở tính Landed Cost cho Finance, BA và Operations trước khi mở rộng quốc gia
-        </p>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 text-[11px] text-slate-500 uppercase mono">
-                <th className="py-2 pr-3">Khu vực</th>
-                <th className="py-2 pr-3">Ngưỡng Miễn thuế (De Minimis)</th>
-                <th className="py-2 pr-3">Thuế VAT / GST / Nhập khẩu</th>
-                <th className="py-2 pr-3">Yêu cầu Hải quan</th>
-                <th className="py-2">Chiến lược Dropship 2026</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              <tr>
-                <td className="py-3 pr-3 font-bold">🇺🇸 Hoa Kỳ (US)</td>
-                <td className="pr-3 text-rose-700 font-semibold">Đã đình chỉ ($0) từ 8/2025</td>
-                <td className="pr-3">MFN + Section 301 (hàng TQ) + Sales Tax.</td>
-                <td className="pr-3">Mã HS, xuất xứ mọi đơn.</td>
-                <td>Bán gói $49.99–$119.99+, đẩy lô 1688 vào 3PL/WFS/FBA.</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-3 font-bold">🇪🇺 EU (27 nước)</td>
-                <td className="pr-3 text-rose-700 font-semibold">Bỏ miễn thuế €150 từ 1/7/2026</td>
-                <td className="pr-3">
-                  <strong>€3 / dòng mã HS</strong> (≤€150) + <strong>VAT 17%–27%</strong>.
-                </td>
-                <td className="pr-3">IOSS + mã PID từ 1/11/2026.</td>
-                <td>Gộp cùng mã HS; bản địa hóa ngôn ngữ (76% chuộng).</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-3 font-bold">🇬🇧 Anh (UK)</td>
-                <td className="pr-3 text-amber-700 font-semibold">£135 (dự kiến bỏ 3/2029)</td>
-                <td className="pr-3">
-                  Đơn ≤£135: miễn thuế NK, thu <strong>20% UK VAT</strong>.
-                </td>
-                <td className="pr-3">Đăng ký UK VAT khi bán Shopify.</td>
-                <td>Tối ưu các gói $49.99–$119.99 (≤£135) tại thị trường £118B/năm.</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-3 font-bold">🇨🇦 Canada (CA)</td>
-                <td className="pr-3 font-medium">CAD $150 (NK) · CAD $40 (VAT)</td>
-                <td className="pr-3">GST/HST 5%–15% tùy tỉnh bang.</td>
-                <td className="pr-3">Khai DDP tránh thu thêm khi giao.</td>
-                <td>Chạy chung creative tiếng Anh với Mỹ.</td>
-              </tr>
-              <tr>
-                <td className="py-3 pr-3 font-bold">🇦🇺 Úc (AU)</td>
-                <td className="pr-3 text-amber-700 font-semibold">Bỏ miễn GST AU$1,000</td>
-                <td className="pr-3">
-                  <strong>10% GST</strong> mọi hàng nhập giá trị thấp.
-                </td>
-                <td className="pr-3">Đăng ký GST khi DT &gt; AU$75k/năm.</td>
-                <td>Đảo ngược mùa vụ (T12 là mùa hè → mạnh đồ ngoài trời).</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <section className="enterprise-card rounded-2xl p-5 space-y-4">
+        <h2 className="text-base font-bold">Thuế & hải quan · Kiểm tra theo từng lô hàng</h2>
+        <p className="text-sm text-slate-600">Thuế nhập khẩu, VAT/GST và thuế bán hàng có cơ sở tính khác nhau. MarPilot không suy ra nghĩa vụ thuế từ một tỷ lệ chung cho quốc gia. Mức 12% trong công cụ P&L là giả định trên trị giá hải quan (mặc định bằng giá vốn), có thể thay đổi trong mô phỏng.</p>
+        <div className="overflow-auto"><table className="w-full text-xs text-left"><thead><tr className="text-slate-500"><th className="p-2">Thị trường</th><th className="p-2">Cần đối chiếu</th><th className="p-2">Nguồn chính thức</th></tr></thead><tbody>{[
+          ['US', 'Mã HTS, xuất xứ, trị giá, biện pháp bổ sung và thời điểm nhập.', 'U.S. CBP', 'https://www.cbp.gov/trade/basic-import-export'],
+          ['EU', 'Mã TARIC, nước thành viên, VAT, điều kiện IOSS và loại lô hàng.', 'European Commission', 'https://taxation-customs.ec.europa.eu/'],
+          ['UK', 'Commodity code, xuất xứ, trị giá lô hàng và cách thu VAT.', 'GOV.UK Trade Tariff', 'https://www.gov.uk/trade-tariff'],
+          ['CA', 'Xuất xứ, tuyến vận chuyển, loại hàng, GST/HST và điều kiện ưu đãi.', 'Canada Border Services Agency', 'https://www.cbsa-asfc.gc.ca/import/menu-eng.html'],
+          ['AU', 'Loại hàng, trị giá, điều kiện GST, đăng ký và phương thức nhập.', 'Australian Border Force', 'https://www.abf.gov.au/importing-exporting-and-manufacturing/importing'],
+        ].map(([market, checks, title, url]) => <tr key={market} className="border-t border-slate-100"><td className="p-2 font-bold">{market}</td><td className="p-2 text-slate-600">{checks}</td><td className="p-2"><a className="text-teal-700 underline" href={url} target="_blank" rel="noopener noreferrer">{title} ↗</a></td></tr>)}</tbody></table></div>
+        <p className="text-xs text-amber-700">Chưa kết nối biểu thuế tự động. Cần xác nhận mã HS/HTS, nước xuất xứ, Incoterms, trị giá tính thuế, ngày hiệu lực và chứng từ trước khi ra quyết định.</p>
+      </section>
 
       {/* Hidden Costs & US Marketplace Fees */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-3">
-            Danh mục Chi phí Ẩn hay bị bỏ sót trong Dropshipping
+            Chi phí cần khảo sát · mức minh họa chưa xác thực
           </h2>
           <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700">
             <li className="flex justify-between border-b border-slate-100 pb-2">
@@ -187,7 +133,7 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-3">
-            So sánh Phí Sàn &amp; Lưu kho Mỹ 2026
+            Phí sàn &amp; lưu kho · ví dụ giả định
           </h2>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">

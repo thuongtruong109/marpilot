@@ -1,0 +1,247 @@
+import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
+import type {
+  DataProvenance,
+  DataStatus,
+  PriceTier,
+  QuarterCode,
+  RegionCode,
+  SkuItem,
+  TimeMode,
+} from '@/types/mmo';
+
+export const STATUS_LABELS: Record<DataStatus, string> = {
+  verified: 'Đã đối chiếu',
+  observed: 'Thu thập trực tiếp',
+  estimated: 'Ước tính',
+  forecast: 'Dự báo',
+  manual: 'Người dùng nhập',
+  simulated: 'Mô phỏng',
+  stale: 'Đã cũ',
+  unavailable: 'Thiếu dữ liệu',
+};
+export const STAGES = [
+  'Khám phá',
+  'Kiểm chứng',
+  'Nguồn hàng',
+  'Thử nghiệm',
+  'Triển khai',
+  'Tối ưu',
+  'Mở rộng',
+] as const;
+export interface ProductReview {
+  stage: number;
+  safety: 'pending' | 'clear' | 'blocked';
+  note: string;
+  updatedAt: string;
+}
+export type Reviews = Record<string, ProductReview>;
+export function isReviews(value: unknown): value is Reviews {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.values(value).every(
+      (r) =>
+        r &&
+        Number.isInteger(r.stage) &&
+        r.stage >= 0 &&
+        r.stage < STAGES.length &&
+        ['pending', 'clear', 'blocked'].includes(r.safety) &&
+        typeof r.note === 'string' &&
+        typeof r.updatedAt === 'string'
+    )
+  );
+}
+export function provenanceFor(sku: SkuItem, now = Date.now()): DataProvenance {
+  const fallback: DataProvenance = {
+    status: sku.isCustom ? 'estimated' : 'simulated',
+    source: sku.source,
+    currency: 'USD',
+    confidence: 15,
+    suppliedFields: [],
+    method:
+      'Danh mục tham khảo; các chỉ số nhu cầu và chi phí là giả định chưa đối chiếu.',
+  };
+  const p = sku.provenance;
+  if (
+    !p ||
+    !Object.hasOwn(STATUS_LABELS, p.status) ||
+    typeof p.source !== 'string' ||
+    typeof p.method !== 'string' ||
+    !Array.isArray(p.suppliedFields)
+  )
+    return fallback;
+  const time = p.collectedAt ? Date.parse(p.collectedAt) : NaN;
+  const stale = Number.isFinite(time) && now - time > 30 * 86400000;
+  const confidence = Number.isFinite(p.confidence)
+    ? Math.min(100, Math.max(0, p.confidence))
+    : 0;
+  return {
+    ...p,
+    status: stale ? 'stale' : p.status,
+    confidence: stale ? Math.min(30, confidence) : confidence,
+  };
+}
+const clamp = (n: number) => Math.min(100, Math.max(0, n));
+export function analyzeProduct(
+  sku: SkuItem,
+  context: {
+    region: RegionCode;
+    tier: PriceTier | null;
+    timeMode: TimeMode;
+    quarter: QuarterCode;
+    month: number;
+  },
+  review?: ProductReview
+) {
+  const metrics = getEffectiveSkuMetrics(sku, context.region, context.tier);
+  const provenance = provenanceFor(sku);
+  const factors = [
+    {
+      label: 'Nhu cầu mùa vụ',
+      weight: 20,
+      value: getSkuScore(
+        sku,
+        context.region,
+        context.timeMode,
+        context.quarter,
+        context.month
+      ),
+    },
+    { label: 'Biên đóng góp', weight: 20, value: clamp(metrics.marginPct * 2) },
+    {
+      label: 'Cạnh tranh (giả định)',
+      weight: 15,
+      value:
+        sku.competition === 'Thấp' ? 80 : sku.competition === 'Cao' ? 20 : 50,
+    },
+    {
+      label: 'Tăng trưởng (ước tính)',
+      weight: 15,
+      value: clamp(50 + sku.trendYoY),
+    },
+    { label: 'Marketing', weight: 10, value: null as number | null },
+    {
+      label: 'Chất lượng nguồn hàng',
+      weight: 10,
+      value: null as number | null,
+    },
+    { label: 'Logistics', weight: 5, value: null as number | null },
+    {
+      label: 'An toàn & IP',
+      weight: 5,
+      value:
+        review?.safety === 'clear'
+          ? 100
+          : review?.safety === 'blocked'
+            ? 0
+            : null,
+    },
+  ];
+  const coverage = factors.reduce(
+    (sum, f) => sum + (f.value === null ? 0 : f.weight),
+    0
+  );
+  const score = coverage
+    ? factors.reduce((sum, f) => sum + (f.value ?? 0) * f.weight, 0) / coverage
+    : 0;
+  const blocked = review?.safety === 'blocked' || metrics.profit <= 0;
+  const eligible =
+    !blocked &&
+    review?.safety === 'clear' &&
+    !!review.note.trim() &&
+    provenance.confidence >= 60 &&
+    !['stale', 'simulated', 'estimated'].includes(provenance.status);
+  return {
+    metrics,
+    provenance,
+    factors,
+    coverage,
+    score,
+    blocked,
+    eligible,
+    decision: blocked
+      ? 'Tạm chặn'
+      : eligible
+        ? 'Có thể lên kế hoạch test'
+        : 'Cần kiểm chứng',
+  };
+}
+
+export interface AlertRule {
+  id: string;
+  name: string;
+  metric: 'margin' | 'confidence' | 'score';
+  operator: 'below' | 'above';
+  threshold: number;
+  enabled: boolean;
+}
+export const DEFAULT_RULES: AlertRule[] = [
+  {
+    id: 'margin',
+    name: 'Biên đóng góp thấp',
+    metric: 'margin',
+    operator: 'below',
+    threshold: 15,
+    enabled: true,
+  },
+  {
+    id: 'confidence',
+    name: 'Cần bổ sung bằng chứng',
+    metric: 'confidence',
+    operator: 'below',
+    threshold: 60,
+    enabled: true,
+  },
+  {
+    id: 'score',
+    name: 'Ứng viên nghiên cứu',
+    metric: 'score',
+    operator: 'above',
+    threshold: 80,
+    enabled: true,
+  },
+];
+export function isRules(value: unknown): value is AlertRule[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= 50 &&
+    value.every(
+      (r) =>
+        r &&
+        typeof r.id === 'string' &&
+        typeof r.name === 'string' &&
+        ['margin', 'confidence', 'score'].includes(r.metric) &&
+        ['below', 'above'].includes(r.operator) &&
+        Number.isFinite(r.threshold) &&
+        typeof r.enabled === 'boolean'
+    )
+  );
+}
+export function evaluateRules(
+  rules: AlertRule[],
+  products: { sku: SkuItem; analysis: ReturnType<typeof analyzeProduct> }[]
+) {
+  return rules
+    .filter((r) => r.enabled)
+    .flatMap((rule) =>
+      products
+        .filter(({ analysis }) => {
+          const value =
+            rule.metric === 'margin'
+              ? analysis.metrics.marginPct
+              : rule.metric === 'confidence'
+                ? analysis.provenance.confidence
+                : analysis.score;
+          return rule.operator === 'below'
+            ? value < rule.threshold
+            : value >= rule.threshold;
+        })
+        .map(({ sku, analysis }) => ({
+          id: `${rule.id}:${sku.id}`,
+          rule: rule.name,
+          sku: sku.name,
+          decision: analysis.decision,
+        }))
+    );
+}

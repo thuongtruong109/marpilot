@@ -132,7 +132,7 @@ export function OverviewTab({
             yAxisID: 'y',
           },
           {
-            label: 'Biên lãi ròng (%)',
+            label: 'Biên đóng góp (%)',
             data: margins,
             type: 'line',
             borderColor: '#4F46E5',
@@ -389,7 +389,7 @@ export function OverviewTab({
             </button>
           </div>
           <p className="text-xs text-slate-500 mb-3">
-            So sánh Lãi ròng ($/đơn) và Biên ròng (%) sau Thuế, Ship &amp; Ads cho từng tệp khách hàng
+            So sánh Lãi ròng ($/đơn) và Biên đóng góp (%) sau Thuế, Ship &amp; Ads cho từng tệp khách hàng
           </p>
           <ChartCanvas
             config={priceTierChartConfig}
@@ -568,7 +568,7 @@ export function OverviewTab({
               So sánh Hiệu quả 5 Thị trường Trọng điểm (trên {filteredSkus.length} SKU đang lọc)
             </h2>
             <p className="text-xs text-slate-500">
-              Đánh giá biên lãi ròng, thuế nhập khẩu &amp; mức độ sẵn sàng mở rộng đa quốc gia
+              Đánh giá biên đóng góp, thuế nhập khẩu &amp; mức độ sẵn sàng mở rộng đa quốc gia
             </p>
           </div>
           <button
@@ -617,7 +617,7 @@ export function OverviewTab({
                   {avgM.toFixed(1)}%
                 </div>
                 <div className="text-[11px] text-slate-600 mono">
-                  +${avgP.toFixed(2)}/đơn · Thuế {info.defaultDuty}%
+                  +${avgP.toFixed(2)}/đơn · Thuế NK giả định 12% giá vốn
                 </div>
                 <div className="mt-2 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
                   <div
