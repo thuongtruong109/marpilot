@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   cashTotals,
@@ -118,14 +119,17 @@ export function FinanceWorkspace() {
           </label>
           <label className="workspace-label">
             Loại
-            <select
-              className="workspace-input w-full"
+            <CustomSelect
+              className="w-full"
+              size="sm"
+              ariaLabel="Loại giao dịch"
               value={type}
-              onChange={(e) => setType(e.target.value as typeof type)}
-            >
-              <option value="income">Thu tiền</option>
-              <option value="expense">Chi tiền</option>
-            </select>
+              onChange={(val) => setType(val as typeof type)}
+              options={[
+                { value: 'income', label: 'Thu tiền' },
+                { value: 'expense', label: 'Chi tiền' },
+              ]}
+            />
           </label>
           <label className="workspace-label">
             Số tiền USD
@@ -188,16 +192,16 @@ export function FinanceWorkspace() {
           </label>
           <label className="workspace-label">
             Dự án
-            <select
-              className="workspace-input"
+            <CustomSelect
+              size="sm"
+              ariaLabel="Lọc theo dự án"
               value={project}
-              onChange={(e) => setProject(e.target.value)}
-            >
-              <option value="">Tất cả dự án</option>
-              {projects.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
+              onChange={setProject}
+              options={[
+                { value: '', label: 'Tất cả dự án' },
+                ...projects.map((p) => ({ value: p, label: p })),
+              ]}
+            />
           </label>
           <button
             className="workspace-button"
@@ -280,9 +284,8 @@ export function FinanceWorkspace() {
                       {money(e.amount)}
                     </td>
                     <td className="p-2">
-                      <input
-                        aria-label={`Đã đối soát ${e.description}`}
-                        type="checkbox"
+                      <CustomCheckbox
+                        ariaLabel={`Đã đối soát ${e.description}`}
                         checked={e.reconciled}
                         onChange={() =>
                           setLedger((prev) => ({

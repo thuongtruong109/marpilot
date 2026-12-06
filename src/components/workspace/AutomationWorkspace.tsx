@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   analyzeProduct,
@@ -111,13 +112,10 @@ export function AutomationWorkspace({
             key={rule.id}
             className="flex flex-wrap gap-2 items-center border-t border-slate-100 pt-3"
           >
-            <input
-              aria-label={`Bật ${rule.name}`}
-              type="checkbox"
+            <CustomCheckbox
+              ariaLabel={`Bật ${rule.name}`}
               checked={rule.enabled}
-              onChange={(e) =>
-                updateRule(rule.id, { enabled: e.target.checked })
-              }
+              onChange={(checked) => updateRule(rule.id, { enabled: checked })}
             />
             <input
               className="workspace-input flex-1 min-w-36"
@@ -126,33 +124,37 @@ export function AutomationWorkspace({
               maxLength={100}
               onChange={(e) => updateRule(rule.id, { name: e.target.value })}
             />
-            <select
-              className="workspace-input"
-              aria-label={`Chỉ số ${rule.name}`}
+            <CustomSelect
+              variant="subtle"
+              size="sm"
+              ariaLabel={`Chỉ số ${rule.name}`}
               value={rule.metric}
-              onChange={(e) =>
+              onChange={(val) =>
                 updateRule(rule.id, {
-                  metric: e.target.value as AlertRule['metric'],
+                  metric: val as AlertRule['metric'],
                 })
               }
-            >
-              <option value="margin">Biên đóng góp %</option>
-              <option value="confidence">Độ tin cậy %</option>
-              <option value="score">Điểm cơ hội</option>
-            </select>
-            <select
-              className="workspace-input"
-              aria-label={`So sánh ${rule.name}`}
+              options={[
+                { value: 'margin', label: 'Biên đóng góp %' },
+                { value: 'confidence', label: 'Độ tin cậy %' },
+                { value: 'score', label: 'Điểm cơ hội' },
+              ]}
+            />
+            <CustomSelect
+              variant="subtle"
+              size="sm"
+              ariaLabel={`So sánh ${rule.name}`}
               value={rule.operator}
-              onChange={(e) =>
+              onChange={(val) =>
                 updateRule(rule.id, {
-                  operator: e.target.value as AlertRule['operator'],
+                  operator: val as AlertRule['operator'],
                 })
               }
-            >
-              <option value="below">Nhỏ hơn</option>
-              <option value="above">Lớn hơn hoặc bằng</option>
-            </select>
+              options={[
+                { value: 'below', label: 'Nhỏ hơn' },
+                { value: 'above', label: 'Lớn hơn hoặc bằng' },
+              ]}
+            />
             <input
               className="workspace-input w-24"
               aria-label={`Ngưỡng ${rule.name}`}

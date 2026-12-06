@@ -4,7 +4,7 @@ import { unitEconomics } from '@/lib/economics';
 import { useEffect, useState } from 'react';
 import { Moon, Play, Settings, Sun, Zap } from 'lucide-react';
 import { CompetitionBadge } from '@/components/OverviewTab';
-import { CustomSelect, SegmentedControl } from '@/components/ui/CustomControls';
+import { CustomSelect, CustomSlider, SegmentedControl } from '@/components/ui/CustomControls';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
 import type {
   PriceTier,
@@ -688,22 +688,15 @@ export function UnitEconomicsModal({
             </div>
           </div>
 
-          <div>
-            <label htmlFor="calc-ads" className="block text-xs font-semibold text-slate-600 mb-1">
-              Chi phí Ads / Affiliate (% doanh thu):{' '}
-              <span className="mono font-bold text-slate-900">{adsPct}%</span>
-            </label>
-            <input
-              type="range"
-              id="calc-ads"
-              min={0}
-              max={45}
-              step={1}
-              value={adsPct}
-              onChange={(e) => setAdsPct(parseFloat(e.target.value))}
-              className="w-full accent-teal-700"
-            />
-          </div>
+          <CustomSlider
+            label="Chi phí Ads / Affiliate (% doanh thu)"
+            value={adsPct}
+            min={0}
+            max={45}
+            step={1}
+            displayValue={`${adsPct}%`}
+            onChange={(val) => setAdsPct(val)}
+          />
 
           {/* Results */}
           <div data-testid="unit-economics-results" className="bg-slate-50 rounded-xl border border-slate-200 p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
@@ -1223,7 +1216,7 @@ export function SettingsModal({
 
         {/* Theme Section */}
         <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="text-xs font-bold text-slate-900">Giao diện hiển thị (Theme)</div>
             <div className="text-[11px] text-slate-500">
               Chuyển đổi giữa chế độ Sáng thanh lịch và Tối chuyên sâu
@@ -1233,6 +1226,7 @@ export function SettingsModal({
             value={theme}
             onChange={(v) => onChangeTheme(v as 'light' | 'dark')}
             layoutId="settings-theme"
+            className="shrink-0 !flex-nowrap"
             options={[
               {
                 value: 'light',

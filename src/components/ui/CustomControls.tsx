@@ -167,7 +167,7 @@ export function SegmentedControl<T extends string = string>({
             key={opt.value}
             type="button"
             onClick={() => onChange(opt.value)}
-            className={`relative z-0 font-semibold rounded-lg transition-colors cursor-pointer select-none ${
+            className={`relative z-0 font-semibold rounded-lg transition-colors cursor-pointer select-none whitespace-nowrap ${
               size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-2.5 py-1 text-xs'
             } ${active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}
           >
@@ -316,6 +316,7 @@ interface CustomCheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: React.ReactNode;
+  ariaLabel?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -324,6 +325,7 @@ export function CustomCheckbox({
   checked,
   onChange,
   label,
+  ariaLabel,
   disabled = false,
   className = '',
 }: CustomCheckboxProps) {
@@ -332,6 +334,7 @@ export function CustomCheckbox({
       type="button"
       role="checkbox"
       aria-checked={checked}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       className={`inline-flex items-start gap-2.5 text-left cursor-pointer select-none disabled:opacity-50 ${className}`}

@@ -51,6 +51,7 @@ import { SkuExplorerTab } from '@/components/SkuExplorerTab';
 import { SupplyChainTab } from '@/components/SupplyChainTab';
 import { TaxTab } from '@/components/TaxTab';
 import { CustomSelect, SegmentedControl } from '@/components/ui/CustomControls';
+import { MarPilotLogo } from '@/components/ui/MarPilotLogo';
 import {
   filterAndSortSkus,
   getActiveQuarter,
@@ -155,6 +156,7 @@ export function CommandCenterClient({
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [researchNoticeOpen, setResearchNoticeOpen] = useState(true);
   const [reanalyzeOpen, setReanalyzeOpen] = useState(false);
   const [reanalyzeInitialFocus, setReanalyzeInitialFocus] = useState('');
   const [reanalyzeRunning, setReanalyzeRunning] = useState(false);
@@ -191,6 +193,9 @@ export function CommandCenterClient({
       if (savedTheme === 'dark' || savedTheme === 'light') {
         setTheme(savedTheme);
         document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+      }
+      if (localStorage.getItem('mmo_research_notice_dismissed_2026') === '1') {
+        setResearchNoticeOpen(false);
       }
     } catch {
       // ignore storage errors
@@ -855,9 +860,7 @@ export function CommandCenterClient({
       <header className="bg-white/90 backdrop-blur-xl border-b border-slate-200/80 sticky top-0 z-30">
         <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Radar className="w-5 h-5" />
-            </div>
+            <MarPilotLogo className="h-9 w-9 shrink-0 shadow-sm rounded-xl" />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
@@ -1542,9 +1545,29 @@ export function CommandCenterClient({
           </section>
         )}
 
-        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-          <strong>Chế độ nghiên cứu:</strong> Danh mục gốc, benchmark và dự báo là dữ liệu mô phỏng / tham khảo. Các mức thuế, phí và điểm số chưa được kiểm chứng cho từng SKU. Dữ liệu nhập tệp không tự trở thành dữ liệu đã xác thực.
-        </div>
+        {researchNoticeOpen && (
+          <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-start sm:items-center justify-between gap-3">
+            <p className="leading-relaxed">
+              <strong>Chế độ nghiên cứu:</strong> Danh mục gốc, benchmark và dự báo là dữ liệu mô phỏng / tham khảo. Các mức thuế, phí và điểm số chưa được kiểm chứng cho từng SKU. Dữ liệu nhập tệp không tự trở thành dữ liệu đã xác thực.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setResearchNoticeOpen(false);
+                try {
+                  localStorage.setItem('mmo_research_notice_dismissed_2026', '1');
+                } catch {
+                  // ignore
+                }
+              }}
+              aria-label="Đóng thông báo chế độ nghiên cứu"
+              title="Ẩn thông báo"
+              className="shrink-0 text-amber-800/70 hover:text-amber-900 hover:bg-amber-200/50 rounded-lg px-1.5 py-0.5 text-xs font-bold transition cursor-pointer"
+            >
+              ✕
+            </button>
+          </div>
+        )}
         {/* Active Tab View with Smooth Motion Transition */}
         <AnimatePresence mode="wait">
           <motion.div

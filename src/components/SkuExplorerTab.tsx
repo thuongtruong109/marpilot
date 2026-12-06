@@ -251,11 +251,10 @@ export function SkuExplorerTab({
                   return (
                     <tr key={idStr} className="hover:bg-slate-50">
                       <td className="py-2 pr-2">
-                        <input
-                          type="checkbox"
+                        <CustomCheckbox
                           checked={isChecked}
                           onChange={() => onToggleCompare(idStr)}
-                          className="h-3.5 w-3.5 accent-teal-700 rounded"
+                          ariaLabel={`So sánh ${sku.name}`}
                         />
                       </td>
                       <td className="py-2 pr-3 font-semibold text-slate-900">{sku.name}</td>
