@@ -1,0 +1,476 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import type { ChartConfiguration } from 'chart.js';
+import { Download, TrendingUp, Wallet, ShieldAlert, Layers } from 'lucide-react';
+import { ChartCanvas } from '@/components/ChartCanvas';
+import { CustomSlider, SegmentedControl } from '@/components/ui/CustomControls';
+import { buildTwelveMonthForecast, getEffectiveSkuMetrics } from '@/lib/calculations';
+import { REGION_INFO } from '@/lib/market-data';
+import type { PriceTier, RegionCode, SkuItem } from '@/types/mmo';
+
+interface ForecastTabProps {
+  filteredSkus: SkuItem[];
+  region: RegionCode;
+  activeTier: PriceTier | null;
+}
+
+export function ForecastTab({ filteredSkus, region, activeTier }: ForecastTabProps) {
+  const [startOrders, setStartOrders] = useState(450);
+  const [monthlyGrowthPct, setMonthlyGrowthPct] = useState(14);
+  const [aov, setAov] = useState(59.99);
+  const [cogsPct, setCogsPct] = useState(23);
+  const [fulfillPerOrder, setFulfillPerOrder] = useState(5.5);
+  const [adsPct, setAdsPct] = useState(22);
+  const [platformFeePct, setPlatformFeePct] = useState(14);
+  const [returnPct, setReturnPct] = useState(4.5);
+  const [gatewayReservePct, setGatewayReservePct] = useState(8);
+  const [fixedOpexMonthly, setFixedOpexMonthly] = useState(2500);
+  const [scenario, setScenario] = useState<'base' | 'aggressive' | 'conservative'>('base');
+
+  function applyScenario(next: 'base' | 'aggressive' | 'conservative') {
+    setScenario(next);
+    if (next === 'aggressive') {
+      setStartOrders(800);
+      setMonthlyGrowthPct(20);
+      setAdsPct(24);
+      setGatewayReservePct(10);
+    } else if (next === 'conservative') {
+      setStartOrders(250);
+      setMonthlyGrowthPct(8);
+      setAdsPct(19);
+      setGatewayReservePct(5);
+    } else {
+      setStartOrders(450);
+      setMonthlyGrowthPct(14);
+      setAdsPct(22);
+      setGatewayReservePct(8);
+    }
+  }
+
+  const rows = useMemo(
+    () =>
+      buildTwelveMonthForecast({
+        startOrders,
+        monthlyGrowthPct,
+        aov,
+        cogsPct,
+        fulfillPerOrder,
+        adsPct,
+        region,
+        platformFeePct,
+        returnPct,
+        gatewayReservePct,
+        fixedOpexMonthly,
+      }),
+    [
+      startOrders,
+      monthlyGrowthPct,
+      aov,
+      cogsPct,
+      fulfillPerOrder,
+      adsPct,
+      region,
+      platformFeePct,
+      returnPct,
+      gatewayReservePct,
+      fixedOpexMonthly,
+    ]
+  );
+
+  const totals = useMemo(() => {
+    const rev = rows.reduce((a, r) => a + r.grossRevenue, 0);
+    const ebitda = rows.reduce((a, r) => a + r.operatingProfit, 0);
+    const ads = rows.reduce((a, r) => a + r.adSpend, 0);
+    const orders = rows.reduce((a, r) => a + r.orders, 0);
+    const peakWorkingCap = Math.max(...rows.map((r) => r.workingCapitalNeeded));
+    const endCash = rows[rows.length - 1]?.cumulativeCashflow || 0;
+    const netMarginPct = rev > 0 ? (ebitda / rev) * 100 : 0;
+    const blendedMer = ads > 0 ? rev / ads : 0;
+    return { rev, ebitda, ads, orders, peakWorkingCap, endCash, netMarginPct, blendedMer };
+  }, [rows]);
+
+  const portfolioBenchmark = useMemo(() => {
+    if (!filteredSkus.length) return null;
+    const avgM =
+      filteredSkus.reduce((a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).marginPct, 0) /
+      filteredSkus.length;
+    const avgP =
+      filteredSkus.reduce((a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).price, 0) /
+      filteredSkus.length;
+    return { avgM, avgP };
+  }, [filteredSkus, region, activeTier]);
+
+  const forecastChartConfig = useMemo<ChartConfiguration>(
+    () => ({
+      type: 'bar',
+      data: {
+        labels: rows.map((r) => r.label),
+        datasets: [
+          {
+            label: 'Doanh thu gộp ($)',
+            data: rows.map((r) => Math.round(r.grossRevenue)),
+            backgroundColor: 'rgba(13, 148, 136, 0.22)',
+            borderColor: '#0D9488',
+            borderWidth: 1.5,
+            borderRadius: 6,
+            yAxisID: 'y',
+          },
+          {
+            label: 'Lợi nhuận hoạt động EBITDA ($)',
+            data: rows.map((r) => Math.round(r.operatingProfit)),
+            type: 'line',
+            borderColor: '#4F46E5',
+            backgroundColor: 'rgba(79, 70, 229, 0.12)',
+            borderWidth: 2.5,
+            tension: 0.35,
+            pointRadius: 3,
+            yAxisID: 'y1',
+          },
+          {
+            label: 'Dòng tiền lũy kế ($)',
+            data: rows.map((r) => Math.round(r.cumulativeCashflow)),
+            type: 'line',
+            borderColor: '#059669',
+            borderDash: [5, 4],
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 2.5,
+            yAxisID: 'y1',
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { position: 'bottom' },
+        },
+        scales: {
+          y: {
+            type: 'linear',
+            position: 'left',
+            title: { display: true, text: 'Doanh thu ($)' },
+            ticks: { callback: (v) => `$${Number(v).toLocaleString()}` },
+          },
+          y1: {
+            type: 'linear',
+            position: 'right',
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: 'Lợi nhuận & Cashflow ($)' },
+            ticks: { callback: (v) => `$${Number(v).toLocaleString()}` },
+          },
+        },
+      },
+    }),
+    [rows]
+  );
+
+  function exportForecastCsv() {
+    const header = [
+      'Month',
+      'Orders',
+      'GrossRevenue_USD',
+      'LandedCOGS_USD',
+      'AdSpend_USD',
+      'DutyPlatformFixed_USD',
+      'OperatingProfit_USD',
+      'NetCashflow_USD',
+      'CumulativeCashflow_USD',
+      'WorkingCapitalPeak_USD',
+    ];
+    const lines = [
+      header.join(','),
+      ...rows.map((r) =>
+        [
+          r.label,
+          r.orders,
+          r.grossRevenue.toFixed(2),
+          r.landedCogs.toFixed(2),
+          r.adSpend.toFixed(2),
+          r.platformAndTax.toFixed(2),
+          r.operatingProfit.toFixed(2),
+          r.netCashflow.toFixed(2),
+          r.cumulativeCashflow.toFixed(2),
+          r.workingCapitalNeeded.toFixed(2),
+        ].join(',')
+      ),
+    ];
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `enterprise_pnl_12m_${region}_2026.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top KPI Summary */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="enterprise-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase mono">
+            <span>Doanh thu 12 tháng</span>
+            <TrendingUp className="w-4 h-4 text-teal-600" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-slate-900 mono mt-1">
+            ${Math.round(totals.rev).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            {totals.orders.toLocaleString()} đơn · MER {totals.blendedMer.toFixed(2)}x
+          </div>
+        </div>
+
+        <div className="enterprise-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase mono">
+            <span>EBITDA (Lãi ròng 12T)</span>
+            <Layers className="w-4 h-4 text-indigo-600" />
+          </div>
+          <div
+            className={`text-xl sm:text-2xl font-extrabold mono mt-1 ${
+              totals.ebitda >= 0 ? 'text-emerald-700' : 'text-rose-700'
+            }`}
+          >
+            ${Math.round(totals.ebitda).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Biên EBITDA: <strong className="mono">{totals.netMarginPct.toFixed(1)}%</strong> · Thuế {REGION_INFO[region].defaultDuty}%
+          </div>
+        </div>
+
+        <div className="enterprise-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase mono">
+            <span>Đỉnh Vốn Lưu Động</span>
+            <Wallet className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="text-xl sm:text-2xl font-extrabold text-amber-700 mono mt-1">
+            ${Math.round(totals.peakWorkingCap).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Đã tính Rolling Reserve {gatewayReservePct}% (90 ngày)
+          </div>
+        </div>
+
+        <div className="enterprise-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase mono">
+            <span>Tiền mặt cuối kỳ (T12)</span>
+            <ShieldAlert className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div
+            className={`text-xl sm:text-2xl font-extrabold mono mt-1 ${
+              totals.endCash >= 0 ? 'text-teal-700' : 'text-rose-700'
+            }`}
+          >
+            ${Math.round(totals.endCash).toLocaleString()}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-1">
+            {portfolioBenchmark
+              ? `SKU lọc hiện tại: AOV TB $${portfolioBenchmark.avgP.toFixed(2)} · Biên ${portfolioBenchmark.avgM.toFixed(1)}%`
+              : 'Mô phỏng dòng tiền sau giữ quỹ'}
+          </div>
+        </div>
+      </div>
+
+      {/* Controls + Chart */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-4 enterprise-card rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 mono">
+                CFO P&amp;L ENGINE
+              </span>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+                Tham số Vận hành &amp; Quy mô
+              </h2>
+            </div>
+            <SegmentedControl
+              value={scenario}
+              onChange={applyScenario}
+              layoutId="forecast-scenario"
+              options={[
+                { value: 'conservative', label: 'An toàn' },
+                { value: 'base', label: 'Chuẩn' },
+                { value: 'aggressive', label: 'Scale' },
+              ]}
+            />
+          </div>
+
+          <div className="space-y-3.5">
+            <CustomSlider
+              label="Đơn hàng tháng đầu (T1)"
+              value={startOrders}
+              min={100}
+              max={3000}
+              step={50}
+              displayValue={`${startOrders} đơn`}
+              onChange={setStartOrders}
+            />
+            <CustomSlider
+              label="Tăng trưởng đơn/tháng"
+              value={monthlyGrowthPct}
+              min={0}
+              max={35}
+              step={1}
+              displayValue={`+${monthlyGrowthPct}%/tháng`}
+              onChange={setMonthlyGrowthPct}
+              accent="indigo"
+            />
+            <CustomSlider
+              label="Giá trị đơn TB (AOV)"
+              value={aov}
+              min={19.99}
+              max={179.99}
+              step={5}
+              displayValue={`$${aov.toFixed(2)}`}
+              onChange={setAov}
+            />
+            <CustomSlider
+              label="Giá vốn COGS (%)"
+              value={cogsPct}
+              min={12}
+              max={40}
+              step={1}
+              displayValue={`${cogsPct}%`}
+              onChange={setCogsPct}
+              accent="amber"
+            />
+            <CustomSlider
+              label="Chi phí Ads (% Doanh thu)"
+              value={adsPct}
+              min={10}
+              max={40}
+              step={1}
+              displayValue={`${adsPct}%`}
+              onChange={setAdsPct}
+              accent="rose"
+            />
+            <CustomSlider
+              label="Phí Fulfillment 3PL ($/đơn)"
+              value={fulfillPerOrder}
+              min={2.5}
+              max={15}
+              step={0.5}
+              displayValue={`$${fulfillPerOrder.toFixed(2)}`}
+              onChange={setFulfillPerOrder}
+            />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <CustomSlider
+                label="Rolling Reserve (%)"
+                value={gatewayReservePct}
+                min={0}
+                max={20}
+                step={1}
+                displayValue={`${gatewayReservePct}%`}
+                onChange={setGatewayReservePct}
+                accent="amber"
+              />
+              <CustomSlider
+                label="OPEX cố định ($/T)"
+                value={fixedOpexMonthly}
+                min={500}
+                max={15000}
+                step={500}
+                displayValue={`$${fixedOpexMonthly.toLocaleString()}`}
+                onChange={setFixedOpexMonthly}
+                accent="indigo"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="lg:col-span-8 enterprise-card rounded-2xl p-5 flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Dự phóng Doanh thu, EBITDA &amp; Dòng tiền 12 Tháng ({region})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Đã khấu trừ Thuế nhập khẩu {REGION_INFO[region].defaultDuty}%, Phí sàn {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={exportForecastCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" /> Xuất P&amp;L CSV
+            </button>
+          </div>
+          <div className="flex-1 min-h-[340px]">
+            <ChartCanvas config={forecastChartConfig} />
+          </div>
+        </div>
+      </div>
+
+      {/* 12-Month P&L Ledger Table */}
+      <div className="enterprise-card rounded-2xl p-5">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="text-sm sm:text-base font-bold text-slate-900">
+              Sổ cái P&amp;L &amp; Dòng tiền Chi tiết theo Tháng
+            </h3>
+            <p className="text-xs text-slate-500">
+              Theo dõi điểm hòa vốn dòng tiền và nhu cầu vốn lưu động khi tăng tốc quy mô
+            </p>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-[10px] text-slate-500 uppercase mono">
+                <th className="py-2.5 pr-3">Tháng</th>
+                <th className="py-2.5 pr-3">Đơn hàng</th>
+                <th className="py-2.5 pr-3">Doanh thu gộp</th>
+                <th className="py-2.5 pr-3">COGS + 3PL</th>
+                <th className="py-2.5 pr-3">Ngân sách Ads</th>
+                <th className="py-2.5 pr-3">Thuế, Sàn &amp; OPEX</th>
+                <th className="py-2.5 pr-3">EBITDA</th>
+                <th className="py-2.5 pr-3">Cashflow ròng</th>
+                <th className="py-2.5">Vốn lưu động cần</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 mono">
+              {rows.map((r) => (
+                <tr key={r.month} className="hover:bg-slate-50/80 transition-colors">
+                  <td className="py-2.5 pr-3 font-bold text-slate-900">{r.label}</td>
+                  <td className="py-2.5 pr-3">{r.orders.toLocaleString()}</td>
+                  <td className="py-2.5 pr-3 font-semibold text-slate-900">
+                    ${Math.round(r.grossRevenue).toLocaleString()}
+                  </td>
+                  <td className="py-2.5 pr-3 text-slate-600">
+                    ${Math.round(r.landedCogs).toLocaleString()}
+                  </td>
+                  <td className="py-2.5 pr-3 text-indigo-700">
+                    ${Math.round(r.adSpend).toLocaleString()}
+                  </td>
+                  <td className="py-2.5 pr-3 text-slate-600">
+                    ${Math.round(r.platformAndTax).toLocaleString()}
+                  </td>
+                  <td
+                    className={`py-2.5 pr-3 font-bold ${
+                      r.operatingProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                    }`}
+                  >
+                    ${Math.round(r.operatingProfit).toLocaleString()}
+                  </td>
+                  <td
+                    className={`py-2.5 pr-3 font-semibold ${
+                      r.netCashflow >= 0 ? 'text-teal-700' : 'text-rose-600'
+                    }`}
+                  >
+                    ${Math.round(r.netCashflow).toLocaleString()}
+                  </td>
+                  <td className="py-2.5 text-amber-700 font-semibold">
+                    ${Math.round(r.workingCapitalNeeded).toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
