@@ -9,7 +9,11 @@ interface ChartCanvasProps {
   ariaLabel?: string;
 }
 
-export function ChartCanvas({ config, className = 'h-64', ariaLabel }: ChartCanvasProps) {
+export function ChartCanvas({
+  config,
+  className = 'h-64',
+  ariaLabel,
+}: ChartCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const chartRef = useRef<Chart | null>(null);
 
@@ -23,8 +27,14 @@ export function ChartCanvas({ config, className = 'h-64', ariaLabel }: ChartCanv
     }
 
     chartRef.current = new Chart(canvas, config);
+    const finishForPrint = () => {
+      chartRef.current?.stop();
+      chartRef.current?.update('none');
+    };
+    window.addEventListener('beforeprint', finishForPrint);
 
     return () => {
+      window.removeEventListener('beforeprint', finishForPrint);
       if (chartRef.current) {
         chartRef.current.destroy();
         chartRef.current = null;

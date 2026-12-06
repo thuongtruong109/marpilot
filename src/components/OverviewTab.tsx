@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useMemo } from 'react';
 import type { ChartConfiguration } from 'chart.js';
@@ -355,9 +356,13 @@ export function OverviewTab({
                       {skus.length} SKU
                     </span>
                   </div>
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+                  <SectionTitle
+                    as="h3"
+                    icon="layers"
+                    className="text-xs sm:text-sm font-bold text-slate-900 leading-snug"
+                  >
                     {v.name}
-                  </h3>
+                  </SectionTitle>
                   <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
                     {v.note}
                   </p>
@@ -452,7 +457,11 @@ export function OverviewTab({
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 gap-2">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <SectionTitle
+              as="h2"
+              icon="layers"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
               Top SKU Ưu tiên Triển khai (
               <span className="text-teal-700">
                 {activeTier
@@ -460,7 +469,7 @@ export function OverviewTab({
                   : 'Theo giá gốc SKU'}
               </span>
               )
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
               Bấm &quot;P&amp;L&quot; trên từng sản phẩm để kiểm tra lãi ròng
               chi tiết trên mọi mức giá ($19.99, $49.99, $79.99, $99.99,

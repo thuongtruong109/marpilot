@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useState } from 'react';
 import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
@@ -65,10 +66,13 @@ export function FinanceWorkspace() {
       return;
     }
     if (
-      !(await setLedger((prev) => ({
-        ...prev,
-        entries: [entry, ...prev.entries],
-      })))
+      !(await setLedger(
+        (prev) => ({
+          ...prev,
+          entries: [entry, ...prev.entries],
+        }),
+        { optimistic: false }
+      ))
     )
       return;
     setAmount('');
@@ -78,7 +82,9 @@ export function FinanceWorkspace() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-bold">Financial Intelligence</h2>
+        <SectionTitle as="h2" icon="wallet" className="text-xl font-bold">
+          Financial Intelligence
+        </SectionTitle>
         <p className="mt-1 text-sm text-slate-600">
           Sổ thu chi theo dự án · USD · Người dùng nhập. Dữ liệu lưu trong trình
           duyệt này; xuất sao lưu ở Data & AI.
@@ -105,12 +111,15 @@ export function FinanceWorkspace() {
             className="workspace-button"
             onClick={async () => {
               if (
-                await setLedger((prev) => ({
-                  ...prev,
-                  entries: prev.entries.some((e) => e.id === deleted.id)
-                    ? prev.entries
-                    : [deleted, ...prev.entries],
-                }))
+                await setLedger(
+                  (prev) => ({
+                    ...prev,
+                    entries: prev.entries.some((e) => e.id === deleted.id)
+                      ? prev.entries
+                      : [deleted, ...prev.entries],
+                  }),
+                  { optimistic: false }
+                )
               )
                 setDeleted(null);
             }}
@@ -135,7 +144,9 @@ export function FinanceWorkspace() {
         ))}
       </div>
       <section className="enterprise-card p-5 rounded-2xl space-y-4">
-        <h3 className="text-sm font-bold">Ghi nhận giao dịch</h3>
+        <SectionTitle as="h3" icon="wallet" className="text-sm font-bold">
+          Ghi nhận giao dịch
+        </SectionTitle>
         <form
           aria-busy={storage.saving}
           onSubmit={addEntry}
@@ -356,17 +367,20 @@ export function FinanceWorkspace() {
                       onClick={async () => {
                         let removed: CashEntry | undefined;
                         if (
-                          (await setLedger((prev) => {
-                            removed = prev.entries.find(
-                              (item) => item.id === e.id
-                            );
-                            return {
-                              ...prev,
-                              entries: prev.entries.filter(
-                                (item) => item.id !== e.id
-                              ),
-                            };
-                          })) &&
+                          (await setLedger(
+                            (prev) => {
+                              removed = prev.entries.find(
+                                (item) => item.id === e.id
+                              );
+                              return {
+                                ...prev,
+                                entries: prev.entries.filter(
+                                  (item) => item.id !== e.id
+                                ),
+                              };
+                            },
+                            { optimistic: false }
+                          )) &&
                           removed
                         )
                           setDeleted(removed);
@@ -393,9 +407,9 @@ export function FinanceWorkspace() {
         </p>
       </section>
       <section className="enterprise-card p-5 rounded-2xl space-y-4">
-        <h3 className="font-bold text-sm">
+        <SectionTitle as="h3" icon="wallet" className="font-bold text-sm">
           Quản trị vốn · Mô phỏng khối lượng vị thế
-        </h3>
+        </SectionTitle>
         <p className="text-xs text-slate-500">
           Tính rủi ro theo điểm dừng và phí hai chiều, giới hạn giá trị vị thế
           bằng vốn hiện có. Chưa tính gap hoặc trượt giá; không đặt lệnh.

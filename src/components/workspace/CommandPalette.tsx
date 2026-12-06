@@ -64,18 +64,6 @@ export function CommandPalette({
   }
   return (
     <>
-      <button
-        className="workspace-button"
-        title="Ctrl/⌘ K"
-        onClick={() => {
-          setQuery('');
-          setIndex(0);
-          dialog.current?.showModal();
-          input.current?.focus();
-        }}
-      >
-        Lệnh nhanh <kbd className="ml-2 opacity-70">Ctrl K</kbd>
-      </button>
       <dialog
         ref={dialog}
         aria-label="Lệnh nhanh MarPilot"

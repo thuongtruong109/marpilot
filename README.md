@@ -56,19 +56,29 @@ Dự báo có tiền đầu kỳ, số dư cuối tháng, dự phòng giữ/gi�
 
 FX lấy phía client sau khi trang đã hiển thị. Chỉ nhận đủ năm tỷ giá dương hữu hạn, base USD và timestamp hợp lệ; nguồn chính cũ được thử tiếp nguồn phụ. Dữ liệu quá bảy ngày không mang nhãn live. Mất kết nối dùng tham chiếu có nhãn rõ.
 
-## Bật AI và triển khai
+## Kết nối AI
 
-Sao chép `.env.example` thành `.env.local`. Đặt API key, model thực sự được tài khoản nhà cung cấp cho phép, mật khẩu AI dài ít nhất 16 ký tự và khóa ký phiên ngẫu nhiên ít nhất 32 ký tự. Không commit các giá trị này. Trên production, cấu hình APP_URL đúng origin HTTPS và Upstash Redis REST URL/token. Nếu thiếu cấu hình an toàn hoặc không kiểm tra được quota, API từ chối yêu cầu. Không có Redis thì chỉ development/test mới dùng bộ đếm trong tiến trình.
+Trong **Cài đặt → Kết nối AI**, chọn Gemini, OpenAI, Anthropic hoặc Custom, nhập model được tài khoản cấp quyền và API key, rồi chọn **Kiểm tra & kết nối**. Trạng thái thành công chỉ xuất hiện khi provider trả lời thực sự. Với Custom, Base URL phải là HTTPS công khai, cổng 443 và hỗ trợ Chat Completions (ví dụ `/v1` hoặc endpoint đầy đủ `/v1/chat/completions`). Địa chỉ nội bộ, metadata và redirect bị chặn; địa chỉ DNS được kiểm tra và ghim cho request.
 
-Người dùng mở **Cài đặt / Data & AI → Quyền dùng AI** để đăng nhập. Phiên ký có thời hạn tám giờ, cookie HttpOnly/SameSite Strict và Secure trên production. API kiểm tra origin, giới hạn JSON 10 KB, thời gian đọc, trường đầu vào, output token, timeout nhà cung cấp và hạn mức chung: mặc định 5 yêu cầu/phút, 50/ngày, 2 đồng thời. Số lần đăng nhập giới hạn 10/phút. Hạn mức tính cho cả ứng dụng; ngày tính theo UTC. Cần đặt thêm ngân sách ở nhà cung cấp vì số yêu cầu không tương đương chi phí tiền cố định.
+Key nhập trên giao diện ưu tiên hơn cấu hình máy chủ. Các thao tác lấy SKU, phân tích lại và viết hook đều dùng kết nối đang chọn. Key chỉ giữ trong bộ nhớ của tab đang mở; tải lại trang cần kết nối lại. Không ghi key vào localStorage, workspace backup, URL hay log. Nút ngắt kết nối xóa key khỏi bộ nhớ. Model phải hỗ trợ tạo văn bản; custom endpoint cần tương thích payload Chat Completions và JSON theo yêu cầu.
 
-Đây là quyền sử dụng AI cho một chủ workspace; chưa phải tài khoản SaaS/RBAC. Đăng xuất xóa cookie ở trình duyệt đó; đổi `AI_SESSION_SECRET` thu hồi mọi phiên cũ. `/api/health` chỉ phản ánh tiến trình đang phục vụ, không xác minh Gemini/Redis. Phản hồi AI lỗi có mã yêu cầu để đối chiếu log metadata phía máy chủ, không trả chi tiết lỗi nhà cung cấp.
+Có thể tiếp tục cấu hình bằng `.env.local`: `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL` (chỉ Custom); Gemini vẫn nhận `GEMINI_API_KEY` và `GEMINI_MODEL` cũ. Khóa máy chủ dùng chung vẫn cần mật khẩu AI tối thiểu 16 ký tự, khóa phiên ngẫu nhiên ít nhất 32 ký tự và Redis trên production. Đăng nhập tại **Dùng cấu hình máy chủ (.env)**. Không commit secrets; production cần APP_URL đúng origin HTTPS. Phiên máy chủ tám giờ, cookie HttpOnly/SameSite Strict/Secure trên production; đổi `AI_SESSION_SECRET` thu hồi mọi phiên cũ.
 
-Trước khi phục vụ khách hàng production, cần cấp secrets/Redis thật, kiểm thử HTTPS/proxy/origin, gọi model được cấp quyền, xác minh quota khi nhiều instance, kiểm tra khả năng phục hồi backup ở thiết bị đích và theo dõi lỗi/chi phí. Bộ test hiện mock Gemini và Redis; chưa thay thế kiểm chứng tích hợp với dịch vụ thật hoặc thử tải production.
+API kiểm tra origin, JSON tối đa 10 KB, thời gian đọc, trường đầu vào, output token, timeout và giới hạn yêu cầu. Mặc định 5/phút, 50/ngày UTC, 2 đồng thời; kết nối cá nhân có hạn mức riêng theo key. Khi có Redis, mọi instance dùng bộ đếm chung; nếu Redis lỗi thì từ chối yêu cầu. Khi chưa có Redis, key cá nhân dùng bộ đếm hữu hạn trong từng tiến trình; hạn mức không cộng gộp giữa các instance. Khóa máy chủ dùng chung không dùng fallback này trên production. Đặt thêm ngân sách tại provider để giới hạn chi phí tiền thực tế.
+
+Đây chưa phải tài khoản SaaS/RBAC. `/api/health` chỉ xác nhận tiến trình phục vụ, không xác minh provider/Redis. Trước triển khai cần kiểm chứng provider/model được cấp quyền, HTTPS/proxy/origin, quota nhiều instance và khả năng phục hồi backup. Bộ test mock provider; chưa thay thế kiểm chứng tích hợp với dịch vụ thật.
+
+Giao thức tham khảo: [Gemini GenerateContent](https://ai.google.dev/api/generate-content), [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create), [Anthropic Messages](https://platform.claude.com/docs/en/api/messages/create).
+
+## Xuất PDF
+
+**Xuất PDF** tạo bản in từ giao diện hiện tại, giữ kích thước cột, font đã tải, theme và giá trị đang hiển thị. Canvas được chụp thành ảnh để giữ biểu đồ; vùng cuộn mở rộng trên giấy. Không còn ẩn mọi button nên tên SKU và nhãn của select được giữ lại. Panel chứa API key không được đưa vào bản in.
+
+Desktop dùng A3 ngang, mobile dùng A4 dọc; bản in nhiều trang có thể ngắt trang khác web. PDF phản ánh danh sách/trang dữ liệu hiện đang tải, không tự tải các trang phân trang khác. Chọn xuất toàn bộ các trang trong hộp thoại in và không thay đổi tỷ lệ/khổ giấy nếu muốn giữ bố cục mặc định. Kiểm thử Chromium có cả bản sáng Command Center và bản tối có biểu đồ.
 
 ## Trải nghiệm và kiến trúc
 
-Ctrl/⌘ K mở lệnh nhanh; phím mũi tên/Enter/Esc hoạt động trong palette và select. Hộp thoại giữ focus, khôi phục focus khi đóng; inspector trên mobile hiển thị như drawer. Deep link/back/forward giữ phân hệ; góc nhìn lưu đầy đủ bộ lọc và thứ tự. Phân hệ nặng được tải khi cần; có trạng thái tải và ranh giới lỗi với đường phục hồi dữ liệu.
+Ctrl/⌘ K mở bảng lệnh (không có nút Lệnh nhanh trên header); phím mũi tên/Enter/Esc hoạt động trong palette và select. Hộp thoại giữ focus, khôi phục focus khi đóng; inspector trên mobile hiển thị như drawer. Deep link/back/forward giữ phân hệ; góc nhìn lưu đầy đủ bộ lọc và thứ tự. Phân hệ nặng được tải khi cần; có trạng thái tải và ranh giới lỗi với đường phục hồi dữ liệu.
 
 - `src/lib/workspace-db.ts`: IndexedDB, transaction, thông báo giữa tab, điểm phục hồi.
 - `src/lib/workspace-schema.ts`, `workspace-validation.ts`, `validation.ts`: giới hạn và kiểm tra dữ liệu.

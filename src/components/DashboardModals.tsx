@@ -1,4 +1,6 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
+import { fetchAi } from '@/hooks/useAiConnection';
 import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { unitEconomics } from '@/lib/economics';
 
@@ -68,12 +70,14 @@ export function ReanalyzeModal({
             <span className="text-[11px] font-bold text-teal-700 mono uppercase">
               LIVE REFRESH ENGINE
             </span>
-            <h3
+            <SectionTitle
+              as="h3"
+              icon="settings"
               id="reanalyze-title"
               className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
             >
               Phân tích lại &amp; Cập nhật Dữ liệu Mới nhất
-            </h3>
+            </SectionTitle>
           </div>
           <button
             type="button"
@@ -245,12 +249,14 @@ export function PriceTierModal({
             <span className="text-[11px] font-bold text-teal-700 mono uppercase">
               CUSTOMER SEGMENT PRICING ENGINE
             </span>
-            <h3
+            <SectionTitle
+              as="h3"
+              icon="settings"
               id="tier-modal-title"
               className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
             >
               Quản lý &amp; Tùy chỉnh Mức giá theo Tệp Khách hàng
-            </h3>
+            </SectionTitle>
             <p className="text-xs text-slate-500 mt-0.5">
               Mặc định: $19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ — Bạn
               có thể chỉnh sửa trực tiếp hoặc thêm mức giá lớn hơn nữa.
@@ -579,7 +585,7 @@ export function UnitEconomicsModal({
     setHookLoading(true);
     setHookText('Đang nhờ AI phía máy chủ viết 3 Hook video 2 giây đầu...');
     try {
-      const res = await fetch('/api/ai', {
+      const res = await fetchAi({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -619,12 +625,14 @@ export function UnitEconomicsModal({
             <span className="text-[11px] font-bold text-teal-700 mono">
               {sku.category.toUpperCase()} · {region} · {sku.weightKg || 0.5}KG
             </span>
-            <h3
+            <SectionTitle
+              as="h3"
+              icon="product"
               id="modal-title"
               className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
             >
               {sku.name}
-            </h3>
+            </SectionTitle>
           </div>
           <button
             type="button"
@@ -981,12 +989,14 @@ export function CompareModal({
     >
       <div className="bg-white rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3 mb-4">
-          <h3
+          <SectionTitle
+            as="h3"
+            icon="settings"
             id="compare-title"
             className="text-base sm:text-lg font-bold text-slate-900"
           >
             So sánh Chuyên sâu các SKU đã chọn
-          </h3>
+          </SectionTitle>
           <button
             type="button"
             onClick={onClose}
@@ -1194,7 +1204,7 @@ export function AiStatusModal({
     setTesting(true);
     setResult(null);
     try {
-      const res = await fetch('/api/ai', {
+      const res = await fetchAi({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'test' }),
@@ -1233,12 +1243,14 @@ export function AiStatusModal({
             <span className="text-[11px] font-bold text-indigo-700 mono uppercase">
               SERVER-SIDE AI ENGINE
             </span>
-            <h3
+            <SectionTitle
+              as="h3"
+              icon="settings"
               id="ai-setup-title"
               className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
             >
               Trạng thái Kết nối AI phía Máy chủ
-            </h3>
+            </SectionTitle>
             <p className="text-xs text-slate-500 mt-0.5">
               Toàn bộ yêu cầu <strong>Phân tích lại</strong>,{' '}
               <strong>AI Lấy SKU mới</strong> và{' '}
@@ -1329,40 +1341,7 @@ export function SettingsModal({
   onChangeTheme,
   onClose,
 }: SettingsModalProps) {
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
-    null
-  );
-
   if (!open) return null;
-
-  async function runConnectionTest() {
-    setTesting(true);
-    setResult(null);
-    try {
-      const res = await fetch('/api/ai');
-      const data = (await res.json()) as {
-        configured?: boolean;
-        message?: string;
-      };
-      setResult({
-        ok: Boolean(data.configured),
-        message:
-          data.message ||
-          (data.configured
-            ? 'Cấu hình kiểm soát AI đã sẵn sàng. Đăng nhập quyền AI để gửi yêu cầu.'
-            : 'AI chưa đủ cấu hình khóa, mật khẩu, phiên hoặc hạn mức máy chủ.'),
-      });
-    } catch (err) {
-      setResult({
-        ok: false,
-        message:
-          err instanceof Error ? err.message : 'Không kiểm tra được kết nối.',
-      });
-    } finally {
-      setTesting(false);
-    }
-  }
 
   return (
     <div
@@ -1385,11 +1364,10 @@ export function SettingsModal({
                 id="settings-modal-title"
                 className="text-base font-bold text-slate-900"
               >
-                Cài đặt Hệ thống &amp; AI Engine
+                Cài đặt
               </h3>
               <p className="text-xs text-slate-500">
-                Giao diện, cấu hình AI Server-side &amp; đồng bộ tỷ giá trực
-                tuyến
+                Giao diện và kết nối nhà cung cấp AI
               </p>
             </div>
           </div>
@@ -1439,44 +1417,7 @@ export function SettingsModal({
           />
         </div>
 
-        {/* AI Config Section */}
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-3 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-900">
-              Cấu hình AI Engine (Gemini)
-            </span>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold mono border ${
-                aiConfigured
-                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-800 border-amber-200'
-              }`}
-            >
-              {aiConfigured ? 'CẤU HÌNH SẴN SÀNG' : 'AI ĐANG KHÓA'}
-            </span>
-          </div>
-          <AiAccessPanel />
-          {result && (
-            <div
-              className={`rounded-lg p-2.5 text-xs font-medium border ${
-                result.ok
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
-            >
-              {result.message}
-            </div>
-          )}
-          <button
-            type="button"
-            disabled={testing}
-            onClick={runConnectionTest}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-60 transition cursor-pointer"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            {testing ? 'Đang kiểm tra...' : 'Kiểm tra cấu hình AI'}
-          </button>
-        </div>
+        <AiAccessPanel />
 
         <div className="flex justify-end pt-2 border-t border-slate-200">
           <button

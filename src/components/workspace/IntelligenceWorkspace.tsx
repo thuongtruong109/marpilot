@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -183,9 +184,13 @@ export function IntelligenceWorkspace({
             <p className="text-[11px] font-bold tracking-widest text-teal-300 mono">
               MARPILOT · INTELLIGENCE WORKSPACE
             </p>
-            <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight">
+            <SectionTitle
+              as="h2"
+              icon="radar"
+              className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight"
+            >
               Từ cơ hội đến quyết định có căn cứ.
-            </h2>
+            </SectionTitle>
             <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
               Sản phẩm, lợi nhuận, nguồn dữ liệu và kế hoạch triển khai trong
               cùng một không gian. Bộ lọc toàn cục đang áp dụng cho {region}.
@@ -349,9 +354,13 @@ export function IntelligenceWorkspace({
           <div className="p-4 sm:px-5 border-b border-slate-200 shrink-0 flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-bold text-sm text-slate-900">
+                <SectionTitle
+                  as="h3"
+                  icon="radar"
+                  className="font-bold text-sm text-slate-900"
+                >
                   Opportunity Radar
-                </h3>
+                </SectionTitle>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 mono">
                   {visible.length} sản phẩm
                 </span>
@@ -490,9 +499,13 @@ export function IntelligenceWorkspace({
                 <p className="text-[10px] font-bold tracking-widest text-teal-700 mono uppercase">
                   PRODUCT INSPECTOR
                 </p>
-                <h3 className="mt-1 text-base sm:text-lg font-bold text-slate-900 leading-snug">
+                <SectionTitle
+                  as="h3"
+                  icon="product"
+                  className="mt-1 text-base sm:text-lg font-bold text-slate-900 leading-snug"
+                >
                   {selected.sku.name}
-                </h3>
+                </SectionTitle>
                 <div
                   className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${
                     selected.analysis.blocked
@@ -552,7 +565,9 @@ export function IntelligenceWorkspace({
                 className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
               >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
-                  <span>Điểm số & phương pháp</span>
+                  <SectionTitle as="span" icon="chart">
+                    Điểm số & phương pháp
+                  </SectionTitle>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
                 <div className="mt-3 space-y-2">
@@ -584,7 +599,9 @@ export function IntelligenceWorkspace({
                 className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
               >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
-                  <span>Nguồn dữ liệu</span>
+                  <SectionTitle as="span" icon="database">
+                    Nguồn dữ liệu
+                  </SectionTitle>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
                 <dl className="mt-3 space-y-2.5 text-xs">
@@ -642,9 +659,13 @@ export function IntelligenceWorkspace({
                 disabled={!reviewStorage.ready}
                 className="min-w-0 border-t border-slate-200 pt-4 space-y-3"
               >
-                <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                <SectionTitle
+                  as="h4"
+                  icon="shield"
+                  className="text-xs font-bold text-slate-900 uppercase tracking-wide"
+                >
                   Kiểm chứng & vòng đời triển khai
-                </h4>
+                </SectionTitle>
                 <p className="text-xs text-slate-600 leading-5">
                   {selected.sku.barrier}
                 </p>

@@ -75,7 +75,10 @@ export function useLocalWorkspace<T>(
     };
   }, [key, refresh]);
   const update = useCallback(
-    async (action: SetStateAction<T>): Promise<boolean> => {
+    async (
+      action: SetStateAction<T>,
+      options: { optimistic?: boolean } = {}
+    ): Promise<boolean> => {
       if (!loaded.current) {
         setError(
           'Dữ liệu chưa sẵn sàng hoặc cần phục hồi. Thay đổi chưa được lưu.'
@@ -89,16 +92,18 @@ export function useLocalWorkspace<T>(
       try {
         // Controlled inputs must reflect each keystroke synchronously. The same pure
         // updater is applied to the latest committed record inside the transaction.
-        const optimistic =
-          typeof action === 'function'
-            ? (action as (current: T) => T)(structuredClone(draft.current))
-            : action;
-        if (!validate(optimistic))
-          throw new Error(
-            'Thay đổi vượt giới hạn hoặc không hợp lệ. Dữ liệu trước đó vẫn được giữ.'
-          );
-        draft.current = optimistic;
-        setValue(optimistic);
+        if (options.optimistic !== false) {
+          const optimistic =
+            typeof action === 'function'
+              ? (action as (current: T) => T)(structuredClone(draft.current))
+              : action;
+          if (!validate(optimistic))
+            throw new Error(
+              'Thay đổi vượt giới hạn hoặc không hợp lệ. Dữ liệu trước đó vẫn được giữ.'
+            );
+          draft.current = optimistic;
+          setValue(optimistic);
+        }
         const next = await mutateWorkspace(
           key,
           initial.current,

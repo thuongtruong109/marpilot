@@ -158,7 +158,7 @@ export function CustomSelect<T extends string = string>({
           );
           setOpen((previous) => !previous);
         }}
-        className={`w-full inline-flex items-center justify-between gap-2 rounded-xl border font-semibold transition cursor-pointer select-none ${triggerStyles} ${padStyles}`}
+        className={`control-trigger w-full inline-flex items-center justify-between gap-2 rounded-xl border font-semibold transition cursor-pointer select-none ${triggerStyles} ${padStyles}`}
       >
         <span className="inline-flex items-center gap-1.5 truncate">
           {icon}

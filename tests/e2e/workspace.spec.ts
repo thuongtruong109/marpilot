@@ -383,3 +383,254 @@ test('rapid review typing persists without losing characters; simulated products
   await page.goto('/?tab=workspace&region=EU');
   await expect(note).toHaveValue('');
 });
+
+test('shared controls align and section headings have icons without persistent storage notices or a quick-command button', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: 'Opportunity Radar' })
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /Lệnh nhanh/ })).toHaveCount(0);
+  await expect(
+    page.getByText(
+      'Đã lưu trên thiết bị · đồng bộ giữa các tab cùng trình duyệt'
+    )
+  ).toHaveCount(0);
+  const controls = [
+    page.getByRole('textbox', { name: 'Tìm trong workspace' }),
+    page.getByRole('button', { name: 'Lọc trạng thái workspace' }),
+    page.getByRole('button', { name: 'Sắp xếp cơ hội' }),
+    page.getByRole('textbox', { name: 'Tên góc nhìn' }),
+    page.getByRole('button', { name: 'Lưu góc nhìn', exact: true }),
+  ];
+  for (const control of controls)
+    expect((await control.boundingBox())!.height).toBe(36);
+  for (const tab of [
+    'workspace',
+    'overview',
+    'finance',
+    'marketing',
+    'analytics',
+    'forecast',
+    'mmo',
+    'automation',
+    'supply',
+    'tax',
+    'playbook',
+    'sync',
+  ]) {
+    await page.goto(`/?tab=${tab}`);
+    await expect(page.locator('main')).not.toContainText('Đang mở phân hệ…');
+    for (const heading of await page
+      .locator('main h2, main h3, main h4')
+      .all()) {
+      if (await heading.isVisible())
+        await expect(heading.locator('svg')).toHaveCount(1);
+    }
+  }
+});
+
+test('settings connects a personal provider and every subsequent AI action uses it without persisting the key', async ({
+  page,
+}) => {
+  const calls: Record<string, any>[] = [];
+  const key = 'test-browser-key-only';
+  await page.route('**/api/ai', async (route) => {
+    const data = route.request().postDataJSON();
+    calls.push(data);
+    await route.fulfill({
+      json:
+        data.action === 'test'
+          ? { ok: true, text: 'OK', model: data.connection.model }
+          : { items: [], text: 'Hooks generated' },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Cài đặt', exact: true }).click();
+  const settings = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
+  await expect(
+    settings.getByText(/AI đang khóa|Quyền này kiểm soát/)
+  ).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Provider AI' }).click();
+  await page.getByRole('option', { name: 'OpenAI', exact: true }).click();
+  await settings.getByRole('textbox', { name: 'Model AI' }).fill('test-model');
+  await settings.getByLabel('API key AI', { exact: true }).fill(key);
+  await settings
+    .getByRole('button', { name: 'Kiểm tra & kết nối', exact: true })
+    .click();
+  await expect(settings.getByText('Đã kết nối', { exact: true })).toBeVisible();
+  await expect(settings.getByLabel('API key AI', { exact: true })).toHaveValue(
+    ''
+  );
+  await settings.getByRole('button', { name: 'Xong', exact: true }).click();
+  await page.getByRole('button', { name: 'Chọn phân hệ hiển thị' }).click();
+  await page.getByRole('option', { name: 'Data & AI', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: /Yêu cầu AI tìm thêm/ })
+    .fill('Test provider propagation');
+  await page.getByRole('button', { name: 'Gọi AI lấy SKU' }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(
+    calls.every(
+      (call) =>
+        call.connection.provider === 'openai' &&
+        call.connection.apiKey === key &&
+        call.connection.model === 'test-model'
+    )
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      JSON.stringify({
+        local: { ...localStorage },
+        session: { ...sessionStorage },
+      })
+    )
+  ).not.toContain(key);
+  await page.getByRole('button', { name: 'Cài đặt', exact: true }).click();
+  await expect(settings.getByText('Đã kết nối', { exact: true })).toBeVisible();
+  await settings.getByRole('button', { name: 'Ngắt kết nối' }).click();
+  await expect(settings.getByText('Đã kết nối', { exact: true })).toHaveCount(
+    0
+  );
+  await settings.getByRole('button', { name: 'Xong' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Gọi AI lấy SKU' })
+  ).toBeDisabled();
+});
+
+test('custom provider requires HTTPS and failed connection does not enable AI', async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route('**/api/ai', async (route) => {
+    calls++;
+    await route.fulfill({
+      status: 502,
+      json: { error: 'Provider từ chối API key hoặc quyền dùng model.' },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Cài đặt', exact: true }).click();
+  const modal = page.getByRole('dialog', { name: 'Cài đặt', exact: true });
+  await modal.getByRole('button', { name: 'Provider AI' }).click();
+  await page
+    .getByRole('option', { name: 'Custom · OpenAI compatible', exact: true })
+    .click();
+  await modal
+    .getByRole('textbox', { name: 'Base URL AI' })
+    .fill('http://localhost/v1');
+  await modal.getByRole('textbox', { name: 'Model AI' }).fill('test-model');
+  await modal.getByLabel('API key AI', { exact: true }).fill('invalid-key');
+  await modal.getByRole('button', { name: 'Kiểm tra & kết nối' }).click();
+  await expect(modal.getByRole('alert')).toContainText('HTTPS');
+  expect(calls).toBe(0);
+  await modal
+    .getByRole('textbox', { name: 'Base URL AI' })
+    .fill('https://custom.example/v1');
+  await modal.getByRole('button', { name: 'Kiểm tra & kết nối' }).click();
+  await expect(modal.getByRole('alert')).toContainText('API key');
+  await expect(modal.getByText('Đã kết nối', { exact: true })).toHaveCount(0);
+});
+
+for (const [tab, theme] of [
+  ['workspace', 'light'],
+  ['overview', 'dark'],
+] as const) {
+  test(`PDF preserves ${theme} ${tab} typography, product labels and chart images`, async ({
+    page,
+    context,
+  }) => {
+    await context.addInitScript(() => {
+      window.print = () => {};
+    });
+    if (theme === 'dark')
+      await page.addInitScript(() =>
+        localStorage.setItem('mmo_theme_2026', 'dark')
+      );
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/?tab=${tab}`);
+    await expect(page.locator('main h2').first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    if (tab === 'overview')
+      await expect
+        .poll(() => page.locator('canvas').count())
+        .toBeGreaterThan(0);
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+    await page.screenshot({
+      path: `test-results/pdf/${tab}-web.png`,
+      fullPage: true,
+    });
+    const heading = await page
+      .locator('main h2')
+      .first()
+      .evaluate((el) => ({
+        text: el.textContent,
+        font: getComputedStyle(el).fontFamily,
+        color: getComputedStyle(el).color,
+      }));
+    const image =
+      tab === 'overview'
+        ? await page
+            .locator('canvas')
+            .first()
+            .evaluate((el) => (el as HTMLCanvasElement).toDataURL('image/png'))
+        : null;
+    await page.getByRole('button', { name: 'Xuất PDF', exact: true }).click();
+    const iframe = page.locator('iframe[data-pdf-preview]');
+    await expect(iframe).toHaveCount(1);
+    const frame = await (await iframe.elementHandle())!.contentFrame();
+    await expect(frame!.locator('main h2').first()).toBeVisible();
+    expect(
+      await frame!
+        .locator('main h2')
+        .first()
+        .evaluate((el) => ({
+          text: el.textContent,
+          font: getComputedStyle(el).fontFamily,
+          color: getComputedStyle(el).color,
+        }))
+    ).toEqual(heading);
+    if (image)
+      expect(
+        (await frame!
+          .locator('img[data-chart-image]')
+          .first()
+          .getAttribute('src')) === image
+      ).toBe(true);
+    if (tab === 'workspace')
+      await expect(
+        frame!.getByRole('heading', { name: 'Opportunity Radar' })
+      ).toBeVisible();
+    const printPage = await context.newPage();
+    try {
+      await printPage.setViewportSize({ width: 1440, height: 1000 });
+      // Preserve the app origin so self-hosted fonts pass CORS, just like the print iframe.
+      await printPage.goto('http://127.0.0.1:3102/api/health');
+      await printPage.setContent(await frame!.content(), {
+        waitUntil: 'networkidle',
+      });
+      await printPage.evaluate(() => document.fonts.ready);
+      expect(
+        await printPage
+          .locator('main h2')
+          .first()
+          .evaluate((el) => {
+            const style = getComputedStyle(el);
+            return document.fonts.check(
+              `${style.fontSize} ${style.fontFamily}`
+            );
+          })
+      ).toBe(true);
+      const output = await printPage.pdf({
+        path: `test-results/pdf/${tab}.pdf`,
+        preferCSSPageSize: true,
+        printBackground: true,
+      });
+      expect(output.subarray(0, 4).toString()).toBe('%PDF');
+      expect(output.length).toBeGreaterThan(10000);
+    } finally {
+      await printPage.close();
+    }
+  });
+}

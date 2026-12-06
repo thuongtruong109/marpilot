@@ -4,12 +4,13 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { environmentAiConnection } from './ai-environment';
 
 export const AI_COOKIE = 'marpilot_ai_session';
 const SESSION_SECONDS = 8 * 3600;
 export function aiConfiguration(env = process.env) {
   const credentials =
-    !!env.GEMINI_API_KEY &&
+    !!environmentAiConnection(env) &&
     (env.AI_ACCESS_PASSWORD?.length ?? 0) >= 16 &&
     (env.AI_ACCESS_PASSWORD?.length ?? 0) <= 256 &&
     (env.AI_SESSION_SECRET?.length ?? 0) >= 32;

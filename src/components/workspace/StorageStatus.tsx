@@ -8,8 +8,6 @@ import {
 
 export function StorageStatus({
   error,
-  ready = true,
-  saving = false,
   onRetry,
 }: {
   error?: string;
@@ -17,36 +15,27 @@ export function StorageStatus({
   saving?: boolean;
   onRetry?: () => void;
 }) {
-  if (!error && ready && !saving)
-    return (
-      <p role="status" className="text-[11px] text-slate-500">
-        Đã lưu trên thiết bị · đồng bộ giữa các tab cùng trình duyệt
-      </p>
-    );
+  if (!error) return null;
   return (
     <div
-      role={error ? 'alert' : 'status'}
-      className={`rounded-xl border p-3 text-xs ${error ? 'border-rose-200 text-rose-700 bg-rose-50' : 'border-slate-200 text-slate-500'}`}
+      role="alert"
+      data-print-exclude
+      className="rounded-xl border border-rose-200 text-rose-700 bg-rose-50 p-3 text-xs"
     >
-      <p>
-        {error ||
-          (ready ? 'Đang lưu thay đổi…' : 'Đang mở dữ liệu trên thiết bị…')}
-      </p>
-      {error && (
-        <button
-          type="button"
-          className="mt-2 underline font-semibold"
-          onClick={async () =>
-            downloadFile(
-              'marpilot-raw-recovery.json',
-              JSON.stringify(await exportRawRecovery(), null, 2)
-            )
-          }
-        >
-          Xuất dữ liệu gốc để phục hồi
-        </button>
-      )}
-      {error && onRetry && (
+      <p>{error}</p>
+      <button
+        type="button"
+        className="mt-2 underline font-semibold"
+        onClick={async () =>
+          downloadFile(
+            'marpilot-raw-recovery.json',
+            JSON.stringify(await exportRawRecovery(), null, 2)
+          )
+        }
+      >
+        Xuất dữ liệu gốc để phục hồi
+      </button>
+      {onRetry && (
         <button type="button" className="ml-3 underline" onClick={onRetry}>
           Thử đọc lại
         </button>

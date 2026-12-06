@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
@@ -191,9 +192,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <SectionTitle
+              as="h2"
+              icon="marketing"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
               Chuỗi Chi phí Toàn Phễu TMĐT 2026 (Full-Funnel Cost Chain)
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
               Các mức tham khảo trong danh mục mẫu; chưa đối chiếu phương pháp
               và dữ liệu gốc.
@@ -277,9 +282,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
       {/* ROAS vs CPA Chart + Break-Even Calculator */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900">
+          <SectionTitle
+            as="h2"
+            icon="marketing"
+            className="text-sm sm:text-base font-bold text-slate-900"
+          >
             So sánh Hiệu quả Kênh Ads TMĐT 2026 (ROAS vs CPA)
-          </h2>
+          </SectionTitle>
           <p className="text-xs text-slate-500 mb-3">
             Nguồn: Triple Whale (Aug 2025–Jul 2026), Benchmarketing,
             AdAdvisor/WordStream (Oct 2026)
@@ -293,9 +302,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <SectionTitle
+              as="h2"
+              icon="marketing"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
               Máy tính Break-Even CPA &amp; ROAS Nhanh (Media Buyer)
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500 mt-0.5">
               Kiểm tra ngay ngưỡng tắt/scale camp theo từng mức AOV
             </p>
@@ -403,9 +416,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
 
       {/* 7-Channel Ad Benchmark Table */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
-        <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-3">
+        <SectionTitle
+          as="h2"
+          icon="marketing"
+          className="text-sm sm:text-base font-bold text-slate-900 mb-3"
+        >
           Bảng Chuẩn Chỉ số 7 Kênh &amp; Định dạng Quảng cáo TMĐT 2026
-        </h2>
+        </SectionTitle>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead>
@@ -445,9 +462,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 mono">
               MEDIA MIX MODELING
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+            <SectionTitle
+              as="h2"
+              icon="marketing"
+              className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+            >
               Phân bổ Ngân sách Đa kênh &amp; Mô phỏng Blended MER
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
               Cân bằng tỷ trọng giữa các kênh kéo chuyển đổi nhanh (TikTok Shop)
               và kênh nuôi phễu bền vững (Meta / Google PMax)
@@ -533,9 +554,13 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 mono">
               CREATIVE VELOCITY 2026
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+            <SectionTitle
+              as="h2"
+              icon="marketing"
+              className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+            >
               Ma trận Định dạng Creative &amp; Chỉ số Chuẩn (Thumbstop / CTR)
-            </h2>
+            </SectionTitle>
           </div>
           <div className="space-y-2.5">
             {CREATIVE_BENCHMARKS.map((c) => (

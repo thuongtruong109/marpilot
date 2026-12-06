@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useMemo, useState } from 'react';
 import type { ChartConfiguration } from 'chart.js';
@@ -114,7 +115,9 @@ export function AnalyticsTab({
           },
         },
         scales: {
-          x: { title: { display: true, text: 'Biên đóng góp sau Thuế & Ads (%)' } },
+          x: {
+            title: { display: true, text: 'Biên đóng góp sau Thuế & Ads (%)' },
+          },
           y: {
             min: 65,
             max: 102,
@@ -168,7 +171,10 @@ export function AnalyticsTab({
           },
         },
         plugins: {
-          legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+          legend: {
+            position: 'bottom',
+            labels: { boxWidth: 12, font: { size: 11 } },
+          },
         },
       },
     };
@@ -185,11 +191,17 @@ export function AnalyticsTab({
             <span className="text-[11px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 mono">
               DATA ANALYST · PORTFOLIO MATRIX
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
-              Ma trận Cơ hội Ngách hàng: Biên đóng góp (%) vs Điểm nhu cầu Mùa vụ
-            </h2>
+            <SectionTitle
+              as="h2"
+              icon="chart"
+              className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+            >
+              Ma trận Cơ hội Ngách hàng: Biên đóng góp (%) vs Điểm nhu cầu Mùa
+              vụ
+            </SectionTitle>
             <p className="text-xs text-slate-500">
-              Kích thước bong bóng = Giá bán (AOV) · Màu sắc = Mức cạnh tranh. Vùng góc trên bên phải là &quot;Sweet Spot&quot; ưu tiên scale.
+              Kích thước bong bóng = Giá bán (AOV) · Màu sắc = Mức cạnh tranh.
+              Vùng góc trên bên phải là &quot;Sweet Spot&quot; ưu tiên scale.
             </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-medium shrink-0">
@@ -197,7 +209,8 @@ export function AnalyticsTab({
               <span className="w-2.5 h-2.5 rounded-full bg-teal-600" /> Thấp
             </span>
             <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" /> Trung bình
+              <span className="w-2.5 h-2.5 rounded-full bg-indigo-600" /> Trung
+              bình
             </span>
             <span className="flex items-center gap-1">
               <span className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Cao
@@ -218,17 +231,25 @@ export function AnalyticsTab({
             <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 mono">
               BA / GROWTH · LTV:CAC SIMULATOR
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+            <SectionTitle
+              as="h2"
+              icon="chart"
+              className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+            >
               Mô phỏng LTV:CAC &amp; Thời gian hoàn vốn (Payback)
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
-              Chuẩn DTC khỏe mạnh 2026: Margin-Adjusted LTV:CAC ≥ 3:1 &amp; Payback &lt; 6–12 tháng.
+              Chuẩn DTC khỏe mạnh 2026: Margin-Adjusted LTV:CAC ≥ 3:1 &amp;
+              Payback &lt; 6–12 tháng.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <div>
-              <label htmlFor="sim-aov" className="block font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="sim-aov"
+                className="block font-semibold text-slate-600 mb-1"
+              >
                 AOV ban đầu ($)
               </label>
               <input
@@ -242,7 +263,10 @@ export function AnalyticsTab({
               />
             </div>
             <div>
-              <label htmlFor="sim-gm" className="block font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="sim-gm"
+                className="block font-semibold text-slate-600 mb-1"
+              >
                 Biên gộp Gross Margin (%)
               </label>
               <input
@@ -257,7 +281,10 @@ export function AnalyticsTab({
               />
             </div>
             <div>
-              <label htmlFor="sim-cac" className="block font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="sim-cac"
+                className="block font-semibold text-slate-600 mb-1"
+              >
                 Chi phí CAC ($ / khách)
               </label>
               <input
@@ -271,7 +298,10 @@ export function AnalyticsTab({
               />
             </div>
             <div>
-              <label htmlFor="sim-freq" className="block font-semibold text-slate-600 mb-1">
+              <label
+                htmlFor="sim-freq"
+                className="block font-semibold text-slate-600 mb-1"
+              >
                 Số đơn / năm / khách
               </label>
               <input
@@ -308,7 +338,9 @@ export function AnalyticsTab({
                 onChange={setUseBundle}
                 label="Bán Combo / Bundle"
               />
-              <span className="mono text-xs font-semibold text-teal-700">+20% AOV</span>
+              <span className="mono text-xs font-semibold text-teal-700">
+                +20% AOV
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
               <CustomSwitch
@@ -316,7 +348,9 @@ export function AnalyticsTab({
                 onChange={setUseFreeShip}
                 label="Ngưỡng Free Ship (+18% AOV)"
               />
-              <span className="mono text-xs font-semibold text-teal-700">+15% AOV</span>
+              <span className="mono text-xs font-semibold text-teal-700">
+                +15% AOV
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
               <CustomSwitch
@@ -324,7 +358,9 @@ export function AnalyticsTab({
                 onChange={setUseRetention}
                 label="Chuỗi Email/SMS 30 ngày"
               />
-              <span className="mono text-xs font-semibold text-teal-700">+25% Tái mua</span>
+              <span className="mono text-xs font-semibold text-teal-700">
+                +25% Tái mua
+              </span>
             </div>
           </div>
         </div>
@@ -338,7 +374,9 @@ export function AnalyticsTab({
               </div>
             </div>
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-              <div className="text-[11px] text-slate-500">LTV (Theo Lãi gộp)</div>
+              <div className="text-[11px] text-slate-500">
+                LTV (Theo Lãi gộp)
+              </div>
               <div className="text-base font-extrabold text-teal-700 mono mt-0.5">
                 ${ltvGross.toFixed(2)}
               </div>
@@ -362,20 +400,21 @@ export function AnalyticsTab({
               ratio >= 3
                 ? 'bg-teal-50 text-teal-900 border-teal-200'
                 : ratio >= 1.5
-                ? 'bg-amber-50 text-amber-900 border-amber-200'
-                : 'bg-rose-50 text-rose-900 border-rose-200'
+                  ? 'bg-amber-50 text-amber-900 border-amber-200'
+                  : 'bg-rose-50 text-rose-900 border-rose-200'
             }`}
           >
             {ratio >= 3
               ? `KHỎE MẠNH (${ratio.toFixed(2)}:1): Đạt chuẩn DTC ≥ 3:1. Hoàn vốn CAC sau ${paybackMonths.toFixed(1)} tháng — đủ dư địa scale ngân sách Ads.`
               : ratio >= 1.5
-              ? `TRUNG BÌNH (${ratio.toFixed(2)}:1): Hãy bật thêm đòn bẩy Combo (+20% AOV) hoặc nâng tệp giá lên $79.99+ để vượt 3:1.`
-              : `RỦI RO CẤU TRÚC (${ratio.toFixed(2)}:1): Chi phí CAC quá cao so với lợi nhuận gộp. Cần giảm CAC hoặc tăng AOV ngay.`}
+                ? `TRUNG BÌNH (${ratio.toFixed(2)}:1): Hãy bật thêm đòn bẩy Combo (+20% AOV) hoặc nâng tệp giá lên $79.99+ để vượt 3:1.`
+                : `RỦI RO CẤU TRÚC (${ratio.toFixed(2)}:1): Chi phí CAC quá cao so với lợi nhuận gộp. Cần giảm CAC hoặc tăng AOV ngay.`}
           </div>
 
           <div>
             <div className="text-xs font-bold text-slate-800 mb-2">
-              Biểu đồ Lợi nhuận gộp Tích lũy 12 tháng trên 100 khách hàng mới (so với Tổng CAC)
+              Biểu đồ Lợi nhuận gộp Tích lũy 12 tháng trên 100 khách hàng mới
+              (so với Tổng CAC)
             </div>
             <ChartCanvas
               config={cohortChartConfig}
@@ -390,11 +429,18 @@ export function AnalyticsTab({
       <div className="bg-white rounded-2xl border border-slate-200 p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              Bảng Phân tích Độ nhạy Biên đóng góp theo Mức giá Tệp khách hàng (Khu vực {reg.name})
-            </h2>
+            <SectionTitle
+              as="h2"
+              icon="chart"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
+              Bảng Phân tích Độ nhạy Biên đóng góp theo Mức giá Tệp khách hàng
+              (Khu vực {reg.name})
+            </SectionTitle>
             <p className="text-xs text-slate-500">
-              Tự động cập nhật theo toàn bộ các mức giá bạn đã thiết lập ($19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ và các mức bạn thêm mới).
+              Tự động cập nhật theo toàn bộ các mức giá bạn đã thiết lập
+              ($19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ và các mức bạn
+              thêm mới).
             </p>
           </div>
         </div>
@@ -427,13 +473,14 @@ export function AnalyticsTab({
                     </td>
                     {adsLevels.map((ads) => {
                       const fees = cogs * 0.12 + aov * ((12 + 5 + ads) / 100);
-                      const margin = ((aov - cogs - fulfill - fees) / aov) * 100;
+                      const margin =
+                        ((aov - cogs - fulfill - fees) / aov) * 100;
                       const cls =
                         margin >= 18
                           ? 'bg-emerald-50 text-emerald-800 font-bold'
                           : margin >= 5
-                          ? 'bg-amber-50 text-amber-800 font-semibold'
-                          : 'bg-rose-50 text-rose-700 font-bold';
+                            ? 'bg-amber-50 text-amber-800 font-semibold'
+                            : 'bg-rose-50 text-rose-700 font-bold';
                       return (
                         <td key={ads} className={`py-2.5 px-3 ${cls}`}>
                           {margin.toFixed(1)}%
@@ -454,11 +501,16 @@ export function AnalyticsTab({
           <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-50 text-rose-800 border border-rose-200 mono">
             STRESS TEST · DOWNSIDE PROTECTION
           </span>
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+          <SectionTitle
+            as="h2"
+            icon="chart"
+            className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+          >
             Kiểm thử Sức bền Danh mục ({filteredSkus.length} SKU tại {reg.name})
-          </h2>
+          </SectionTitle>
           <p className="text-xs text-slate-500">
-            Mô phỏng biên đóng góp trung bình khi thị trường gặp biến động xấu (CPM Q4 tăng, Thuế tăng, Tỷ lệ hoàn tăng)
+            Mô phỏng biên đóng góp trung bình khi thị trường gặp biến động xấu
+            (CPM Q4 tăng, Thuế tăng, Tỷ lệ hoàn tăng)
           </p>
         </div>
 
@@ -498,9 +550,14 @@ export function AnalyticsTab({
             }).length;
 
             return (
-              <div key={sc.title} className={`rounded-xl border p-4 ${sc.tone}`}>
+              <div
+                key={sc.title}
+                className={`rounded-xl border p-4 ${sc.tone}`}
+              >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className="text-xs font-bold text-slate-900">{sc.title}</span>
+                  <span className="text-xs font-bold text-slate-900">
+                    {sc.title}
+                  </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white border border-slate-200 mono">
                     {sc.badge}
                   </span>
@@ -510,8 +567,8 @@ export function AnalyticsTab({
                     avgMargin >= 15
                       ? 'text-emerald-700'
                       : avgMargin >= 8
-                      ? 'text-amber-700'
-                      : 'text-rose-700'
+                        ? 'text-amber-700'
+                        : 'text-rose-700'
                   }`}
                 >
                   {avgMargin.toFixed(1)}%

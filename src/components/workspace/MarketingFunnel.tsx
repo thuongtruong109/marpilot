@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useState } from 'react';
 import type { ImportedAdsSummary } from '@/types/mmo';
@@ -58,7 +59,9 @@ export function MarketingFunnel({
   return (
     <section className="enterprise-card rounded-2xl p-5 space-y-4">
       <div>
-        <h2 className="font-bold text-base">Marketing Funnel Analyzer</h2>
+        <SectionTitle as="h2" icon="marketing" className="font-bold text-base">
+          Marketing Funnel Analyzer
+        </SectionTitle>
         <p className="mt-1 text-xs text-slate-500">
           {imported
             ? `Người dùng nhập · ${imported.source} · ${imported.importedAt ?? 'Chưa ghi thời điểm'}`

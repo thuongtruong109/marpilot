@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useEffect, useState } from 'react';
 import { CustomCheckbox, CustomSelect } from '@/components/ui/CustomControls';
@@ -65,7 +66,9 @@ export function AutomationWorkspace({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="font-bold text-xl">Automation & Action Center</h2>
+        <SectionTitle as="h2" icon="bot" className="font-bold text-xl">
+          Automation & Action Center
+        </SectionTitle>
         <p className="text-sm text-slate-600 mt-1">
           Quy tắc kiểm tra nội bộ, chạy thủ công trên danh mục đang lọc. Chưa có
           scheduler hoặc gửi thông báo bên ngoài.
@@ -92,7 +95,9 @@ export function AutomationWorkspace({
       </div>
       <section className="enterprise-card rounded-2xl p-5 space-y-4">
         <div className="flex gap-3 justify-between items-center">
-          <h3 className="text-sm font-bold">Điều kiện cảnh báo</h3>
+          <SectionTitle as="h3" icon="bot" className="text-sm font-bold">
+            Điều kiện cảnh báo
+          </SectionTitle>
           <button
             className="workspace-button"
             disabled={rules.length >= 50}
@@ -216,7 +221,9 @@ export function AutomationWorkspace({
       <section className="enterprise-card rounded-2xl p-5">
         <div className="flex justify-between gap-3 items-start">
           <div>
-            <h3 className="text-sm font-bold">Kết quả kiểm tra</h3>
+            <SectionTitle as="h3" icon="bot" className="text-sm font-bold">
+              Kết quả kiểm tra
+            </SectionTitle>
             <p className="text-xs text-slate-500 mt-1">
               {run
                 ? `Ảnh chụp tại ${run.time} · ${run.scope} · ${run.results.length} điều kiện khớp`

@@ -1,4 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { environmentAiConnection } from '@/lib/server/ai-environment';
+import { randomUUID, createHash } from 'node:crypto';
+import { parseAiConnection, type AiConnection } from '@/lib/ai-connection';
+import { generateAiContent } from '@/lib/server/ai-provider';
 import {
   AI_COOKIE,
   aiConfiguration,
@@ -11,33 +14,16 @@ import {
   RequestError,
 } from '@/lib/server/request-json';
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import { CATEGORIES } from '@/lib/market-data';
 
 export const runtime = 'nodejs';
 const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
 
-function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      timeout: 30000,
-      retryOptions: { attempts: 1 },
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
-
 export async function GET() {
   return NextResponse.json({
     configured: aiConfiguration().enabled,
-    model: MODEL_NAME,
+    model: environmentAiConnection()?.model ?? MODEL_NAME,
     mode: 'server-side',
   });
 }
@@ -111,26 +97,44 @@ export async function POST(request: NextRequest) {
       Number(body.price) > 1e9)
   )
     return reply({ error: 'Giá không hợp lệ.' }, { status: 400 });
-  if (!aiConfiguration().enabled)
-    return reply(
-      {
-        error:
-          'AI chưa được bật an toàn: cần khóa, mật khẩu truy cập, khóa phiên và hạn mức máy chủ.',
-      },
-      { status: 503 }
-    );
-  if (
-    !verifyAiSession(
-      request.cookies.get(AI_COOKIE)?.value,
-      process.env.AI_SESSION_SECRET
+  let connection: AiConnection | null;
+  const personal = Object.hasOwn(body, 'connection');
+  if (personal) {
+    try {
+      connection = parseAiConnection(body.connection);
+    } catch (error) {
+      return reply(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : 'Cấu hình AI không hợp lệ.',
+        },
+        { status: 400 }
+      );
+    }
+  } else {
+    if (!aiConfiguration().enabled)
+      return reply(
+        { error: 'Chưa có kết nối AI. Mở Cài đặt để kết nối provider.' },
+        { status: 503 }
+      );
+    if (
+      !verifyAiSession(
+        request.cookies.get(AI_COOKIE)?.value,
+        process.env.AI_SESSION_SECRET
+      )
     )
-  )
-    return reply(
-      { error: 'Đăng nhập quyền dùng AI trong Cài đặt trước khi tiếp tục.' },
-      { status: 401 }
-    );
-  const ai = getGeminiClient();
-  if (!ai) return reply({ error: 'AI chưa được cấu hình.' }, { status: 503 });
+      return reply(
+        { error: 'Đăng nhập AI máy chủ trong Cài đặt trước khi tiếp tục.' },
+        { status: 401 }
+      );
+    connection = environmentAiConnection();
+  }
+  if (!connection)
+    return reply({ error: 'Chưa có kết nối AI.' }, { status: 503 });
+  const generate = (parameters: Parameters<typeof generateAiContent>[1]) =>
+    generateAiContent(connection!, parameters);
   let release: (() => Promise<void>) | undefined;
 
   const validCategories = CATEGORIES.filter((c) => c.id !== 'all').map(
@@ -138,27 +142,36 @@ export async function POST(request: NextRequest) {
   );
 
   try {
-    release = await reserveAiCall();
+    release = await reserveAiCall(
+      Date.now(),
+      personal
+        ? createHash('sha256')
+            .update(`${connection.provider}:${connection.apiKey}`)
+            .digest('hex')
+        : 'server',
+      personal
+    );
     if (action === 'test') {
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generate({
+        model: connection.model,
         contents: 'Trả lời đúng 2 từ: OK 2026',
         config: { maxOutputTokens: 32 },
       });
+      if (!response.text.trim()) throw new Error('Empty provider response');
       return reply({
         ok: true,
-        text: (response.text || 'OK 2026').trim(),
-        model: MODEL_NAME,
+        text: response.text.trim(),
+        model: connection.model,
       });
     }
 
     if (action === 'ad_hooks') {
       const skuTitle = String(body.skuTitle || '').slice(0, 200);
-      const price = String(body.price || '49.99').slice(0, 20);
+      const price = String(body.price ?? '49.99').slice(0, 20);
       const region = String(body.region || 'US').slice(0, 10);
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generate({
+        model: connection.model,
         config: { maxOutputTokens: 1500 },
         contents: `Viết 3 hook video TikTok/Meta Ads ngắn gọn (2 giây đầu, phong cách UGC tự nhiên) bằng tiếng Anh kèm dịch tiếng Việt cho sản phẩm dropshipping bán mức giá $${price} tại ${region}: "${skuTitle}". Trình bày rõ từng số 1, 2, 3, mỗi hook ghi nhãn góc đánh (VD: [Stop-Scroll], [Before/After], [Value Anchor]).`,
       });
@@ -177,8 +190,8 @@ export async function POST(request: NextRequest) {
         ? `${customPrompt}. Chỉ chọn sản phẩm phi thương hiệu (non-brand), không điện tử/pin, nhẹ <1.5kg cho thị trường ${region}. Category phải thuộc 1 trong các ngành sau: ${validCategories.join(', ')}.`
         : `Tìm 3 SKU dropshipping 2026 phi thương hiệu, không điện tử/pin, nhẹ <1.5kg, phù hợp phân khúc $49.99-$119.99 cho thị trường ${region}${focus ? `, tập trung ngách: ${focus}` : ''}. Category phải thuộc 1 trong các ngành sau: ${validCategories.join(', ')}.`;
 
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
+      const response = await generate({
+        model: connection.model,
         contents: promptText,
         config: {
           maxOutputTokens: 4096,
@@ -251,7 +264,10 @@ export async function POST(request: NextRequest) {
       });
 
       const rawText = (response.text || '[]').trim();
-      const parsed = JSON.parse(rawText);
+      const decoded = JSON.parse(
+        rawText.replace(/^```(?:json)?\s*/, '').replace(/\s*```$/, '')
+      );
+      const parsed = Array.isArray(decoded) ? decoded : decoded?.items;
       if (!Array.isArray(parsed)) throw new Error('Invalid model output');
       const items = parsed
         .slice(0, 3)
@@ -280,7 +296,7 @@ export async function POST(request: NextRequest) {
         );
       return reply({
         items,
-        model: MODEL_NAME,
+        model: connection.model,
         status: 'estimated',
         generatedAt: new Date().toISOString(),
         method: 'LLM hypotheses, no marketplace retrieval',
@@ -303,10 +319,13 @@ export async function POST(request: NextRequest) {
         : 0;
     return reply(
       {
-        error:
-          upstreamStatus === 429
-            ? 'Nhà cung cấp AI đang giới hạn yêu cầu. Thử lại sau.'
-            : 'Không hoàn tất được yêu cầu AI. Gửi mã yêu cầu cho quản trị viên để kiểm tra.',
+        error: [401, 403].includes(upstreamStatus)
+          ? 'Provider từ chối API key hoặc quyền dùng model.'
+          : upstreamStatus === 404
+            ? 'Provider không tìm thấy model hoặc endpoint. Kiểm tra lại Cài đặt.'
+            : upstreamStatus === 429
+              ? 'Nhà cung cấp AI đang giới hạn yêu cầu. Thử lại sau.'
+              : 'Không hoàn tất được yêu cầu AI. Gửi mã yêu cầu cho quản trị viên để kiểm tra.',
         requestId,
       },
       {

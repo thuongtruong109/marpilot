@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useMemo } from 'react';
 import type { ChartConfiguration } from 'chart.js';
@@ -509,9 +510,13 @@ export function ForecastTab({
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 mono">
                 CFO P&amp;L ENGINE
               </span>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+              <SectionTitle
+                as="h2"
+                icon="sliders"
+                className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+              >
                 Tham số Vận hành &amp; Quy mô
-              </h2>
+              </SectionTitle>
             </div>
             <SegmentedControl
               value={scenario}
@@ -612,9 +617,13 @@ export function ForecastTab({
         <div className="lg:col-span-8 enterprise-card rounded-2xl p-5 flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <SectionTitle
+                as="h2"
+                icon="calculator"
+                className="text-sm sm:text-base font-bold text-slate-900"
+              >
                 Dự phóng Doanh thu, EBITDA &amp; Dòng tiền 12 Tháng ({region})
-              </h2>
+              </SectionTitle>
               <p className="text-xs text-slate-500">
                 Đã khấu trừ thuế NK giả định {dutyPct}% trên giá vốn, Phí sàn{' '}
                 {platformFeePct}%, Hoàn trả {returnPct}% &amp; OPEX cố định
@@ -638,9 +647,13 @@ export function ForecastTab({
       <div className="enterprise-card rounded-2xl p-5">
         <div className="flex items-center justify-between gap-2 mb-3">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">
+            <SectionTitle
+              as="h3"
+              icon="calculator"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
               Sổ cái P&amp;L &amp; Dòng tiền Chi tiết theo Tháng
-            </h3>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
               Theo dõi điểm hòa vốn dòng tiền và nhu cầu vốn lưu động khi tăng
               tốc quy mô

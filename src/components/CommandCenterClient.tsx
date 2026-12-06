@@ -1,4 +1,6 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
+import { fetchAi, useAiConnection } from '@/hooks/useAiConnection';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -109,6 +111,7 @@ import { isNullableAds } from '@/lib/workspace-schema';
 import { WorkspaceBoundary } from '@/components/workspace/WorkspaceBoundary';
 import { StorageStatus } from '@/components/workspace/StorageStatus';
 import { MAX_BACKUP_BYTES, MAX_IMPORT_BYTES } from '@/lib/validation';
+import { printCurrentView } from '@/lib/print-view';
 import { CommandPalette } from '@/components/workspace/CommandPalette';
 import dynamic from 'next/dynamic';
 const AnalyticsTab = dynamic(
@@ -275,9 +278,12 @@ export function CommandCenterClient({
   initialFx,
   initialRegion,
   initialTab,
-  aiConfigured,
+  aiConfigured: serverAiConfigured,
 }: CommandCenterClientProps) {
   useModalAccessibility();
+  const [printing, setPrinting] = useState(false);
+  const personalConnection = useAiConnection();
+  const aiConfigured = !!personalConnection || serverAiConfigured;
   // Core navigation & filter state
   const [role, setRole] = useState<RoleId>('all');
   const [tab, setTab] = useState<TabId>(initialTab);
@@ -735,7 +741,7 @@ export function CommandCenterClient({
     prompt?: string,
     focus?: string
   ): Promise<number> {
-    const res = await fetch('/api/ai', {
+    const res = await fetchAi({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(45000),
@@ -1390,7 +1396,7 @@ export function CommandCenterClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="toolbar-controls flex flex-wrap items-center gap-2">
             <CommandPalette
               tabs={navTabs}
               skus={allSkus}
@@ -1466,7 +1472,10 @@ export function CommandCenterClient({
         </div>
       </header>
 
-      <main className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20">
+      <main
+        data-pdf-root
+        className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20"
+      >
         {/* Toast Banner */}
         {toast && (
           <div
@@ -1513,7 +1522,7 @@ export function CommandCenterClient({
                     if (search.trim()) setDropdownOpen(true);
                   }}
                   placeholder="Gõ / để tìm Ngành hàng, Ngách hoặc SKU (VD: Thú cưng, Matcha, Pilates...)"
-                  className="w-full h-[30px] bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-600 rounded-xl pl-8 pr-16 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition"
+                  className="w-full h-9 bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-600 rounded-xl pl-8 pr-16 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition"
                 />
                 {search.trim() && (
                   <button
@@ -1631,7 +1640,7 @@ export function CommandCenterClient({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="toolbar-controls flex flex-wrap items-center gap-2 shrink-0">
                 <div ref={filterPopoverRef} className="relative">
                   <button
                     type="button"
@@ -1857,12 +1866,30 @@ export function CommandCenterClient({
 
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  data-print-exclude
+                  disabled={printing}
+                  onClick={async () => {
+                    const source = document.querySelector<HTMLElement>(
+                      'main[data-pdf-root]'
+                    );
+                    if (!source) return;
+                    setPrinting(true);
+                    try {
+                      await printCurrentView(source);
+                    } catch {
+                      showToast(
+                        'Không chuẩn bị được bản PDF. Hãy thử lại.',
+                        'error'
+                      );
+                    } finally {
+                      setPrinting(false);
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 transition whitespace-nowrap cursor-pointer"
                   title="In hoặc lưu PDF báo cáo điều hành"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Xuất PDF</span>
+                  <span>{printing ? 'Đang chuẩn bị…' : 'Xuất PDF'}</span>
                 </button>
               </div>
             </div>
@@ -1883,9 +1910,13 @@ export function CommandCenterClient({
                       hàng · Khu vực {reg.name}
                     </span>
                   </div>
-                  <h3 className="text-base sm:text-lg font-extrabold text-slate-900 mt-1">
+                  <SectionTitle
+                    as="h3"
+                    icon="radar"
+                    className="text-base sm:text-lg font-extrabold text-slate-900 mt-1"
+                  >
                     {deepDiveTitle}
-                  </h3>
+                  </SectionTitle>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button

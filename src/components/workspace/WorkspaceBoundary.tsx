@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { Component, type ReactNode } from 'react';
 import { downloadFile, exportRawRecovery } from '@/lib/workspace-storage';
@@ -23,7 +24,9 @@ export class WorkspaceBoundary extends Component<
         role="alert"
         className="enterprise-card rounded-2xl p-6 space-y-3"
       >
-        <h2 className="font-bold text-lg">Phân hệ gặp lỗi hiển thị</h2>
+        <SectionTitle as="h2" icon="alert" className="font-bold text-lg">
+          Phân hệ gặp lỗi hiển thị
+        </SectionTitle>
         <p className="text-sm text-slate-600">
           Dữ liệu không bị tự đặt lại. Bạn có thể thử mở lại hoặc tải bản phục
           hồi để giữ dữ liệu gốc.

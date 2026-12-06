@@ -73,13 +73,18 @@ export async function consumeLoginAttempt(now = Date.now()) {
       throw new QuotaError('Quá nhiều lần đăng nhập. Thử lại sau một phút.');
   }
 }
-export async function reserveAiCall(now = Date.now()) {
+export async function reserveAiCall(
+  now = Date.now(),
+  scope = 'server',
+  personal = false
+) {
   const minuteLimit = positive(process.env.AI_REQUESTS_PER_MINUTE, 5, 100);
   const dailyLimit = positive(process.env.AI_DAILY_REQUEST_LIMIT, 50, 10000);
   const concurrency = positive(process.env.AI_MAX_CONCURRENT, 2, 10);
-  const id = randomUUID();
-  const minuteKey = `marpilot:ai:minute:${Math.floor(now / 60000)}`;
-  const dayKey = `marpilot:ai:day:${Math.floor(now / 86400000)}`;
+  const id = `${scope}:${randomUUID()}`;
+  const minuteKey = `marpilot:ai:${scope}:minute:${Math.floor(now / 60000)}`;
+  const dayKey = `marpilot:ai:${scope}:day:${Math.floor(now / 86400000)}`;
+  const activeKey = `marpilot:ai:${scope}:active`;
   if (process.env.UPSTASH_REDIS_REST_URL) {
     const result = await redis([
       'EVAL',
@@ -87,7 +92,7 @@ export async function reserveAiCall(now = Date.now()) {
       3,
       minuteKey,
       dayKey,
-      'marpilot:ai:active',
+      activeKey,
       now,
       id,
       minuteLimit,
@@ -108,13 +113,16 @@ export async function reserveAiCall(now = Date.now()) {
       );
     return async () => {
       try {
-        await redis(['ZREM', 'marpilot:ai:active', id]);
+        await redis(['ZREM', activeKey, id]);
       } catch {
         /* lease expires automatically */
       }
     };
   }
-  if (!['development', 'test'].includes(process.env.NODE_ENV ?? ''))
+  if (
+    !personal &&
+    !['development', 'test'].includes(process.env.NODE_ENV ?? '')
+  )
     throw new QuotaError(
       'AI yêu cầu cấu hình hạn mức bền vững trong production.',
       503
@@ -123,8 +131,16 @@ export async function reserveAiCall(now = Date.now()) {
   for (const [key, expires] of active) if (expires < now) active.delete(key);
   const minute = local.get(minuteKey)?.value ?? 0,
     day = local.get(dayKey)?.value ?? 0;
-  if (minute >= minuteLimit || day >= dailyLimit || active.size >= concurrency)
+  if (
+    minute >= minuteLimit ||
+    day >= dailyLimit ||
+    [...active.keys()].filter((key) => key.startsWith(`${scope}:`)).length >=
+      concurrency ||
+    active.size >= 20
+  )
     throw new QuotaError('Đã đạt hạn mức AI hoặc số yêu cầu đồng thời.');
+  if (local.size >= 10000 && !local.has(dayKey))
+    throw new QuotaError('Máy chủ đang bận. Thử lại sau.', 503);
   local.set(minuteKey, { value: minute + 1, expires: now + 120000 });
   local.set(dayKey, { value: day + 1, expires: now + 172800000 });
   active.set(id, now + 120000);

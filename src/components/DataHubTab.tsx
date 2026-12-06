@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useRef, useState } from 'react';
 import { AiAccessPanel } from './workspace/AiAccessPanel';
@@ -62,9 +63,9 @@ export function DataHubTab({
   return (
     <div className="space-y-6">
       <section className="enterprise-card rounded-2xl p-5 space-y-4">
-        <h2 className="text-base font-bold">
+        <SectionTitle as="h2" icon="database" className="text-base font-bold">
           Data Intelligence · Nguồn & kết nối
-        </h2>
+        </SectionTitle>
         <p className="text-xs text-slate-600">
           Workspace lưu trong IndexedDB có transaction; dữ liệu localStorage cũ
           được giữ làm bản phục hồi. OAuth cho các store / tài khoản quảng cáo
@@ -94,7 +95,13 @@ export function DataHubTab({
             ],
           ].map(([name, state, note]) => (
             <div key={name} className="rounded-xl border border-slate-200 p-3">
-              <h3 className="text-sm font-bold">{name}</h3>
+              <SectionTitle
+                as="h3"
+                icon="database"
+                className="text-sm font-bold"
+              >
+                {name}
+              </SectionTitle>
               <p className="text-xs font-semibold text-teal-700 mt-2">
                 {state}
               </p>
@@ -129,9 +136,13 @@ export function DataHubTab({
             <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 mono">
               NẠP DỮ LIỆU THỰC TẾ
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1.5">
+            <SectionTitle
+              as="h2"
+              icon="database"
+              className="text-sm sm:text-base font-bold text-slate-900 mt-1.5"
+            >
               Import CSV / JSON (Kalodata, FastMoss, Helium 10, Ads Manager)
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-600 mt-1">
               Tự động nhận diện cột Sản phẩm hoặc cột Quảng cáo để cập nhật toàn
               hệ thống.
@@ -219,9 +230,13 @@ export function DataHubTab({
               <span className="text-[11px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200 mono">
                 AI · Ý TƯỞNG NGHIÊN CỨU
               </span>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1.5">
+              <SectionTitle
+                as="h2"
+                icon="database"
+                className="text-sm sm:text-base font-bold text-slate-900 mt-1.5"
+              >
                 Đề xuất SKU &amp; nội dung quảng cáo
-              </h2>
+              </SectionTitle>
               <p className="text-xs text-slate-600 mt-1">
                 AI tạo giả thuyết và gợi ý nội dung, chưa truy cập dữ liệu sàn
                 hoặc tài khoản quảng cáo. Giá, xu hướng và nhu cầu phải đối
@@ -287,9 +302,13 @@ export function DataHubTab({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-bold text-slate-900">
+            <SectionTitle
+              as="h3"
+              icon="database"
+              className="text-sm font-bold text-slate-900"
+            >
               Lịch sử Phiên &quot;Phân tích lại&quot; (Audit Log)
-            </h3>
+            </SectionTitle>
             <button
               type="button"
               onClick={onClearHistory}
@@ -329,9 +348,13 @@ export function DataHubTab({
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">
+            <SectionTitle
+              as="h3"
+              icon="database"
+              className="text-sm font-bold text-slate-900"
+            >
               Sao lưu &amp; Chia sẻ Dữ liệu
-            </h3>
+            </SectionTitle>
             <p className="text-xs text-slate-600 mt-1">
               Sao lưu danh mục, theo dõi, đánh giá rủi ro, sổ thu chi, quy tắc,
               góc nhìn, cấu hình giá và lịch sử. Nạp lại tệp JSON để khôi phục

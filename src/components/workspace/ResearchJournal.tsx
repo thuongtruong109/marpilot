@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -69,7 +70,9 @@ export function ResearchJournal({
   return (
     <details className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5">
       <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
-        <span>Nguồn hàng & đối thủ · {list.length} bản ghi</span>
+        <SectionTitle as="span" icon="truck">
+          Nguồn hàng & đối thủ · {list.length} bản ghi
+        </SectionTitle>
         <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
       </summary>
       <div className="mt-3 space-y-3">

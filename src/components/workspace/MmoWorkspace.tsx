@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useState } from 'react';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
@@ -131,7 +132,9 @@ export function MmoWorkspace() {
         onRetry={storage.retry}
       />
       <div>
-        <h2 className="text-xl font-bold">MMO Business Lab</h2>
+        <SectionTitle as="h2" icon="layers" className="text-xl font-bold">
+          MMO Business Lab
+        </SectionTitle>
         <p className="text-sm text-slate-600 mt-1">
           So sánh hiệu quả mô hình bằng giả định của bạn. Kết quả là mô phỏng,
           chưa tính thuế thu nhập và rủi ro nền tảng.
@@ -204,7 +207,9 @@ export function MmoWorkspace() {
         ))}
       </div>
       <section className="enterprise-card rounded-2xl p-5 space-y-3">
-        <h3 className="text-sm font-bold">Chỉ số quyết định</h3>
+        <SectionTitle as="h3" icon="layers" className="text-sm font-bold">
+          Chỉ số quyết định
+        </SectionTitle>
         {model === 'saas' ? (
           <>
             <p className="text-sm">

@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 import { Pagination, usePagedItems } from '@/components/ui/Pagination';
 import { DataBadge } from '@/components/workspace/DataBadge';
 
@@ -160,9 +161,13 @@ export function SkuExplorerTab({
                       </div>
                     </div>
 
-                    <h3 className="text-sm font-bold text-slate-900 leading-snug">
+                    <SectionTitle
+                      as="h3"
+                      icon="product"
+                      className="text-sm font-bold text-slate-900 leading-snug"
+                    >
                       {sku.name}
-                    </h3>
+                    </SectionTitle>
 
                     <div className="mt-2 grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-2 text-center border border-slate-100">
                       <div>

@@ -1,4 +1,5 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useState } from 'react';
 import { Coins, Globe2, RefreshCw } from 'lucide-react';
@@ -11,16 +12,51 @@ interface TaxTabProps {
   onSyncFxNow: () => Promise<void>;
 }
 
-export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabProps) {
+export function TaxTab({
+  fxRates,
+  fxIsLive,
+  fxUpdatedAt,
+  onSyncFxNow,
+}: TaxTabProps) {
   const [usdAmount, setUsdAmount] = useState(49.99);
   const [syncingFx, setSyncingFx] = useState(false);
 
   const fxCards = [
-    { code: 'EUR' as const, sym: '€', label: 'Châu Âu (EU)', val: usdAmount * fxRates.EUR, isVnd: false },
-    { code: 'GBP' as const, sym: '£', label: 'Anh (UK)', val: usdAmount * fxRates.GBP, isVnd: false },
-    { code: 'CAD' as const, sym: 'C$', label: 'Canada (CA)', val: usdAmount * fxRates.CAD, isVnd: false },
-    { code: 'AUD' as const, sym: 'A$', label: 'Úc (AU)', val: usdAmount * fxRates.AUD, isVnd: false },
-    { code: 'VND' as const, sym: '₫', label: 'Việt Nam (VND)', val: usdAmount * fxRates.VND, isVnd: true },
+    {
+      code: 'EUR' as const,
+      sym: '€',
+      label: 'Châu Âu (EU)',
+      val: usdAmount * fxRates.EUR,
+      isVnd: false,
+    },
+    {
+      code: 'GBP' as const,
+      sym: '£',
+      label: 'Anh (UK)',
+      val: usdAmount * fxRates.GBP,
+      isVnd: false,
+    },
+    {
+      code: 'CAD' as const,
+      sym: 'C$',
+      label: 'Canada (CA)',
+      val: usdAmount * fxRates.CAD,
+      isVnd: false,
+    },
+    {
+      code: 'AUD' as const,
+      sym: 'A$',
+      label: 'Úc (AU)',
+      val: usdAmount * fxRates.AUD,
+      isVnd: false,
+    },
+    {
+      code: 'VND' as const,
+      sym: '₫',
+      label: 'Việt Nam (VND)',
+      val: usdAmount * fxRates.VND,
+      isVnd: true,
+    },
   ];
 
   return (
@@ -50,10 +86,15 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 border border-teal-200 text-teal-800 hover:bg-teal-100 transition cursor-pointer disabled:opacity-60"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncingFx ? 'spin-icon' : ''}`} />
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${syncingFx ? 'spin-icon' : ''}`}
+              />
               {syncingFx ? 'Đang tải...' : 'Lấy tỷ giá mới'}
             </button>
-            <label htmlFor="fx-usd-input" className="font-semibold text-slate-600 ml-1">
+            <label
+              htmlFor="fx-usd-input"
+              className="font-semibold text-slate-600 ml-1"
+            >
               Nhập USD ($):
             </label>
             <input
@@ -69,8 +110,13 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {fxCards.map((item) => (
-            <div key={item.code} className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-              <div className="text-[11px] font-semibold text-slate-500">{item.label}</div>
+            <div
+              key={item.code}
+              className="rounded-xl bg-slate-50 border border-slate-200 p-3"
+            >
+              <div className="text-[11px] font-semibold text-slate-500">
+                {item.label}
+              </div>
               <div className="text-base font-extrabold text-slate-900 mono mt-0.5">
                 {item.isVnd
                   ? `${Math.round(item.val).toLocaleString()}₫`
@@ -89,24 +135,92 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
       </div>
 
       <section className="enterprise-card rounded-2xl p-5 space-y-4">
-        <h2 className="text-base font-bold">Thuế & hải quan · Kiểm tra theo từng lô hàng</h2>
-        <p className="text-sm text-slate-600">Thuế nhập khẩu, VAT/GST và thuế bán hàng có cơ sở tính khác nhau. MarPilot không suy ra nghĩa vụ thuế từ một tỷ lệ chung cho quốc gia. Mức 12% trong công cụ P&L là giả định trên trị giá hải quan (mặc định bằng giá vốn), có thể thay đổi trong mô phỏng.</p>
-        <div className="overflow-auto"><table className="w-full text-xs text-left"><thead><tr className="text-slate-500"><th className="p-2">Thị trường</th><th className="p-2">Cần đối chiếu</th><th className="p-2">Nguồn chính thức</th></tr></thead><tbody>{[
-          ['US', 'Mã HTS, xuất xứ, trị giá, biện pháp bổ sung và thời điểm nhập.', 'U.S. CBP', 'https://www.cbp.gov/trade/basic-import-export'],
-          ['EU', 'Mã TARIC, nước thành viên, VAT, điều kiện IOSS và loại lô hàng.', 'European Commission', 'https://taxation-customs.ec.europa.eu/'],
-          ['UK', 'Commodity code, xuất xứ, trị giá lô hàng và cách thu VAT.', 'GOV.UK Trade Tariff', 'https://www.gov.uk/trade-tariff'],
-          ['CA', 'Xuất xứ, tuyến vận chuyển, loại hàng, GST/HST và điều kiện ưu đãi.', 'Canada Border Services Agency', 'https://www.cbsa-asfc.gc.ca/import/menu-eng.html'],
-          ['AU', 'Loại hàng, trị giá, điều kiện GST, đăng ký và phương thức nhập.', 'Australian Border Force', 'https://www.abf.gov.au/importing-exporting-and-manufacturing/importing'],
-        ].map(([market, checks, title, url]) => <tr key={market} className="border-t border-slate-100"><td className="p-2 font-bold">{market}</td><td className="p-2 text-slate-600">{checks}</td><td className="p-2"><a className="text-teal-700 underline" href={url} target="_blank" rel="noopener noreferrer">{title} ↗</a></td></tr>)}</tbody></table></div>
-        <p className="text-xs text-amber-700">Chưa kết nối biểu thuế tự động. Cần xác nhận mã HS/HTS, nước xuất xứ, Incoterms, trị giá tính thuế, ngày hiệu lực và chứng từ trước khi ra quyết định.</p>
+        <SectionTitle as="h2" icon="globe" className="text-base font-bold">
+          Thuế & hải quan · Kiểm tra theo từng lô hàng
+        </SectionTitle>
+        <p className="text-sm text-slate-600">
+          Thuế nhập khẩu, VAT/GST và thuế bán hàng có cơ sở tính khác nhau.
+          MarPilot không suy ra nghĩa vụ thuế từ một tỷ lệ chung cho quốc gia.
+          Mức 12% trong công cụ P&L là giả định trên trị giá hải quan (mặc định
+          bằng giá vốn), có thể thay đổi trong mô phỏng.
+        </p>
+        <div className="overflow-auto">
+          <table className="w-full text-xs text-left">
+            <thead>
+              <tr className="text-slate-500">
+                <th className="p-2">Thị trường</th>
+                <th className="p-2">Cần đối chiếu</th>
+                <th className="p-2">Nguồn chính thức</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                [
+                  'US',
+                  'Mã HTS, xuất xứ, trị giá, biện pháp bổ sung và thời điểm nhập.',
+                  'U.S. CBP',
+                  'https://www.cbp.gov/trade/basic-import-export',
+                ],
+                [
+                  'EU',
+                  'Mã TARIC, nước thành viên, VAT, điều kiện IOSS và loại lô hàng.',
+                  'European Commission',
+                  'https://taxation-customs.ec.europa.eu/',
+                ],
+                [
+                  'UK',
+                  'Commodity code, xuất xứ, trị giá lô hàng và cách thu VAT.',
+                  'GOV.UK Trade Tariff',
+                  'https://www.gov.uk/trade-tariff',
+                ],
+                [
+                  'CA',
+                  'Xuất xứ, tuyến vận chuyển, loại hàng, GST/HST và điều kiện ưu đãi.',
+                  'Canada Border Services Agency',
+                  'https://www.cbsa-asfc.gc.ca/import/menu-eng.html',
+                ],
+                [
+                  'AU',
+                  'Loại hàng, trị giá, điều kiện GST, đăng ký và phương thức nhập.',
+                  'Australian Border Force',
+                  'https://www.abf.gov.au/importing-exporting-and-manufacturing/importing',
+                ],
+              ].map(([market, checks, title, url]) => (
+                <tr key={market} className="border-t border-slate-100">
+                  <td className="p-2 font-bold">{market}</td>
+                  <td className="p-2 text-slate-600">{checks}</td>
+                  <td className="p-2">
+                    <a
+                      className="text-teal-700 underline"
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {title} ↗
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-xs text-amber-700">
+          Chưa kết nối biểu thuế tự động. Cần xác nhận mã HS/HTS, nước xuất xứ,
+          Incoterms, trị giá tính thuế, ngày hiệu lực và chứng từ trước khi ra
+          quyết định.
+        </p>
       </section>
 
       {/* Hidden Costs & US Marketplace Fees */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-3">
+          <SectionTitle
+            as="h2"
+            icon="globe"
+            className="text-sm sm:text-base font-bold text-slate-900 mb-3"
+          >
             Chi phí cần khảo sát · mức minh họa chưa xác thực
-          </h2>
+          </SectionTitle>
           <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700">
             <li className="flex justify-between border-b border-slate-100 pb-2">
               <span>Phí cổng thanh toán (Shopify / Stripe / PayPal)</span>
@@ -118,7 +232,9 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
             </li>
             <li className="flex justify-between border-b border-slate-100 pb-2">
               <span>Quỹ dự phòng hoàn hàng (Return Reserve)</span>
-              <span className="mono font-semibold text-rose-700">5.0%–10.0%</span>
+              <span className="mono font-semibold text-rose-700">
+                5.0%–10.0%
+              </span>
             </li>
             <li className="flex justify-between border-b border-slate-100 pb-2">
               <span>Gửi mẫu KOC TikTok (100 creators/tháng)</span>
@@ -126,15 +242,21 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabPr
             </li>
             <li className="flex justify-between pb-1">
               <span>Phí lưu kho tồn lâu ngày (Amazon FBA &gt;181 ngày)</span>
-              <span className="mono font-semibold text-amber-700">$6.90/cu ft</span>
+              <span className="mono font-semibold text-amber-700">
+                $6.90/cu ft
+              </span>
             </li>
           </ul>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
-          <h2 className="text-sm sm:text-base font-bold text-slate-900 mb-3">
+          <SectionTitle
+            as="h2"
+            icon="globe"
+            className="text-sm sm:text-base font-bold text-slate-900 mb-3"
+          >
             Phí sàn &amp; lưu kho · ví dụ giả định
-          </h2>
+          </SectionTitle>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs sm:text-sm">
               <thead>

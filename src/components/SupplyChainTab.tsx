@@ -1,9 +1,14 @@
 'use client';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useMemo, useState } from 'react';
 import { PackageCheck, ShieldAlert, Ship, Truck } from 'lucide-react';
 import { CustomSlider, SegmentedControl } from '@/components/ui/CustomControls';
-import { FULFILLMENT_LANES, REGION_INFO, RISK_MATRIX_ITEMS } from '@/lib/market-data';
+import {
+  FULFILLMENT_LANES,
+  REGION_INFO,
+  RISK_MATRIX_ITEMS,
+} from '@/lib/market-data';
 import type { FxRates, RegionCode } from '@/types/mmo';
 
 interface SupplyChainTabProps {
@@ -17,10 +22,13 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
   const [unitExwUsd, setUnitExwUsd] = useState<number>(6.8);
   const [unitWeightKg, setUnitWeightKg] = useState<number>(0.45);
   const [freightMode, setFreightMode] = useState<'sea' | 'air'>('sea');
-  const [riskFilter, setRiskFilter] = useState<'all' | 'Cao' | 'Trung bình'>('all');
+  const [riskFilter, setRiskFilter] = useState<'all' | 'Cao' | 'Trung bình'>(
+    'all'
+  );
 
   const visibleLanes = useMemo(() => {
-    if (laneFilter === 'active') return FULFILLMENT_LANES.filter((l) => l.region === region);
+    if (laneFilter === 'active')
+      return FULFILLMENT_LANES.filter((l) => l.region === region);
     return FULFILLMENT_LANES;
   }, [laneFilter, region]);
 
@@ -36,7 +44,8 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
     const pickPack = freightMode === 'sea' ? 3.65 : 1.4;
 
     return [100, 500, 1000, 5000].map((qty) => {
-      const discount = qty >= 5000 ? 0.82 : qty >= 1000 ? 0.88 : qty >= 500 ? 0.93 : 1.0;
+      const discount =
+        qty >= 5000 ? 0.82 : qty >= 1000 ? 0.88 : qty >= 500 ? 0.93 : 1.0;
       const exw = unitExwUsd * discount;
       const freight = unitWeightKg * ratePerKg;
       const duty = exw * dutyPct;
@@ -66,9 +75,13 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 mono">
                 SOURCING &amp; LANDED COST
               </span>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 mt-1">
+              <SectionTitle
+                as="h2"
+                icon="truck"
+                className="text-sm sm:text-base font-bold text-slate-900 mt-1"
+              >
                 Mô phỏng Nhập lô 1688 → 3PL ({region})
-              </h2>
+              </SectionTitle>
             </div>
             <SegmentedControl
               value={freightMode}
@@ -130,21 +143,31 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
           <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1">
             <div className="font-bold text-slate-800 flex items-center gap-1.5">
               <PackageCheck className="w-4 h-4 text-teal-600" />
-              Dự toán lô {moq.toLocaleString()} sản phẩm ({freightMode === 'sea' ? 'Sea DDP + 3PL' : 'Air Express'})
+              Dự toán lô {moq.toLocaleString()} sản phẩm (
+              {freightMode === 'sea' ? 'Sea DDP + 3PL' : 'Air Express'})
             </div>
             <p>
-              Thuế nhập khẩu áp dụng cho <strong>{region}</strong>: <strong className="mono">{REGION_INFO[region].defaultDuty}%</strong>.
-              Chiết khấu xưởng tự động tính theo bậc MOQ (7% ở 500 sp, 12% ở 1,000 sp, 18% ở 5,000 sp).
+              Thuế nhập khẩu áp dụng cho <strong>{region}</strong>:{' '}
+              <strong className="mono">
+                {REGION_INFO[region].defaultDuty}%
+              </strong>
+              . Chiết khấu xưởng tự động tính theo bậc MOQ (7% ở 500 sp, 12% ở
+              1,000 sp, 18% ở 5,000 sp).
             </p>
           </div>
         </div>
 
         <div className="lg:col-span-7 enterprise-card rounded-2xl p-5">
-          <h3 className="text-sm sm:text-base font-bold text-slate-900 mb-1">
+          <SectionTitle
+            as="h3"
+            icon="truck"
+            className="text-sm sm:text-base font-bold text-slate-900 mb-1"
+          >
             Bảng So sánh Landed Cost theo Bậc MOQ (USD &amp; VND Live FX)
-          </h3>
+          </SectionTitle>
           <p className="text-xs text-slate-500 mb-4">
-            Đơn giá thực tế về tới tay khách hàng (EXW + Cước quốc tế + Thuế + Pick &amp; Pack 3PL)
+            Đơn giá thực tế về tới tay khách hàng (EXW + Cước quốc tế + Thuế +
+            Pick &amp; Pack 3PL)
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {moqTiers.map((t) => {
@@ -172,7 +195,9 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
                   </div>
                   <div className="text-xl font-extrabold text-teal-800 mono">
                     ${t.landedPerUnit.toFixed(2)}{' '}
-                    <span className="text-xs font-medium text-slate-500">/ đơn hoàn tất</span>
+                    <span className="text-xs font-medium text-slate-500">
+                      / đơn hoàn tất
+                    </span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-1 text-[11px] text-slate-600 mono">
                     <span>EXW: ${t.exw.toFixed(2)}</span>
@@ -184,7 +209,8 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
                     <span className="text-slate-500">Tổng vốn lô:</span>
                     <span className="font-bold text-slate-900 mono">
                       ${Math.round(t.totalBatchUsd).toLocaleString()} (
-                      {Math.round(t.totalBatchVnd / 1_000_000).toLocaleString()}M₫)
+                      {Math.round(t.totalBatchVnd / 1_000_000).toLocaleString()}
+                      M₫)
                     </span>
                   </div>
                 </div>
@@ -198,11 +224,16 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
       <div className="enterprise-card rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
+            <SectionTitle
+              as="h2"
+              icon="truck"
+              className="text-sm sm:text-base font-bold text-slate-900"
+            >
               Ma trận Tuyến Vận chuyển &amp; 3PL Toàn cầu 2026
-            </h2>
+            </SectionTitle>
             <p className="text-xs text-slate-500">
-              So sánh thời gian giao nội địa, cước/kg, rủi ro thông quan và phụ phí mùa cao điểm Q4
+              So sánh thời gian giao nội địa, cước/kg, rủi ro thông quan và phụ
+              phí mùa cao điểm Q4
             </p>
           </div>
           <SegmentedControl
@@ -231,17 +262,34 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {visibleLanes.map((l) => (
-                <tr key={l.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-3 pr-3 font-bold mono text-slate-900">{l.region}</td>
+                <tr
+                  key={l.id}
+                  className="hover:bg-slate-50/80 transition-colors"
+                >
+                  <td className="py-3 pr-3 font-bold mono text-slate-900">
+                    {l.region}
+                  </td>
                   <td className="py-3 pr-3">
                     <div className="font-semibold text-slate-900">{l.mode}</div>
-                    <div className="text-[11px] text-slate-500">{l.provider}</div>
+                    <div className="text-[11px] text-slate-500">
+                      {l.provider}
+                    </div>
                   </td>
-                  <td className="py-3 pr-3 text-xs text-slate-700">{l.transitDays}</td>
-                  <td className="py-3 pr-3 mono font-semibold text-teal-700">${l.costPerKg.toFixed(2)}</td>
-                  <td className="py-3 pr-3 mono text-slate-700">${l.pickPackFee.toFixed(2)}</td>
-                  <td className="py-3 pr-3 mono text-amber-700 font-semibold">+{l.q4SurchargePct}%</td>
-                  <td className="py-3 text-xs text-slate-600">{l.recommendedFor}</td>
+                  <td className="py-3 pr-3 text-xs text-slate-700">
+                    {l.transitDays}
+                  </td>
+                  <td className="py-3 pr-3 mono font-semibold text-teal-700">
+                    ${l.costPerKg.toFixed(2)}
+                  </td>
+                  <td className="py-3 pr-3 mono text-slate-700">
+                    ${l.pickPackFee.toFixed(2)}
+                  </td>
+                  <td className="py-3 pr-3 mono text-amber-700 font-semibold">
+                    +{l.q4SurchargePct}%
+                  </td>
+                  <td className="py-3 text-xs text-slate-600">
+                    {l.recommendedFor}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -255,11 +303,16 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
           <div className="flex items-center gap-2">
             <ShieldAlert className="w-5 h-5 text-rose-600" />
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+              <SectionTitle
+                as="h2"
+                icon="shield"
+                className="text-sm sm:text-base font-bold text-slate-900"
+              >
                 Quản trị Rủi ro &amp; Tuân thủ Doanh nghiệp (Risk Register 2026)
-              </h2>
+              </SectionTitle>
               <p className="text-xs text-slate-500">
-                Các điểm nghẽn pháp lý, tài khoản quảng cáo, dòng tiền và phương án phòng vệ
+                Các điểm nghẽn pháp lý, tài khoản quảng cáo, dòng tiền và phương
+                án phòng vệ
               </p>
             </div>
           </div>
@@ -290,14 +343,20 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
                     r.severity === 'Cao'
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
                       : r.severity === 'Trung bình'
-                      ? 'bg-amber-50 text-amber-800 border-amber-200'
-                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   }`}
                 >
                   Rủi ro: {r.severity}
                 </span>
               </div>
-              <h3 className="text-xs sm:text-sm font-bold text-slate-900">{r.title}</h3>
+              <SectionTitle
+                as="h3"
+                icon="truck"
+                className="text-xs sm:text-sm font-bold text-slate-900"
+              >
+                {r.title}
+              </SectionTitle>
               <p className="text-xs text-slate-600 leading-relaxed">
                 <strong className="text-rose-700">Tác động:</strong> {r.impact}
               </p>
