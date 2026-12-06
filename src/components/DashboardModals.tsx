@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Moon, Play, RefreshCw, Settings, Sun, Zap } from 'lucide-react';
+import { Moon, Play, Settings, Sun, Zap } from 'lucide-react';
 import { CompetitionBadge } from '@/components/OverviewTab';
 import { CustomSelect, SegmentedControl } from '@/components/ui/CustomControls';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
@@ -399,6 +399,30 @@ export function PriceTierModal({
               </button>
             </div>
           </div>
+        </div>
+
+        {/* AI Default Niche Focus */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
+          <label htmlFor="price-modal-ai-focus" className="block font-bold text-slate-800 mb-1">
+            Ngách mặc định khi AI Research
+          </label>
+          <input
+            id="price-modal-ai-focus"
+            type="text"
+            defaultValue={
+              typeof window !== 'undefined'
+                ? localStorage.getItem('mmo_ai_default_focus') || 'Đồ gia dụng thông minh <1kg'
+                : 'Đồ gia dụng thông minh <1kg'
+            }
+            onChange={(e) => {
+              try {
+                localStorage.setItem('mmo_ai_default_focus', e.target.value);
+              } catch {
+                // ignore
+              }
+            }}
+            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
+          />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
@@ -1116,10 +1140,7 @@ interface SettingsModalProps {
   open: boolean;
   aiConfigured: boolean;
   theme: 'light' | 'dark';
-  fxIsLive: boolean;
-  fxUpdatedAt: string;
   onChangeTheme: (theme: 'light' | 'dark') => void;
-  onSyncFxNow: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -1127,21 +1148,11 @@ export function SettingsModal({
   open,
   aiConfigured,
   theme,
-  fxIsLive,
-  fxUpdatedAt,
   onChangeTheme,
-  onSyncFxNow,
   onClose,
 }: SettingsModalProps) {
   const [testing, setTesting] = useState(false);
-  const [syncingFx, setSyncingFx] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
-  const [aiDefaultFocus, setAiDefaultFocus] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return localStorage.getItem('mmo_ai_default_focus') || 'Đồ gia dụng thông minh <1kg';
-    }
-    return 'Đồ gia dụng thông minh <1kg';
-  });
 
   if (!open) return null;
 
@@ -1255,25 +1266,6 @@ export function SettingsModal({
             <span>API Endpoint</span>
             <span className="mono font-semibold text-indigo-700">/api/ai (Server-Side)</span>
           </div>
-          <div>
-            <label htmlFor="ai-focus-preset" className="block font-semibold text-slate-700 mb-1">
-              Ngách mặc định khi AI Research
-            </label>
-            <input
-              id="ai-focus-preset"
-              type="text"
-              value={aiDefaultFocus}
-              onChange={(e) => {
-                setAiDefaultFocus(e.target.value);
-                try {
-                  localStorage.setItem('mmo_ai_default_focus', e.target.value);
-                } catch {
-                  // ignore
-                }
-              }}
-              className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
-            />
-          </div>
           {result && (
             <div
               className={`rounded-lg p-2.5 text-xs font-medium border ${
@@ -1293,29 +1285,6 @@ export function SettingsModal({
           >
             <Zap className="w-3.5 h-3.5" />
             {testing ? 'Đang kiểm tra...' : 'Test kết nối AI'}
-          </button>
-        </div>
-
-        {/* Live FX Sync Section */}
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 flex items-center justify-between gap-3 text-xs">
-          <div>
-            <div className="font-bold text-slate-900">Đồng bộ Tỷ giá Internet (Live FX)</div>
-            <div className="text-[11px] text-slate-500 mono">
-              {fxIsLive ? `Live · ${fxUpdatedAt}` : `Tham chiếu · ${fxUpdatedAt}`}
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={syncingFx}
-            onClick={async () => {
-              setSyncingFx(true);
-              await onSyncFxNow();
-              setSyncingFx(false);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:border-teal-600 transition cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncingFx ? 'spin-icon' : ''}`} />
-            {syncingFx ? 'Đang tải...' : 'Lấy tỷ giá mới'}
           </button>
         </div>
 

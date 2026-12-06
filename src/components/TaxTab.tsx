@@ -1,17 +1,19 @@
 'use client';
 
 import { useState } from 'react';
-import { Coins, Globe2 } from 'lucide-react';
+import { Coins, Globe2, RefreshCw } from 'lucide-react';
 import type { FxRates } from '@/types/mmo';
 
 interface TaxTabProps {
   fxRates: FxRates;
   fxIsLive: boolean;
   fxUpdatedAt: string;
+  onSyncFxNow: () => Promise<void>;
 }
 
-export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt }: TaxTabProps) {
+export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt, onSyncFxNow }: TaxTabProps) {
   const [usdAmount, setUsdAmount] = useState(49.99);
+  const [syncingFx, setSyncingFx] = useState(false);
 
   const fxCards = [
     { code: 'EUR' as const, sym: '€', label: 'Châu Âu (EU)', val: usdAmount * fxRates.EUR, isVnd: false },
@@ -37,8 +39,21 @@ export function TaxTab({ fxRates, fxIsLive, fxUpdatedAt }: TaxTabProps) {
                 : 'Tỷ giá tham chiếu 2026 — Bấm "Phân tích lại" để đồng bộ tỷ giá trực tuyến mới nhất.'}
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs">
-            <label htmlFor="fx-usd-input" className="font-semibold text-slate-600">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              disabled={syncingFx}
+              onClick={async () => {
+                setSyncingFx(true);
+                await onSyncFxNow();
+                setSyncingFx(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-50 border border-teal-200 text-teal-800 hover:bg-teal-100 transition cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingFx ? 'spin-icon' : ''}`} />
+              {syncingFx ? 'Đang tải...' : 'Lấy tỷ giá mới'}
+            </button>
+            <label htmlFor="fx-usd-input" className="font-semibold text-slate-600 ml-1">
               Nhập USD ($):
             </label>
             <input

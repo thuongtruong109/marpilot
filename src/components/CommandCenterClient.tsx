@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
   CheckCircle2,
-  Clock,
   Compass,
   DatabaseZap,
   Globe2,
@@ -20,7 +19,6 @@ import {
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -939,15 +937,6 @@ export function CommandCenterClient({
                   ENTERPRISE
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
-                <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                  <ShieldCheck className="w-3 h-3" /> Non-Brand · &lt;1.5kg
-                </span>
-                <span className="hidden xl:inline text-slate-300">·</span>
-                <span className="hidden xl:inline-flex items-center gap-1 mono text-[10px] text-slate-500">
-                  <Clock className="w-3 h-3 text-teal-600" /> {lastAnalyzed}
-                </span>
-              </div>
             </div>
           </div>
 
@@ -986,15 +975,10 @@ export function CommandCenterClient({
               type="button"
               onClick={() => setSettingsModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition cursor-pointer"
-              title="Cài đặt Hệ thống, Giao diện, AI Engine & Đồng bộ FX"
+              title="Cài đặt Hệ thống, Giao diện & AI Engine"
             >
               <Settings className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Cài đặt</span>
-              <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  aiConfigured ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
             </button>
 
             <div ref={filterPopoverRef} className="relative">
@@ -1182,43 +1166,7 @@ export function CommandCenterClient({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${reanalyzeRunning ? 'spin-icon' : ''}`} />
               <span>Phân tích lại</span>
-              <span className="hidden sm:inline-block w-1.5 h-1.5 rounded-full bg-emerald-400" />
             </button>
-          </div>
-        </div>
-
-        {/* Navigation Tabs Strip */}
-        <div className="border-t border-slate-100 bg-white/80">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-1.5">
-            <nav
-              className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar py-0.5"
-              aria-label="Điều hướng phân hệ"
-            >
-              {navTabs.map((item) => {
-                const isActive = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSwitchTab(item.id)}
-                    className={`relative shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
-                      isActive
-                        ? 'font-semibold text-teal-900'
-                        : 'font-medium text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="active-nav-tab"
-                        transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                        className="absolute inset-0 rounded-lg bg-teal-50 border border-teal-200/90 -z-10"
-                      />
-                    )}
-                    {item.icon} {item.label}
-                  </button>
-                );
-              })}
-            </nav>
           </div>
         </div>
       </header>
@@ -1248,123 +1196,37 @@ export function CommandCenterClient({
           </div>
         )}
 
-        {/* Executive Context & Price Tier Banner */}
-        <section className="mb-4 bg-slate-900 bg-exec-grid text-white rounded-2xl p-4 shadow-md border border-slate-800 space-y-3">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 border border-teal-400/30 mono">
-                  {roleObj.badge}
-                </span>
-                <span className="text-[11px] text-slate-300 mono">
-                  FX{fxIsLive ? ' Live' : ''}: 1 USD = {fxRates.EUR.toFixed(2)} EUR ·{' '}
-                  {fxRates.GBP.toFixed(2)} GBP · {Math.round(fxRates.VND).toLocaleString()}₫
-                </span>
-              </div>
-              <h2 className="text-sm sm:text-base font-bold text-white leading-snug">
-                {roleObj.headline}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <CustomSelect
-                value={region}
-                variant="dark"
-                size="sm"
-                align="right"
-                ariaLabel="Chuyển nhanh thị trường"
-                onChange={(val) => handleChangeRegion(val as RegionCode)}
-                options={[
-                  { value: 'US', label: 'Hoa Kỳ (US)' },
-                  { value: 'EU', label: 'Châu Âu (EU-27)' },
-                  { value: 'UK', label: 'Anh (UK)' },
-                  { value: 'CA', label: 'Canada (CA)' },
-                  { value: 'AU', label: 'Úc (AU)' },
-                ]}
-              />
-
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-white/10 hover:bg-white/20 text-white border border-white/15 transition whitespace-nowrap cursor-pointer"
-                title="In hoặc lưu PDF báo cáo điều hành"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Xuất PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSwitchTab(roleObj.actionTab)}
-                className="px-3.5 py-1.5 rounded-xl text-xs font-bold bg-teal-400 hover:bg-teal-300 text-slate-950 transition shadow-sm whitespace-nowrap cursor-pointer"
-              >
-                {roleObj.actionLabel}
-              </button>
-            </div>
-          </div>
-
-          {/* Customer Segment Price Tier Switcher Bar */}
-          <div className="pt-2.5 border-t border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <span className="text-[10px] font-semibold text-teal-300 uppercase tracking-wide shrink-0 mono mr-1">
-              Phân khúc giá:
-            </span>
-            <button
-              type="button"
-              onClick={() => setActiveTierId('native')}
-              title="Dùng giá bán lẻ gốc của từng SKU"
-              className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
-                activeTierId === 'native'
-                  ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
-                  : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
-              }`}
-            >
-              Giá gốc
-            </button>
-            {priceTiers.map((t, i) => {
-              const active = activeTierId === t.id;
-              const suffix = i === priceTiers.length - 1 && Number(t.price) >= 149 ? '+' : '';
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setActiveTierId(t.id)}
-                  title={`${t.label} (COGS ${t.cogsPct}%, Ship $${t.fulfill}, Ads ${t.adsPct}%)`}
-                  className={`shrink-0 px-2.5 py-1 rounded-lg text-xs border transition cursor-pointer ${
-                    active
-                      ? 'bg-teal-400 text-slate-950 border-teal-300 font-bold'
-                      : 'bg-white/10 text-slate-200 border-white/10 hover:bg-white/20 font-medium'
-                  }`}
-                >
-                  <span className="mono font-bold">
-                    ${Number(t.price).toFixed(2)}
-                    {suffix}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* Smart Spotlight Search + 360° Deep-Dive Intelligence Card */}
+        {/* Smart Spotlight Search + Tab Select + Region/PDF Actions */}
         <section className="mb-4 space-y-2.5" aria-label="Tìm kiếm toàn diện theo ngành hàng, ngách hoặc sản phẩm">
-          <div className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 shadow-xs">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <CustomSelect
-                value={searchScope}
-                variant="subtle"
-                icon={<Compass className="w-4 h-4 text-teal-700 shrink-0" />}
-                ariaLabel="Phạm vi tìm kiếm"
-                onChange={(val) => setSearchScope(val as SearchScope)}
-                options={[
-                  { value: 'all', label: 'Tất cả (Ngành / Ngách / SP)' },
-                  { value: 'category', label: 'Theo Ngành hàng (15)' },
-                  { value: 'niche', label: 'Theo Ngách & Từ khóa' },
-                  { value: 'product', label: 'Theo Tên Sản phẩm (SKU)' },
-                ]}
-              />
+          <div className="bg-white rounded-2xl border border-slate-200 p-2.5 shadow-xs">
+            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                <CustomSelect
+                  value={tab}
+                  variant="subtle"
+                  icon={navTabs.find((t) => t.id === tab)?.icon}
+                  ariaLabel="Chọn phân hệ hiển thị"
+                  onChange={(val) => handleSwitchTab(val as TabId)}
+                  options={navTabs.map((t) => ({ value: t.id, label: t.label }))}
+                />
 
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <CustomSelect
+                  value={searchScope}
+                  variant="subtle"
+                  icon={<Compass className="w-3.5 h-3.5 text-teal-700 shrink-0" />}
+                  ariaLabel="Phạm vi tìm kiếm"
+                  onChange={(val) => setSearchScope(val as SearchScope)}
+                  options={[
+                    { value: 'all', label: 'Tất cả (Ngành / Ngách / SP)' },
+                    { value: 'category', label: 'Theo Ngành hàng (15)' },
+                    { value: 'niche', label: 'Theo Ngách & Từ khóa' },
+                    { value: 'product', label: 'Theo Tên Sản phẩm (SKU)' },
+                  ]}
+                />
+              </div>
+
+              <div className="relative flex-1 min-w-0">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   ref={searchInputRef}
                   type="text"
@@ -1377,8 +1239,8 @@ export function CommandCenterClient({
                   onFocus={() => {
                     if (search.trim()) setDropdownOpen(true);
                   }}
-                  placeholder="Gõ phím / để tìm nhanh Ngành hàng, Ngách hoặc Sản phẩm (VD: Thú cưng, Matcha, Cà phê, Pilates, Wall Art...)"
-                  className="w-full bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-600 rounded-xl pl-9 pr-20 py-2 text-xs sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition"
+                  placeholder="Gõ / để tìm Ngành hàng, Ngách hoặc SKU (VD: Thú cưng, Matcha, Pilates...)"
+                  className="w-full h-[30px] bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-600 rounded-xl pl-8 pr-16 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition"
                 />
                 {search.trim() && (
                   <button
@@ -1488,29 +1350,31 @@ export function CommandCenterClient({
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
-                <span className="text-[11px] text-slate-400 hidden xl:inline">Gợi ý:</span>
-                {[
-                  { q: 'Thú cưng', label: 'Thú cưng' },
-                  { q: 'Cà phê', label: 'Cà phê & Matcha' },
-                  { q: 'Pilates', label: 'Pilates / POD' },
-                  { q: 'Wall Art', label: 'Wall Art' },
-                ].map((chip) => (
-                  <button
-                    key={chip.q}
-                    type="button"
-                    onClick={() => {
-                      setSearch(chip.q);
-                      setSearchScope('all');
-                      setCategory('all');
-                      setVertical('all');
-                      setDropdownOpen(false);
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-teal-50 hover:text-teal-800 text-slate-700 transition whitespace-nowrap cursor-pointer"
-                  >
-                    {chip.label}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2 shrink-0">
+                <CustomSelect
+                  value={region}
+                  variant="subtle"
+                  align="right"
+                  ariaLabel="Chuyển nhanh thị trường"
+                  onChange={(val) => handleChangeRegion(val as RegionCode)}
+                  options={[
+                    { value: 'US', label: 'Hoa Kỳ (US)' },
+                    { value: 'EU', label: 'Châu Âu (EU-27)' },
+                    { value: 'UK', label: 'Anh (UK)' },
+                    { value: 'CA', label: 'Canada (CA)' },
+                    { value: 'AU', label: 'Úc (AU)' },
+                  ]}
+                />
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 transition whitespace-nowrap cursor-pointer"
+                  title="In hoặc lưu PDF báo cáo điều hành"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Xuất PDF</span>
+                </button>
               </div>
             </div>
           </div>
@@ -1722,29 +1586,31 @@ export function CommandCenterClient({
           )}
         </section>
 
-        {/* Dynamic 4-Card KPI Strip */}
-        <section
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4"
-          aria-label="Chỉ số KPI trọng tâm"
-        >
-          {kpiCards.map((c, idx) => (
-            <motion.div
-              key={c.label}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
-              className="enterprise-card rounded-2xl p-4"
-            >
-              <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">
-                {c.label}
-              </div>
-              <div className={`text-lg sm:text-xl font-extrabold ${c.tone} mt-1 mono leading-tight`}>
-                {c.val}
-              </div>
-              <div className="text-xs text-slate-600 mt-1 line-clamp-2">{c.sub}</div>
-            </motion.div>
-          ))}
-        </section>
+        {/* Dynamic 4-Card KPI Strip (Overview Tab Only) */}
+        {tab === 'overview' && (
+          <section
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4"
+            aria-label="Chỉ số KPI trọng tâm"
+          >
+            {kpiCards.map((c, idx) => (
+              <motion.div
+                key={c.label}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: idx * 0.04, ease: [0.22, 1, 0.36, 1] }}
+                className="enterprise-card rounded-2xl p-4"
+              >
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">
+                  {c.label}
+                </div>
+                <div className={`text-lg sm:text-xl font-extrabold ${c.tone} mt-1 mono leading-tight`}>
+                  {c.val}
+                </div>
+                <div className="text-xs text-slate-600 mt-1 line-clamp-2">{c.sub}</div>
+              </motion.div>
+            ))}
+          </section>
+        )}
 
         {/* Active Tab View with Smooth Motion Transition */}
         <AnimatePresence mode="wait">
@@ -1856,7 +1722,20 @@ export function CommandCenterClient({
         )}
 
         {tab === 'tax' && (
-          <TaxTab fxRates={fxRates} fxIsLive={fxIsLive} fxUpdatedAt={fxUpdatedAt} />
+          <TaxTab
+            fxRates={fxRates}
+            fxIsLive={fxIsLive}
+            fxUpdatedAt={fxUpdatedAt}
+            onSyncFxNow={async () => {
+              const ok = await syncFreshFxRates();
+              showToast(
+                ok
+                  ? 'Đã cập nhật tỷ giá Live mới nhất từ Internet!'
+                  : 'Không kết nối được nguồn tỷ giá, đang dùng tỷ giá tham chiếu.',
+                ok ? 'success' : 'error'
+              );
+            }}
+          />
         )}
 
         {tab === 'playbook' && (
@@ -2054,18 +1933,7 @@ export function CommandCenterClient({
         open={settingsModalOpen}
         aiConfigured={aiConfigured}
         theme={theme}
-        fxIsLive={fxIsLive}
-        fxUpdatedAt={fxUpdatedAt}
         onChangeTheme={handleChangeTheme}
-        onSyncFxNow={async () => {
-          const ok = await syncFreshFxRates();
-          showToast(
-            ok
-              ? 'Đã cập nhật tỷ giá Live mới nhất từ Internet!'
-              : 'Không kết nối được nguồn tỷ giá, đang dùng tỷ giá tham chiếu.',
-            ok ? 'success' : 'error'
-          );
-        }}
         onClose={() => setSettingsModalOpen(false)}
       />
     </>

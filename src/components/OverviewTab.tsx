@@ -283,16 +283,8 @@ export function OverviewTab({
     <div className="space-y-4">
       {/* 1. 5 Macro Verticals */}
       <section className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-          <div>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-              Bức tranh Toàn cảnh 5 Khối Lĩnh vực MMO (15 Ngành Phi Thương hiệu)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Bấm vào từng Khối lĩnh vực để lọc nhanh toàn bộ Dashboard · Số liệu lãi ròng tự động cập nhật theo Khu vực &amp; Phân khúc giá đang chọn
-            </p>
-          </div>
-          {vertical !== 'all' && (
+        {vertical !== 'all' && (
+          <div className="flex justify-end">
             <button
               type="button"
               onClick={() => onSelectVertical('all')}
@@ -300,8 +292,8 @@ export function OverviewTab({
             >
               Xem lại cả 5 khối lĩnh vực
             </button>
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           {MACRO_VERTICALS.map((v) => {
