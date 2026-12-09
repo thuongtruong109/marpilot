@@ -151,8 +151,56 @@ export function AutomationWorkspace({
                 { value: 'margin', label: 'Biên đóng góp %' },
                 { value: 'confidence', label: 'Mức đầy đủ đầu vào %' },
                 { value: 'score', label: 'Điểm cơ hội' },
+                {
+                  value: 'confidenceAdjustedScore',
+                  label: 'Điểm hiệu chỉnh độ phủ',
+                },
+                { value: 'freshnessScore', label: 'Độ tươi dữ liệu' },
+                { value: 'commercialRisk', label: 'Rủi ro thương mại' },
               ]}
             />
+            <CustomSelect
+              variant="subtle"
+              size="sm"
+              ariaLabel={`Mức độ ${rule.name}`}
+              value={rule.severity ?? 'info'}
+              onChange={(val) =>
+                updateRule(rule.id, {
+                  severity: val as NonNullable<AlertRule['severity']>,
+                })
+              }
+              options={[
+                { value: 'info', label: 'Info' },
+                { value: 'warning', label: 'Warning' },
+                { value: 'critical', label: 'Critical' },
+              ]}
+            />
+            <CustomSelect
+              variant="subtle"
+              size="sm"
+              ariaLabel={`Hành động ${rule.name}`}
+              value={rule.actionType ?? 'create_alert'}
+              onChange={(val) =>
+                updateRule(rule.id, {
+                  actionType: val as NonNullable<AlertRule['actionType']>,
+                })
+              }
+              options={[
+                { value: 'create_alert', label: 'Tạo cảnh báo' },
+                { value: 'create_review_task', label: 'Tạo việc rà soát' },
+                { value: 'flag_approval', label: 'Gắn cờ cần duyệt' },
+              ]}
+            />
+            <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+              <CustomCheckbox
+                ariaLabel={`Chỉ dữ liệu thực ${rule.name}`}
+                checked={rule.onlyActualData ?? false}
+                onChange={(checked) =>
+                  updateRule(rule.id, { onlyActualData: checked })
+                }
+              />
+              Chỉ dữ liệu thực
+            </label>
             <CustomSelect
               variant="subtle"
               size="sm"
@@ -251,9 +299,13 @@ export function AutomationWorkspace({
               key={result.id}
               className="rounded-lg border border-slate-200 p-3 text-xs"
             >
-              <strong>{result.rule}</strong>
+              <strong>{result.rule}</strong>{' '}
+              <span className="mono text-[10px] uppercase text-slate-500">
+                {result.severity} · {result.actionType}
+                {result.requiresApproval ? ' · cần duyệt' : ''}
+              </span>
               <p className="mt-1 text-slate-600">
-                {result.sku} · {result.decision}
+                {result.sku} · {result.decision} · giá trị {result.metricValue}
               </p>
             </div>
           ))}

@@ -14,7 +14,7 @@ export const DEFAULT_FORECAST = {
   dutyPct: 12,
   initialCash: 10000,
   reserveMonths: 3,
-  scenario: 'base',
+  scenario: 'base' as 'base' | 'aggressive' | 'conservative' | 'custom',
 };
 export type ForecastSettings = typeof DEFAULT_FORECAST;
 export function isForecastSettings(value: unknown): value is ForecastSettings {
@@ -42,7 +42,7 @@ export function isForecastSettings(value: unknown): value is ForecastSettings {
   );
 }
 export const DEFAULT_MMO = {
-  model: 'affiliate',
+  model: 'affiliate' as 'affiliate' | 'digital' | 'saas',
   traffic: 10000,
   cpc: 0.2,
   conversion: 2,

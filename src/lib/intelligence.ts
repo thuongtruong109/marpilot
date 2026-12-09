@@ -1,6 +1,12 @@
 import { inputCompleteness, isProvenance } from './data-quality';
-import { isTimestamp, uniqueIds } from './validation';
+import { boundedText, isRecord, isTimestamp, uniqueIds } from './validation';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
+import {
+  buildFieldProvenance,
+  evaluateProductDimensions,
+  LIFECYCLE_STATUS_LABELS,
+  type LifecycleStatus,
+} from '@/domain/products/scoring';
 import type {
   DataProvenance,
   DataStatus,
@@ -10,6 +16,8 @@ import type {
   SkuItem,
   TimeMode,
 } from '@/types/mmo';
+
+export { LIFECYCLE_STATUS_LABELS, type LifecycleStatus };
 
 export const STATUS_LABELS: Record<DataStatus, string> = {
   verified: 'Đã đối chiếu',
@@ -21,6 +29,7 @@ export const STATUS_LABELS: Record<DataStatus, string> = {
   stale: 'Đã cũ',
   unavailable: 'Thiếu dữ liệu',
 };
+
 export const STAGES = [
   'Khám phá',
   'Kiểm chứng',
@@ -30,6 +39,7 @@ export const STAGES = [
   'Tối ưu',
   'Mở rộng',
 ] as const;
+
 export interface ProductReview {
   stage: number;
   safety: 'pending' | 'clear' | 'blocked';
@@ -38,31 +48,44 @@ export interface ProductReview {
   market?: RegionCode;
   expiresAt?: string;
   productFingerprint?: string;
+  lifecycleStatus?: LifecycleStatus;
+  statusReason?: string;
 }
+
 export type Reviews = Record<string, ProductReview>;
+
 export function isReviews(value: unknown): value is Reviews {
   return (
-    !!value &&
-    typeof value === 'object' &&
-    !Array.isArray(value) &&
+    isRecord(value) &&
     Object.values(value).every(
       (r) =>
-        r &&
+        isRecord(r) &&
         Number.isInteger(r.stage) &&
-        r.stage >= 0 &&
-        r.stage < STAGES.length &&
-        ['pending', 'clear', 'blocked'].includes(r.safety) &&
+        Number(r.stage) >= 0 &&
+        Number(r.stage) < STAGES.length &&
+        ['pending', 'clear', 'blocked'].includes(String(r.safety)) &&
         typeof r.note === 'string' &&
+        r.note.length <= 5000 &&
         typeof r.updatedAt === 'string' &&
         (r.market === undefined ||
-          ['US', 'EU', 'UK', 'CA', 'AU'].includes(r.market)) &&
+          ['US', 'EU', 'UK', 'CA', 'AU'].includes(String(r.market))) &&
         (r.expiresAt === undefined || isTimestamp(r.expiresAt)) &&
         (r.productFingerprint === undefined ||
           (typeof r.productFingerprint === 'string' &&
-            r.productFingerprint.length <= 30000))
+            r.productFingerprint.length <= 30000)) &&
+        (r.lifecycleStatus === undefined ||
+          [
+            'active',
+            'rejected',
+            'paused',
+            'out_of_stock',
+            'discontinued',
+          ].includes(String(r.lifecycleStatus))) &&
+        (r.statusReason === undefined || boundedText(r.statusReason, 500))
     )
   );
 }
+
 export function provenanceFor(sku: SkuItem, now = Date.now()): DataProvenance {
   const fallback: DataProvenance = {
     status: sku.isCustom ? 'estimated' : 'simulated',
@@ -95,8 +118,10 @@ export function provenanceFor(sku: SkuItem, now = Date.now()): DataProvenance {
       : p.method,
   };
 }
+
 export const reviewKey = (skuId: string | number, region: RegionCode) =>
   `${region}:${skuId}`;
+
 export function productFingerprint(sku: SkuItem) {
   return JSON.stringify([
     sku.name,
@@ -121,7 +146,9 @@ export function productFingerprint(sku: SkuItem) {
     sku.provenance?.observedAt ?? sku.provenance?.collectedAt ?? null,
   ]);
 }
+
 const clamp = (n: number) => Math.min(100, Math.max(0, n));
+
 export function analyzeProduct(
   sku: SkuItem,
   context: {
@@ -131,7 +158,8 @@ export function analyzeProduct(
     quarter: QuarterCode;
     month: number;
   },
-  review?: ProductReview
+  review?: ProductReview,
+  researchRecordsCount = 0
 ) {
   const metrics = getEffectiveSkuMetrics(sku, context.region, context.tier);
   const provenance = provenanceFor(sku);
@@ -163,9 +191,23 @@ export function analyzeProduct(
     {
       label: 'Chất lượng nguồn hàng',
       weight: 10,
-      value: null as number | null,
+      value:
+        researchRecordsCount > 0
+          ? Math.min(90, 55 + researchRecordsCount * 15)
+          : (null as number | null),
     },
-    { label: 'Logistics', weight: 5, value: null as number | null },
+    {
+      label: 'Logistics',
+      weight: 5,
+      value:
+        sku.weightKg > 0
+          ? sku.weightKg <= 0.5
+            ? 90
+            : sku.weightKg <= 1.2
+              ? 70
+              : 40
+          : (null as number | null),
+    },
     {
       label: 'An toàn & IP',
       weight: 5,
@@ -184,7 +226,12 @@ export function analyzeProduct(
   const score = coverage
     ? factors.reduce((sum, f) => sum + (f.value ?? 0) * f.weight, 0) / coverage
     : 0;
-  const blocked = review?.safety === 'blocked' || metrics.profit <= 0;
+  const lifecycleStatus: LifecycleStatus = review?.lifecycleStatus ?? 'active';
+  const inactiveLifecycle = ['rejected', 'discontinued'].includes(
+    lifecycleStatus
+  );
+  const blocked =
+    review?.safety === 'blocked' || metrics.profit <= 0 || inactiveLifecycle;
   const asOf =
     provenance.observedAt ?? provenance.effectiveAt ?? provenance.collectedAt;
   const observed = asOf ? Date.parse(asOf) : NaN;
@@ -199,36 +246,76 @@ export function analyzeProduct(
     Date.parse(review.expiresAt) > Date.now();
   const eligible =
     !blocked &&
+    lifecycleStatus === 'active' &&
     currentReview &&
     review?.safety === 'clear' &&
     !!review.note.trim() &&
     (provenance.completeness ?? provenance.confidence) >= 60 &&
     recent &&
     provenance.status === 'manual';
+
+  const dimensions = evaluateProductDimensions({
+    sku,
+    rawScore: score,
+    coverageWeight: coverage,
+    marginPct: metrics.marginPct,
+    profitUsd: metrics.profit,
+    researchRecordsCount,
+    reviewSafety: review?.safety,
+    reviewNote: review?.note,
+  });
+
+  const decision =
+    lifecycleStatus === 'rejected'
+      ? 'Đã từ chối'
+      : lifecycleStatus === 'discontinued'
+        ? 'Ngừng kinh doanh'
+        : lifecycleStatus === 'paused'
+          ? 'Tạm dừng'
+          : lifecycleStatus === 'out_of_stock'
+            ? 'Tạm hết hàng'
+            : blocked
+              ? 'Tạm chặn'
+              : eligible
+                ? 'Có thể lên kế hoạch test'
+                : 'Cần kiểm chứng';
+
   return {
     metrics,
     provenance,
+    fieldProvenance: buildFieldProvenance(sku),
+    dimensions,
     factors,
     coverage,
     score,
+    confidenceAdjustedScore: dimensions.confidenceAdjustedScore,
+    lifecycleStatus,
     blocked,
     eligible,
-    decision: blocked
-      ? 'Tạm chặn'
-      : eligible
-        ? 'Có thể lên kế hoạch test'
-        : 'Cần kiểm chứng',
+    decision,
   };
 }
+
+export type AlertMetric =
+  | 'margin'
+  | 'confidence'
+  | 'score'
+  | 'confidenceAdjustedScore'
+  | 'freshnessScore'
+  | 'commercialRisk';
 
 export interface AlertRule {
   id: string;
   name: string;
-  metric: 'margin' | 'confidence' | 'score';
+  metric: AlertMetric;
   operator: 'below' | 'above';
   threshold: number;
   enabled: boolean;
+  severity?: 'info' | 'warning' | 'critical';
+  onlyActualData?: boolean;
+  actionType?: 'create_alert' | 'create_review_task' | 'flag_approval';
 }
+
 export const DEFAULT_RULES: AlertRule[] = [
   {
     id: 'margin',
@@ -237,6 +324,8 @@ export const DEFAULT_RULES: AlertRule[] = [
     operator: 'below',
     threshold: 15,
     enabled: true,
+    severity: 'warning',
+    actionType: 'create_alert',
   },
   {
     id: 'confidence',
@@ -245,6 +334,8 @@ export const DEFAULT_RULES: AlertRule[] = [
     operator: 'below',
     threshold: 60,
     enabled: true,
+    severity: 'info',
+    actionType: 'create_review_task',
   },
   {
     id: 'score',
@@ -253,8 +344,20 @@ export const DEFAULT_RULES: AlertRule[] = [
     operator: 'above',
     threshold: 80,
     enabled: true,
+    severity: 'info',
+    actionType: 'flag_approval',
   },
 ];
+
+const VALID_RULE_METRICS: AlertMetric[] = [
+  'margin',
+  'confidence',
+  'score',
+  'confidenceAdjustedScore',
+  'freshnessScore',
+  'commercialRisk',
+];
+
 export function isRules(value: unknown): value is AlertRule[] {
   return (
     Array.isArray(value) &&
@@ -262,16 +365,27 @@ export function isRules(value: unknown): value is AlertRule[] {
     uniqueIds(value) &&
     value.every(
       (r) =>
-        r &&
+        isRecord(r) &&
         typeof r.id === 'string' &&
         typeof r.name === 'string' &&
-        ['margin', 'confidence', 'score'].includes(r.metric) &&
-        ['below', 'above'].includes(r.operator) &&
+        r.name.length <= 150 &&
+        VALID_RULE_METRICS.includes(r.metric as AlertMetric) &&
+        ['below', 'above'].includes(String(r.operator)) &&
+        typeof r.threshold === 'number' &&
         Number.isFinite(r.threshold) &&
-        typeof r.enabled === 'boolean'
+        typeof r.enabled === 'boolean' &&
+        (r.severity === undefined ||
+          ['info', 'warning', 'critical'].includes(String(r.severity))) &&
+        (r.onlyActualData === undefined ||
+          typeof r.onlyActualData === 'boolean') &&
+        (r.actionType === undefined ||
+          ['create_alert', 'create_review_task', 'flag_approval'].includes(
+            String(r.actionType)
+          ))
     )
   );
 }
+
 export function evaluateRules(
   rules: AlertRule[],
   products: { sku: SkuItem; analysis: ReturnType<typeof analyzeProduct> }[]
@@ -281,12 +395,26 @@ export function evaluateRules(
     .flatMap((rule) =>
       products
         .filter(({ analysis }) => {
+          if (
+            rule.onlyActualData &&
+            !['manual', 'verified', 'observed'].includes(
+              analysis.provenance.status
+            )
+          ) {
+            return false;
+          }
           const value =
             rule.metric === 'margin'
               ? analysis.metrics.marginPct
               : rule.metric === 'confidence'
                 ? analysis.provenance.confidence
-                : analysis.score;
+                : rule.metric === 'confidenceAdjustedScore'
+                  ? analysis.dimensions.confidenceAdjustedScore
+                  : rule.metric === 'freshnessScore'
+                    ? analysis.dimensions.freshnessScore
+                    : rule.metric === 'commercialRisk'
+                      ? analysis.dimensions.commercialRisk.score
+                      : analysis.score;
           return rule.operator === 'below'
             ? value < rule.threshold
             : value >= rule.threshold;
@@ -294,8 +422,26 @@ export function evaluateRules(
         .map(({ sku, analysis }) => ({
           id: `${rule.id}:${sku.id}`,
           rule: rule.name,
+          severity: rule.severity ?? 'info',
+          actionType: rule.actionType ?? 'create_alert',
+          requiresApproval: rule.actionType === 'flag_approval',
+          skuId: String(sku.id),
           sku: sku.name,
           decision: analysis.decision,
+          metricValue: Number(
+            (rule.metric === 'margin'
+              ? analysis.metrics.marginPct
+              : rule.metric === 'confidence'
+                ? analysis.provenance.confidence
+                : rule.metric === 'confidenceAdjustedScore'
+                  ? analysis.dimensions.confidenceAdjustedScore
+                  : rule.metric === 'freshnessScore'
+                    ? analysis.dimensions.freshnessScore
+                    : rule.metric === 'commercialRisk'
+                      ? analysis.dimensions.commercialRisk.score
+                      : analysis.score
+            ).toFixed(1)
+          ),
         }))
     );
 }

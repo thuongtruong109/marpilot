@@ -19,7 +19,12 @@ export type QuarterCode = 'Q1' | 'Q2' | 'Q3' | 'Q4';
 export type CompetitionLevel = 'Thấp' | 'Trung bình' | 'Cao';
 export type SearchScope = 'all' | 'category' | 'niche' | 'product';
 export type SortOption =
-  'score' | 'margin-desc' | 'trend-desc' | 'price-desc' | 'price-asc';
+  | 'score'
+  | 'confidence-score'
+  | 'margin-desc'
+  | 'trend-desc'
+  | 'price-desc'
+  | 'price-asc';
 export type SkuViewMode = 'grid' | 'table';
 
 export interface PriceTier {

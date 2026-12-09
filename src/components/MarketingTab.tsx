@@ -179,7 +179,7 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
             <div className="bg-white rounded-xl p-2.5 border border-teal-200">
               <div className="text-[11px] text-slate-500">CPC trung bình</div>
               <div className="font-bold mono text-slate-900">
-                {importedAdsSummary.clicks > 0
+                {(importedAdsSummary.clicks ?? 0) > 0
                   ? `$${importedAdsSummary.cpc.toFixed(2)}`
                   : 'N/A'}
               </div>

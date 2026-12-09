@@ -62,9 +62,10 @@ export interface ViewFilters {
   skuView: SkuViewMode;
 }
 export function isViewFilters(value: unknown): value is ViewFilters {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const raw = value as Record<string, unknown>;
   const v = value as ViewFilters;
   return (
-    !!v &&
     REGIONS.includes(v.region) &&
     ['all', 'ads', 'research', 'da', 'ba', 'ops'].includes(v.role) &&
     ['all', 'quarter', 'month'].includes(v.timeMode) &&
@@ -79,12 +80,17 @@ export function isViewFilters(value: unknown): value is ViewFilters {
       'competition',
       'activeTierId',
       'search',
-    ].every((key) => typeof v[key] === 'string' && v[key].length <= 300) &&
+    ].every((key) => typeof raw[key] === 'string' && raw[key].length <= 300) &&
     ['all', 'category', 'niche', 'product'].includes(v.searchScope) &&
     typeof v.watchlistOnly === 'boolean' &&
-    ['score', 'margin-desc', 'trend-desc', 'price-desc', 'price-asc'].includes(
-      v.sort
-    ) &&
+    [
+      'score',
+      'confidence-score',
+      'margin-desc',
+      'trend-desc',
+      'price-desc',
+      'price-asc',
+    ].includes(v.sort) &&
     ['grid', 'table'].includes(v.skuView)
   );
 }

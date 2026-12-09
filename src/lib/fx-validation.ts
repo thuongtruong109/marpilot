@@ -1,9 +1,9 @@
 import type { FxRates } from '@/types/mmo';
+import { isRecord } from '@/lib/validation';
 
 export function validFxRates(value: unknown): value is FxRates {
   return (
-    !!value &&
-    typeof value === 'object' &&
+    isRecord(value) &&
     ['EUR', 'GBP', 'CAD', 'AUD', 'VND'].every(
       (k) =>
         typeof value[k] === 'number' &&

@@ -1,5 +1,4 @@
 'use client';
-import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -9,6 +8,7 @@ import {
   SlidersHorizontal,
   Star,
 } from 'lucide-react';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 import { CustomSelect } from '@/components/ui/CustomControls';
 import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
@@ -16,8 +16,10 @@ import {
   reviewKey,
   productFingerprint,
   isReviews,
+  LIFECYCLE_STATUS_LABELS,
   STAGES,
   STATUS_LABELS,
+  type LifecycleStatus,
   type Reviews,
 } from '@/lib/intelligence';
 import type {
@@ -49,6 +51,7 @@ interface Props {
   onCaptureView?: () => ViewFilters;
   onApplyView?: (filters: ViewFilters) => void;
 }
+
 export function IntelligenceWorkspace({
   skus,
   region,
@@ -73,6 +76,7 @@ export function IntelligenceWorkspace({
   const [selectedId, setSelectedId] = useState('');
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [wide, setWide] = useState(false);
+
   useEffect(() => {
     const media = matchMedia('(min-width: 1280px)');
     const update = () => {
@@ -83,6 +87,7 @@ export function IntelligenceWorkspace({
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setInspectorOpen(false);
@@ -90,11 +95,15 @@ export function IntelligenceWorkspace({
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, []);
+
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('all');
   const [viewName, setViewName] = useState('');
   const [message, setMessage] = useState('');
-  const [sort, setSort] = useState<'score' | 'confidence' | 'margin'>('score');
+  const [sort, setSort] = useState<
+    'score' | 'adjusted' | 'confidence' | 'margin'
+  >('score');
+
   const products = useMemo(
     () =>
       skus.map((sku) => ({
@@ -107,6 +116,7 @@ export function IntelligenceWorkspace({
       })),
     [skus, region, activeTier, timeMode, quarter, month, reviews]
   );
+
   const visible = products
     .filter(({ sku, analysis }) => {
       return (
@@ -123,8 +133,12 @@ export function IntelligenceWorkspace({
         ? b.analysis.metrics.marginPct - a.analysis.metrics.marginPct
         : sort === 'confidence'
           ? b.analysis.provenance.confidence - a.analysis.provenance.confidence
-          : b.analysis.score - a.analysis.score
+          : sort === 'adjusted'
+            ? b.analysis.confidenceAdjustedScore -
+              a.analysis.confidenceAdjustedScore
+            : b.analysis.score - a.analysis.score
     );
+
   const selected =
     visible.find((p) => String(p.sku.id) === selectedId) ?? visible[0];
   const review = selected
@@ -133,8 +147,11 @@ export function IntelligenceWorkspace({
         safety: 'pending' as const,
         note: '',
         updatedAt: '',
+        lifecycleStatus: 'active' as LifecycleStatus,
+        statusReason: '',
       })
     : null;
+
   function updateReview(patch: Partial<NonNullable<typeof review>>) {
     if (!selected || !review) return;
     void setReviews((prev) => {
@@ -173,9 +190,11 @@ export function IntelligenceWorkspace({
       };
     });
   }
+
   const paging = usePagedItems(visible, `${query}:${mode}:${sort}:${region}`);
   const money = (v: number) =>
     v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+
   return (
     <div className="space-y-5">
       <section className="rounded-2xl bg-slate-900 p-5 sm:p-7 text-white bg-exec-grid">
@@ -192,8 +211,9 @@ export function IntelligenceWorkspace({
               Từ cơ hội đến quyết định có căn cứ.
             </SectionTitle>
             <p className="mt-1.5 max-w-2xl text-sm text-slate-300">
-              Sản phẩm, lợi nhuận, nguồn dữ liệu và kế hoạch triển khai trong
-              cùng một không gian. Bộ lọc toàn cục đang áp dụng cho {region}.
+              Đánh giá đa chiều tách biệt 7 trục: Điểm cơ hội, Điểm hiệu chỉnh
+              độ phủ, Độ đầy đủ dữ liệu, Chất lượng bằng chứng, Độ tươi, Rủi ro
+              thương mại và Rủi ro tuân thủ ({region}).
             </p>
           </div>
           <button
@@ -236,18 +256,22 @@ export function IntelligenceWorkspace({
           ))}
         </div>
       </section>
+
       <div className="px-1 text-xs leading-5 text-slate-500">
         <strong>Minh bạch dữ liệu:</strong> Danh mục tích hợp là mô phỏng; chi
         phí và điểm số dùng để nghiên cứu. Thuế mặc định 12% là giả định trên
         giá vốn hải quan, chưa gồm VAT/GST, thuế doanh nghiệp và toàn bộ chi phí
-        cố định. Chọn một sản phẩm để xem phương pháp và phần dữ liệu còn thiếu.
+        cố định. Chọn một sản phẩm để xem 7 chiều đánh giá và nguồn gốc từng
+        trường.
       </div>
+
       <StorageStatus
         error={storageError || viewError}
         ready={reviewStorage.ready}
         saving={reviewStorage.saving}
         onRetry={reviewStorage.retry}
       />
+
       <section className="enterprise-card rounded-2xl p-4 space-y-3">
         <div className="flex flex-wrap gap-2 items-center">
           <SlidersHorizontal className="h-4 w-4 text-teal-600 shrink-0" />
@@ -280,6 +304,7 @@ export function IntelligenceWorkspace({
             onChange={(val) => setSort(val as typeof sort)}
             options={[
               { value: 'score', label: 'Điểm cơ hội ↓' },
+              { value: 'adjusted', label: 'Điểm hiệu chỉnh độ phủ ↓' },
               { value: 'confidence', label: 'Mức đầy đủ đầu vào ↓' },
               { value: 'margin', label: 'Biên đóng góp ↓' },
             ]}
@@ -303,13 +328,15 @@ export function IntelligenceWorkspace({
                 !views.some((view) => view.name === viewName.trim()))
             }
             onClick={() => {
+              const persistedSort =
+                sort === 'adjusted' ? 'score' : sort;
               setViews((prev) => [
                 ...prev.filter((v) => v.name !== viewName.trim()),
                 {
                   name: viewName.trim(),
                   query,
                   mode,
-                  sort,
+                  sort: persistedSort,
                   filters: onCaptureView?.(),
                 },
               ]);
@@ -349,8 +376,9 @@ export function IntelligenceWorkspace({
           ))}
         </div>
       </section>
+
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,1fr)] gap-5 items-stretch">
-        <section className="enterprise-card rounded-2xl overflow-hidden min-w-0 flex flex-col xl:h-[780px]">
+        <section className="enterprise-card rounded-2xl overflow-hidden min-w-0 flex flex-col xl:h-[820px]">
           <div className="p-4 sm:px-5 border-b border-slate-200 shrink-0 flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
@@ -366,8 +394,8 @@ export function IntelligenceWorkspace({
                 </span>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Điểm cơ hội chuẩn hóa trên các yếu tố có dữ liệu; mức đầy đủ đầu
-                vào đánh giá riêng.
+                Điểm cơ hội chuẩn hóa kèm điểm hiệu chỉnh Bayesian theo độ phủ
+                dữ liệu thực tế.
               </p>
             </div>
           </div>
@@ -379,7 +407,7 @@ export function IntelligenceWorkspace({
                     Sản phẩm / bằng chứng
                   </th>
                   <th className="px-3 py-2.5 text-right font-bold uppercase tracking-wider text-[10px]">
-                    Cơ hội
+                    Cơ hội / Hiệu chỉnh
                   </th>
                   <th className="px-3 py-2.5 text-right font-bold uppercase tracking-wider text-[10px]">
                     Biên %
@@ -427,6 +455,9 @@ export function IntelligenceWorkspace({
                       </td>
                       <td className="px-3 py-3 text-right mono font-bold text-slate-900">
                         {analysis.score.toFixed(1)}
+                        <div className="text-[10px] text-teal-700 font-semibold">
+                          Adj: {analysis.confidenceAdjustedScore.toFixed(1)}
+                        </div>
                         <div className="text-[10px] text-slate-500 font-normal">
                           {analysis.coverage}% trọng số
                         </div>
@@ -473,6 +504,7 @@ export function IntelligenceWorkspace({
           </div>
           <Pagination {...paging} />
         </section>
+
         {inspectorOpen && !wide && (
           <div
             className="fixed inset-0 z-40 bg-slate-900/60"
@@ -480,9 +512,10 @@ export function IntelligenceWorkspace({
             onClick={() => setInspectorOpen(false)}
           />
         )}
+
         {selected && review ? (
           <aside
-            className={`enterprise-card rounded-2xl overflow-hidden min-w-0 flex-col xl:h-[780px] ${inspectorOpen && !wide ? 'fixed inset-3 z-50 flex max-h-[calc(100dvh-24px)]' : 'hidden xl:flex'}`}
+            className={`enterprise-card rounded-2xl overflow-hidden min-w-0 flex-col xl:h-[820px] ${inspectorOpen && !wide ? 'fixed inset-3 z-50 flex max-h-[calc(100dvh-24px)]' : 'hidden xl:flex'}`}
             role={inspectorOpen && !wide ? 'dialog' : undefined}
             aria-modal={inspectorOpen && !wide ? true : undefined}
             aria-label="Chi tiết sản phẩm"
@@ -497,7 +530,7 @@ export function IntelligenceWorkspace({
                   Đóng chi tiết
                 </button>
                 <p className="text-[10px] font-bold tracking-widest text-teal-700 mono uppercase">
-                  PRODUCT INSPECTOR
+                  PRODUCT INSPECTOR · 7-AXIS EVALUATION
                 </p>
                 <SectionTitle
                   as="h3"
@@ -510,13 +543,16 @@ export function IntelligenceWorkspace({
                   className={`mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border ${
                     selected.analysis.blocked
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'
+                      : selected.analysis.eligible
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
                   }`}
                 >
                   <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
                   <span>{selected.analysis.decision}</span>
                 </div>
               </div>
+
               <div className="grid grid-cols-2 gap-2.5">
                 {[
                   ['Giá bán kịch bản', money(selected.analysis.metrics.price)],
@@ -556,17 +592,71 @@ export function IntelligenceWorkspace({
                 className="workspace-button w-full"
                 onClick={() => onCalculate(selected.sku)}
               >
-                Mở mô phỏng chi phí & quảng cáo
+                Mở mô phỏng chi phí &amp; quảng cáo
               </button>
             </div>
+
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-5">
+              {/* 7 Independent Dimensions Matrix (AUD-03 / Audit §14.5) */}
+              <div className="rounded-xl border border-teal-200/80 bg-teal-50/30 p-3.5 space-y-2 text-xs">
+                <div className="font-bold text-slate-900 uppercase tracking-wide text-[11px]">
+                  7 Trục Đánh giá Độc lập (Canonical v2.0)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    [
+                      '1. Điểm cơ hội thô',
+                      `${selected.analysis.dimensions.opportunityScore}/100`,
+                    ],
+                    [
+                      '2. Điểm hiệu chỉnh độ phủ',
+                      `${selected.analysis.dimensions.confidenceAdjustedScore}/100`,
+                    ],
+                    [
+                      '3. Độ đầy đủ đầu vào',
+                      `${selected.analysis.dimensions.dataCompleteness}%`,
+                    ],
+                    [
+                      '4. Chất lượng bằng chứng',
+                      `${selected.analysis.dimensions.evidenceQuality}/100`,
+                    ],
+                    [
+                      '5. Độ tươi dữ liệu',
+                      `${selected.analysis.dimensions.freshnessScore}/100`,
+                    ],
+                    [
+                      '6. Rủi ro thương mại',
+                      `${selected.analysis.dimensions.commercialRisk.level.toUpperCase()} (${selected.analysis.dimensions.commercialRisk.score})`,
+                    ],
+                  ].map(([k, val]) => (
+                    <div
+                      key={k}
+                      className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5 flex items-center justify-between gap-2"
+                    >
+                      <span className="text-[11px] text-slate-600">{k}</span>
+                      <span className="mono font-bold text-slate-900">
+                        {val}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-lg bg-white border border-slate-200/80 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-slate-600">
+                    7. Rủi ro tuân thủ &amp; IP
+                  </span>
+                  <span className="mono font-bold text-slate-900">
+                    {selected.analysis.dimensions.complianceRisk.level.toUpperCase()}
+                  </span>
+                </div>
+              </div>
+
               <details
                 open
                 className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
               >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
                   <SectionTitle as="span" icon="chart">
-                    Điểm số & phương pháp
+                    Điểm số &amp; phương pháp
                   </SectionTitle>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
@@ -587,20 +677,21 @@ export function IntelligenceWorkspace({
                     </div>
                   ))}
                   <p className="text-[11px] text-slate-500 leading-5 pt-1 border-t border-slate-200/70">
-                    Điểm = Σ(điểm × trọng số) / tổng trọng số có dữ liệu. Biên:
-                    chặn trong 0–100 từ biên % × 2; tăng trưởng: chặn từ 50 +
-                    YoY; cạnh tranh: thấp 80, vừa 50, cao 20. Chưa hiệu chỉnh
-                    bằng kết quả kinh doanh.
+                    Điểm cơ hội = Σ(điểm × trọng số) / tổng trọng số có dữ liệu.
+                    Điểm hiệu chỉnh độ phủ co hồi quy Bayesian về mốc trung tính
+                    50 khi tỷ lệ dữ liệu thực thấp, giúp SKU thiếu dữ liệu không
+                    vượt mặt SKU đã kiểm chứng.
                   </p>
                 </div>
               </details>
+
               <details
                 open
                 className="group rounded-xl border border-slate-200/80 bg-slate-50/50 p-3.5"
               >
                 <summary className="cursor-pointer list-none flex items-center justify-between text-xs font-bold text-slate-900 uppercase tracking-wide [&::-webkit-details-marker]:hidden">
                   <SectionTitle as="span" icon="database">
-                    Nguồn dữ liệu
+                    Nguồn dữ liệu &amp; Provenance từng trường
                   </SectionTitle>
                   <ChevronDown className="w-4 h-4 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
                 </summary>
@@ -632,6 +723,28 @@ export function IntelligenceWorkspace({
                   </div>
                   <div>
                     <dt className="text-[11px] font-semibold text-slate-500">
+                      Nguồn gốc từng trường số liệu
+                    </dt>
+                    <dd className="mt-1 grid grid-cols-2 gap-1.5">
+                      {Object.values(selected.analysis.fieldProvenance).map(
+                        (fp) => (
+                          <div
+                            key={fp.field}
+                            className="rounded bg-white border border-slate-200 px-2 py-1 flex items-center justify-between gap-1 text-[10px]"
+                          >
+                            <span className="font-semibold text-slate-700 mono">
+                              {fp.field}
+                            </span>
+                            <span className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-700 mono uppercase">
+                              {fp.sourceType}
+                            </span>
+                          </div>
+                        )
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold text-slate-500">
                       Phương pháp
                     </dt>
                     <dd className="leading-5 text-slate-800">
@@ -648,6 +761,7 @@ export function IntelligenceWorkspace({
                   </div>
                 </dl>
               </details>
+
               <ResearchJournal
                 key={`${selected.sku.id}:${region}`}
                 skuId={String(selected.sku.id)}
@@ -655,6 +769,7 @@ export function IntelligenceWorkspace({
                 retailPrice={selected.analysis.metrics.price}
                 dutyPct={selected.analysis.metrics.dutyPct}
               />
+
               <fieldset
                 disabled={!reviewStorage.ready}
                 className="min-w-0 border-t border-slate-200 pt-4 space-y-3"
@@ -664,7 +779,7 @@ export function IntelligenceWorkspace({
                   icon="shield"
                   className="text-xs font-bold text-slate-900 uppercase tracking-wide"
                 >
-                  Kiểm chứng & vòng đời triển khai
+                  Kiểm chứng &amp; vòng đời triển khai
                 </SectionTitle>
                 <p className="text-xs text-slate-600 leading-5">
                   {selected.sku.barrier}
@@ -701,6 +816,31 @@ export function IntelligenceWorkspace({
                   ]}
                 />
                 <CustomSelect
+                  ariaLabel="Trạng thái vòng đời SKU"
+                  className="w-full"
+                  size="sm"
+                  value={review.lifecycleStatus ?? 'active'}
+                  onChange={(val) =>
+                    updateReview({ lifecycleStatus: val as LifecycleStatus })
+                  }
+                  options={Object.entries(LIFECYCLE_STATUS_LABELS).map(
+                    ([value, label]) => ({ value, label })
+                  )}
+                />
+                {(review.lifecycleStatus ?? 'active') !== 'active' && (
+                  <input
+                    type="text"
+                    aria-label="Lý do chuyển trạng thái vòng đời"
+                    maxLength={500}
+                    value={review.statusReason ?? ''}
+                    onChange={(e) =>
+                      updateReview({ statusReason: e.target.value })
+                    }
+                    placeholder="Ghi lý do từ chối / tạm dừng / hết hàng…"
+                    className="workspace-input w-full"
+                  />
+                )}
+                <CustomSelect
                   ariaLabel="Giai đoạn sản phẩm"
                   className="w-full"
                   size="sm"
@@ -709,7 +849,7 @@ export function IntelligenceWorkspace({
                     const stage = Number(val);
                     if (stage >= 3 && !selected.analysis.eligible) {
                       setMessage(
-                        'Chưa đủ điều kiện: cần dữ liệu đầy đủ ≥60%, ngày quan sát còn hiệu lực, biên dương và hoàn tất rà soát rủi ro.'
+                        'Chưa đủ điều kiện: cần dữ liệu đầy đủ ≥60%, ngày quan sát còn hiệu lực, biên dương, trạng thái active và hoàn tất rà soát rủi ro.'
                       );
                       return;
                     }
@@ -738,7 +878,7 @@ export function IntelligenceWorkspace({
             </div>
           </aside>
         ) : (
-          <aside className="enterprise-card rounded-2xl p-6 flex items-center justify-center text-center text-sm text-slate-500 xl:h-[780px]">
+          <aside className="enterprise-card rounded-2xl p-6 flex items-center justify-center text-center text-sm text-slate-500 xl:h-[820px]">
             Chọn một sản phẩm từ Opportunity Radar để xem chi tiết phân tích.
           </aside>
         )}

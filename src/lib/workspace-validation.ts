@@ -26,37 +26,40 @@ export function isPriceTiers(value: unknown): value is PriceTier[] {
     Array.isArray(value) &&
     value.length > 0 &&
     value.length <= 100 &&
-    new Set(value.map((t) => t?.id)).size === value.length &&
+    new Set(value.map((t) => (isRecord(t) ? t.id : undefined))).size ===
+      value.length &&
     value.every(
       (t) =>
-        t &&
+        isRecord(t) &&
         boundedText(t.id, 100) &&
         !!t.id &&
         boundedText(t.label, 200) &&
         ['price', 'cogsPct', 'fulfill', 'adsPct'].every((k) =>
           isFiniteRange(t[k], 0, 1e9)
         ) &&
-        t.cogsPct <= 100 &&
-        t.adsPct <= 100
+        Number(t.cogsPct) <= 100 &&
+        Number(t.adsPct) <= 100
     )
   );
 }
 export function isAdsSummary(value: unknown): value is ImportedAdsSummary {
-  const v = value as ImportedAdsSummary;
+  if (!isRecord(value)) return false;
+  const v = value;
   return (
-    !!v &&
     boundedText(v.source, 1000) &&
     ['spend', 'purchases', 'cpa', 'roas', 'cpc', 'rows'].every((k) =>
       isFiniteRange(v[k], 0, 1e15)
     ) &&
     ['clicks', 'impressions', 'revenue', 'addToCart', 'checkouts'].every(
-      (k) => v[k] === undefined || (Number.isFinite(v[k]) && v[k] >= 0)
+      (k) =>
+        v[k] === undefined ||
+        (typeof v[k] === 'number' && Number.isFinite(v[k]) && v[k] >= 0)
     ) &&
     Number.isInteger(v.rows) &&
-    v.rows <= MAX_RECORDS &&
+    Number(v.rows) <= MAX_RECORDS &&
     (v.importedAt === undefined || isTimestamp(v.importedAt)) &&
     (v.funnelMode === undefined ||
-      ['aggregate', 'cohort'].includes(v.funnelMode)) &&
+      ['aggregate', 'cohort'].includes(String(v.funnelMode))) &&
     (v.metricCoverage === undefined ||
       (isRecord(v.metricCoverage) &&
         Object.entries(v.metricCoverage).every(
@@ -71,7 +74,7 @@ export function isAdsSummary(value: unknown): value is ImportedAdsSummary {
         ))) &&
     (v.availableMetrics === undefined ||
       (Array.isArray(v.availableMetrics) &&
-        v.availableMetrics.every((m) => ADS_METRICS.includes(m))))
+        v.availableMetrics.every((m) => ADS_METRICS.includes(String(m)))))
   );
 }
 export function isHistory(value: unknown): value is AnalysisHistoryItem[] {
@@ -80,7 +83,8 @@ export function isHistory(value: unknown): value is AnalysisHistoryItem[] {
     value.length <= 100 &&
     value.every(
       (h) =>
-        h && ['title', 'summary', 'time'].every((k) => boundedText(h[k], 10000))
+        isRecord(h) &&
+        ['title', 'summary', 'time'].every((k) => boundedText(h[k], 10000))
     )
   );
 }

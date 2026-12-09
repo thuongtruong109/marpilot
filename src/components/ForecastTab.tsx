@@ -22,6 +22,7 @@ import {
   isForecastSettings,
 } from '@/lib/simulation-settings';
 import { StorageStatus } from './workspace/StorageStatus';
+import { buildScenarioMatrix } from '@/domain/risk/tax-compliance';
 import { REGION_INFO } from '@/lib/market-data';
 import type { PriceTier, RegionCode, SkuItem } from '@/types/mmo';
 
@@ -170,6 +171,42 @@ export function ForecastTab({
   const rows = useMemo(
     () =>
       buildTwelveMonthForecast({
+        dutyPct,
+        initialCash,
+        reserveMonths,
+        startOrders,
+        monthlyGrowthPct,
+        aov,
+        cogsPct,
+        fulfillPerOrder,
+        adsPct,
+        region,
+        platformFeePct,
+        returnPct,
+        gatewayReservePct,
+        fixedOpexMonthly,
+      }),
+    [
+      dutyPct,
+      initialCash,
+      reserveMonths,
+      startOrders,
+      monthlyGrowthPct,
+      aov,
+      cogsPct,
+      fulfillPerOrder,
+      adsPct,
+      region,
+      platformFeePct,
+      returnPct,
+      gatewayReservePct,
+      fixedOpexMonthly,
+    ]
+  );
+
+  const scenarioMatrix = useMemo(
+    () =>
+      buildScenarioMatrix({
         dutyPct,
         initialCash,
         reserveMonths,
@@ -642,6 +679,63 @@ export function ForecastTab({
           </div>
         </div>
       </div>
+
+      <section className="enterprise-card rounded-2xl p-5 space-y-3">
+        <SectionTitle
+          as="h3"
+          icon="layers"
+          className="text-sm sm:text-base font-bold text-slate-900"
+        >
+          Ma trận 4 Kịch bản (Stress · Conservative · Base · Optimistic)
+        </SectionTitle>
+        <p className="text-xs text-slate-500">
+          Tính xác định từ cùng tham số đang chọn; mỗi kịch bản chỉ điều chỉnh
+          đơn hàng, tăng trưởng, giá vốn, Ads và hoàn trả theo quy tắc cố định.
+          Đây là mô phỏng, không phải dự báo đã kiểm chứng.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-[10px] text-slate-500 uppercase mono">
+                <th className="py-2 pr-3">Kịch bản</th>
+                <th className="py-2 pr-3">Đơn 12T</th>
+                <th className="py-2 pr-3">Doanh thu</th>
+                <th className="py-2 pr-3">EBITDA</th>
+                <th className="py-2 pr-3">Tiền mặt T12</th>
+                <th className="py-2 pr-3">Tiền thấp nhất</th>
+                <th className="py-2">Vốn bổ sung</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 mono">
+              {scenarioMatrix.map((s) => (
+                <tr key={s.id}>
+                  <td className="py-2 pr-3 font-sans font-semibold">
+                    {s.label}
+                  </td>
+                  <td className="py-2 pr-3">{s.orders12m.toLocaleString()}</td>
+                  <td className="py-2 pr-3">
+                    ${Math.round(s.revenue12m).toLocaleString()}
+                  </td>
+                  <td
+                    className={`py-2 pr-3 font-bold ${s.operatingProfit12m >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}
+                  >
+                    ${Math.round(s.operatingProfit12m).toLocaleString()}
+                  </td>
+                  <td className="py-2 pr-3">
+                    ${Math.round(s.closingCashM12).toLocaleString()}
+                  </td>
+                  <td className="py-2 pr-3">
+                    ${Math.round(s.minimumCash).toLocaleString()}
+                  </td>
+                  <td className="py-2 text-amber-700 font-semibold">
+                    ${Math.round(s.additionalCapitalNeeded).toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* 12-Month P&L Ledger Table */}
       <div className="enterprise-card rounded-2xl p-5">

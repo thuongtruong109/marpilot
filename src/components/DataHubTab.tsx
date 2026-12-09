@@ -1,40 +1,69 @@
 'use client';
-import { SectionTitle } from '@/components/ui/SectionTitle';
 
 import { useRef, useState } from 'react';
+import { Sparkles, UploadCloud } from 'lucide-react';
+import { SectionTitle } from '@/components/ui/SectionTitle';
 import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { RecoveryActions } from '@/components/workspace/StorageStatus';
-import { Sparkles, UploadCloud } from 'lucide-react';
-import type { AnalysisHistoryItem, ImportedAdsSummary } from '@/types/mmo';
+import { BusinessWorkspacePanel } from '@/features/workspace/BusinessWorkspacePanel';
+import {
+  ImportWizardPanel,
+  type applyImportDuplicatePolicy,
+} from '@/features/workspace/ImportWizardPanel';
+import type { DuplicatePolicy } from '@/domain/products/import-wizard';
+import type {
+  AnalysisHistoryItem,
+  FxRates,
+  ImportedAdsSummary,
+  SkuItem,
+} from '@/types/mmo';
 
 interface DataHubTabProps {
   customSkusCount: number;
+  filteredSkusCount: number;
+  allSkusCount: number;
   importedAdsSummary: ImportedAdsSummary | null;
   analysisHistory: AnalysisHistoryItem[];
   aiConfigured: boolean;
+  fxRates: FxRates;
+  fxUpdatedAt: string;
   onProcessFile: (file: File) => void;
+  onCommitWizardImport: (
+    incoming: SkuItem[],
+    policy: DuplicatePolicy,
+    sourceName: string
+  ) => Promise<ReturnType<typeof applyImportDuplicatePolicy>>;
   onDownloadSampleSkuCsv: () => void;
   onDownloadSampleAdsCsv: () => void;
   onClearImported: () => void;
   onRunAiFetchSkus: (prompt: string) => Promise<string>;
   onClearHistory: () => void;
   onExportJson: () => void;
+  onExportFilteredCsv: () => void;
   onExportAllCsv: () => void;
+  onToast?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 export function DataHubTab({
   customSkusCount,
+  filteredSkusCount,
+  allSkusCount,
   importedAdsSummary,
   analysisHistory,
   aiConfigured,
+  fxRates,
+  fxUpdatedAt,
   onProcessFile,
+  onCommitWizardImport,
   onDownloadSampleSkuCsv,
   onDownloadSampleAdsCsv,
   onClearImported,
   onRunAiFetchSkus,
   onClearHistory,
   onExportJson,
+  onExportFilteredCsv,
   onExportAllCsv,
+  onToast,
 }: DataHubTabProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -64,34 +93,35 @@ export function DataHubTab({
     <div className="space-y-6">
       <section className="enterprise-card rounded-2xl p-5 space-y-4">
         <SectionTitle as="h2" icon="database" className="text-base font-bold">
-          Data Intelligence · Nguồn & kết nối
+          Data Intelligence · Nguồn &amp; kết nối
         </SectionTitle>
         <p className="text-xs text-slate-600">
-          Workspace lưu trong IndexedDB có transaction; dữ liệu localStorage cũ
-          được giữ làm bản phục hồi. OAuth cho các store / tài khoản quảng cáo
-          và đồng bộ crawler cần dịch vụ kết nối riêng.
+          Workspace mặc định lưu trong IndexedDB có transaction; dữ liệu
+          localStorage cũ được giữ làm bản phục hồi. Khi kích hoạt Business
+          Workspace bên dưới, dữ liệu được đồng bộ có kiểm soát phiên bản lên
+          kho SQLite ACID đa người dùng.
         </p>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             [
-              'CSV / JSON',
-              'Sẵn sàng nhập và sao lưu',
-              'Sản phẩm, báo cáo Ads; CSV/dữ liệu nhập tối đa 5 MB / 10.000 dòng; backup JSON tối đa 64 MB.',
+              'CSV / JSON & Import Wizard',
+              'Đang hoạt động trực tiếp',
+              'Nạp 1 chạm hoặc qua Wizard 5 bước ánh xạ cột, quy đổi ngoại tệ xác định; tối đa 5 MB / 10.000 dòng; backup JSON tối đa 64 MB.',
             ],
             [
-              'Shopify / WooCommerce',
-              'Cần kết nối OAuth',
-              'Chưa có phiên đồng bộ đơn hàng hoặc tồn kho.',
+              'Shopify / TikTok / Amazon SP-API',
+              'Cần đăng ký OAuth App',
+              'Hợp đồng CommerceConnector đã sẵn sàng; cần OAuth credentials để đồng bộ đơn hàng & payout trực tiếp.',
             ],
             [
               'Meta / Google / TikTok Ads',
               'Nhập báo cáo qua tệp',
-              'Chưa kết nối API quảng cáo trực tiếp.',
+              'Chưa gắn OAuth Ads trực tiếp; hỗ trợ chuẩn hóa báo cáo Ads Manager không gộp sai conversion đa kênh.',
             ],
             [
-              'MarPilot Data Collector',
-              'Nhập tệp thu thập',
-              'Dùng CSV/JSON từ crawler của bạn; chưa có worker hoặc lịch chạy.',
+              'Business Workspace (SQLite WAL)',
+              'Sẵn sàng đa người dùng',
+              'Hỗ trợ RBAC 5 vai trò, khóa kỳ kế toán, Idempotency-Key, Outbox ngoại tuyến và nhật ký kiểm toán.',
             ],
           ].map(([name, state, note]) => (
             <div key={name} className="rounded-xl border border-slate-200 p-3">
@@ -127,14 +157,18 @@ export function DataHubTab({
           </p>
         </div>
       </section>
+
+      <BusinessWorkspacePanel onToast={onToast} />
+
       <RecoveryActions />
       <AiAccessPanel />
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* CSV / JSON Importer */}
+        {/* 1-Click CSV / JSON Importer */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
           <div>
             <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded border border-teal-200 mono">
-              NẠP DỮ LIỆU THỰC TẾ
+              NẠP DỮ LIỆU THỰC TẾ (USD CHUẨN)
             </span>
             <SectionTitle
               as="h2"
@@ -144,8 +178,8 @@ export function DataHubTab({
               Import CSV / JSON (Kalodata, FastMoss, Helium 10, Ads Manager)
             </SectionTitle>
             <p className="text-xs text-slate-600 mt-1">
-              Tự động nhận diện cột Sản phẩm hoặc cột Quảng cáo để cập nhật toàn
-              hệ thống.
+              Tự động nhận diện cột Sản phẩm (USD) hoặc cột Quảng cáo hoặc tệp
+              Backup JSON v2/v3.
             </p>
           </div>
 
@@ -232,7 +266,7 @@ export function DataHubTab({
               </span>
               <SectionTitle
                 as="h2"
-                icon="database"
+                icon="sparkles"
                 className="text-sm sm:text-base font-bold text-slate-900 mt-1.5"
               >
                 Đề xuất SKU &amp; nội dung quảng cáo
@@ -298,7 +332,14 @@ export function DataHubTab({
         </div>
       </div>
 
-      {/* Audit Log & Backup */}
+      <ImportWizardPanel
+        fxRates={fxRates}
+        fxUpdatedAt={fxUpdatedAt}
+        onCommitImport={onCommitWizardImport}
+        onToast={onToast}
+      />
+
+      {/* Audit Log & Centralized Export Center */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
@@ -353,12 +394,12 @@ export function DataHubTab({
               icon="database"
               className="text-sm font-bold text-slate-900"
             >
-              Sao lưu &amp; Chia sẻ Dữ liệu
+              Trung tâm Sao lưu &amp; Xuất Dữ liệu (Export Center)
             </SectionTitle>
             <p className="text-xs text-slate-600 mt-1">
-              Sao lưu danh mục, theo dõi, đánh giá rủi ro, sổ thu chi, quy tắc,
-              góc nhìn, cấu hình giá và lịch sử. Nạp lại tệp JSON để khôi phục
-              trong trình duyệt.
+              Phân biệt rõ phạm vi xuất: Snapshot JSON v3 đầy đủ (toàn bộ 10
+              phân hệ), tập SKU đang khớp bộ lọc hiện tại (mọi trang), hoặc toàn
+              bộ danh mục không phân trang.
             </p>
           </div>
           <div className="space-y-2">
@@ -367,14 +408,21 @@ export function DataHubTab({
               onClick={onExportJson}
               className="w-full px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
             >
-              Tải xuống Backup JSON
+              Tải xuống Backup JSON (Snapshot v3)
+            </button>
+            <button
+              type="button"
+              onClick={onExportFilteredCsv}
+              className="w-full px-4 py-2 rounded-xl text-xs font-semibold bg-teal-50 border border-teal-200 text-teal-900 hover:bg-teal-100 transition cursor-pointer"
+            >
+              Xuất SKU đang lọc ra CSV ({filteredSkusCount} SKU · mọi trang)
             </button>
             <button
               type="button"
               onClick={onExportAllCsv}
               className="w-full px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 transition cursor-pointer"
             >
-              Xuất toàn bộ SKU ra CSV
+              Xuất toàn bộ SKU ra CSV ({allSkusCount} SKU)
             </button>
           </div>
         </div>

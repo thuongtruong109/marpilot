@@ -25,7 +25,7 @@ export function MmoWorkspace() {
     customers,
     cac,
   } = settings;
-  const setModel = (value: string) =>
+  const setModel = (value: 'affiliate' | 'digital' | 'saas') =>
     saveSettings((previous) => ({ ...previous, model: value }));
   const setTraffic = (value: number) =>
     saveSettings((previous) => ({ ...previous, traffic: value }));
@@ -161,7 +161,7 @@ export function MmoWorkspace() {
           <button
             key={id}
             className={`text-left enterprise-card rounded-xl p-4 ${id === model ? 'ring-2 ring-teal-600' : ''}`}
-            onClick={() => setModel(id)}
+            onClick={() => setModel(id as 'affiliate' | 'digital' | 'saas')}
           >
             <strong className="text-sm">{name}</strong>
             <p className="mt-1 text-xs text-slate-500">{description}</p>

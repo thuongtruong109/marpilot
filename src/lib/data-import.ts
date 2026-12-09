@@ -398,14 +398,18 @@ export function isSkuArray(value: unknown): value is SkuItem[] {
         ['Thấp', 'Trung bình', 'Cao'].includes(s.competition) &&
         Array.isArray(s.platforms) &&
         s.platforms.length <= 30 &&
-        s.platforms.every((p) => boundedText(p, 100)) &&
+        s.platforms.every((p: unknown) => boundedText(p, 100)) &&
         Array.isArray(s.keywords) &&
         s.keywords.length <= 100 &&
-        s.keywords.every((p) => boundedText(p, 300)) &&
+        s.keywords.every((p: unknown) => boundedText(p, 300)) &&
         Array.isArray(s.peakMonths) &&
-        s.peakMonths.every((m) => Number.isInteger(m) && m >= 1 && m <= 12) &&
+        s.peakMonths.every(
+          (m: unknown) => typeof m === 'number' && Number.isInteger(m) && m >= 1 && m <= 12
+        ) &&
         Array.isArray(s.peakQuarters) &&
-        s.peakQuarters.every((q) => ['Q1', 'Q2', 'Q3', 'Q4'].includes(q)) &&
+        s.peakQuarters.every(
+          (q: unknown) => typeof q === 'string' && ['Q1', 'Q2', 'Q3', 'Q4'].includes(q)
+        ) &&
         s.demandByQ &&
         ['Q1', 'Q2', 'Q3', 'Q4'].every((q) =>
           isFiniteRange(s.demandByQ[q], 0, 100)

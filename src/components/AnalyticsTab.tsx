@@ -7,6 +7,7 @@ import { ChartCanvas } from '@/components/ChartCanvas';
 import { CustomSlider, CustomSwitch } from '@/components/ui/CustomControls';
 import { REGION_INFO } from '@/lib/market-data';
 import { getEffectiveSkuMetrics, getSkuScore } from '@/lib/calculations';
+import { SCENARIO_DUTY_PCT, unitEconomics } from '@/lib/economics';
 import type {
   PriceTier,
   QuarterCode,
@@ -472,9 +473,15 @@ export function AnalyticsTab({
                       </span>
                     </td>
                     {adsLevels.map((ads) => {
-                      const fees = cogs * 0.12 + aov * ((12 + 5 + ads) / 100);
-                      const margin =
-                        ((aov - cogs - fulfill - fees) / aov) * 100;
+                      const margin = unitEconomics({
+                        price: aov,
+                        cogs,
+                        shipping: fulfill,
+                        dutyPct: SCENARIO_DUTY_PCT,
+                        platformPct: 12,
+                        returnPct: 5,
+                        adCost: (aov * ads) / 100,
+                      }).marginPct;
                       const cls =
                         margin >= 18
                           ? 'bg-emerald-50 text-emerald-800 font-bold'

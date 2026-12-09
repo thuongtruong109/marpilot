@@ -1,9 +1,11 @@
 'use client';
 import { SectionTitle } from '@/components/ui/SectionTitle';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Coins, Globe2, RefreshCw } from 'lucide-react';
-import type { FxRates } from '@/types/mmo';
+import { CustomSelect } from '@/components/ui/CustomControls';
+import { evaluateShipmentTax } from '@/domain/risk/tax-compliance';
+import type { FxRates, RegionCode } from '@/types/mmo';
 
 interface TaxTabProps {
   fxRates: FxRates;
@@ -20,6 +22,24 @@ export function TaxTab({
 }: TaxTabProps) {
   const [usdAmount, setUsdAmount] = useState(49.99);
   const [syncingFx, setSyncingFx] = useState(false);
+  const [shipMarket, setShipMarket] = useState<RegionCode>('US');
+  const [hsCode, setHsCode] = useState('');
+  const [origin, setOrigin] = useState('');
+  const [effectiveDate, setEffectiveDate] = useState('');
+  const [customsValue, setCustomsValue] = useState(20);
+  const [shippingUsd, setShippingUsd] = useState(5);
+  const shipment = useMemo(
+    () =>
+      evaluateShipmentTax({
+        market: shipMarket,
+        hsCode,
+        originCountry: origin,
+        effectiveDate,
+        customsValueUsd: customsValue,
+        shippingUsd,
+      }),
+    [shipMarket, hsCode, origin, effectiveDate, customsValue, shippingUsd]
+  );
 
   const fxCards = [
     {
@@ -209,6 +229,120 @@ export function TaxTab({
           Incoterms, trị giá tính thuế, ngày hiệu lực và chứng từ trước khi ra
           quyết định.
         </p>
+      </section>
+
+      <section className="enterprise-card rounded-2xl p-5 space-y-4">
+        <SectionTitle as="h3" icon="calculator" className="text-sm font-bold">
+          Bộ đánh giá thuế lô hàng · Estimate hoặc Unknown
+        </SectionTitle>
+        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+          <label className="workspace-label">
+            Thị trường
+            <CustomSelect
+              size="sm"
+              className="w-full"
+              ariaLabel="Thị trường lô hàng"
+              value={shipMarket}
+              onChange={(v) => setShipMarket(v as RegionCode)}
+              options={['US', 'EU', 'UK', 'CA', 'AU'].map((m) => ({
+                value: m,
+                label: m,
+              }))}
+            />
+          </label>
+          <label className="workspace-label">
+            Mã HS / HTS
+            <input
+              className="workspace-input w-full"
+              value={hsCode}
+              onChange={(e) => setHsCode(e.target.value)}
+              placeholder="3924.10"
+            />
+          </label>
+          <label className="workspace-label">
+            Xuất xứ (ISO)
+            <input
+              className="workspace-input w-full"
+              maxLength={2}
+              value={origin}
+              onChange={(e) => setOrigin(e.target.value)}
+              placeholder="CN"
+            />
+          </label>
+          <label className="workspace-label">
+            Ngày hiệu lực
+            <input
+              type="date"
+              className="workspace-input w-full"
+              value={effectiveDate}
+              onChange={(e) => setEffectiveDate(e.target.value)}
+            />
+          </label>
+          <label className="workspace-label">
+            Trị giá hải quan (USD)
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              className="workspace-input w-full"
+              value={customsValue}
+              onChange={(e) =>
+                setCustomsValue(Math.max(0, Number(e.target.value) || 0))
+              }
+            />
+          </label>
+          <label className="workspace-label">
+            Cước vận chuyển (USD)
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              className="workspace-input w-full"
+              value={shippingUsd}
+              onChange={(e) =>
+                setShippingUsd(Math.max(0, Number(e.target.value) || 0))
+              }
+            />
+          </label>
+        </div>
+        <div
+          className={`rounded-xl border p-3 text-xs space-y-1.5 ${
+            shipment.determination === 'Estimate'
+              ? 'bg-amber-50 border-amber-200 text-amber-950'
+              : 'bg-slate-50 border-slate-200 text-slate-800'
+          }`}
+        >
+          <div className="font-bold mono">
+            Kết luận: {shipment.determination.toUpperCase()}
+          </div>
+          {shipment.determination === 'Estimate' ? (
+            <p>
+              Thuế NK ước tính {shipment.estimatedDutyPct}% ≈ $
+              {shipment.estimatedDutyUsd}; thuế gián thu nhập khẩu{' '}
+              {shipment.estimatedImportIndirectTaxPct}% ≈ $
+              {shipment.estimatedImportIndirectTaxUsd}.
+            </p>
+          ) : (
+            <p>
+              Thiếu đầu vào bắt buộc: {shipment.missingInputs.join('; ')}.
+            </p>
+          )}
+          <p>{shipment.taxBaseDescription}</p>
+          {shipment.complianceFlags.map((f) => (
+            <p key={f} className="text-rose-700">
+              ⚠ {f}
+            </p>
+          ))}
+          <p className="text-slate-600">{shipment.disclaimer}</p>
+          <a
+            className="text-teal-700 underline"
+            href={shipment.officialSource.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {shipment.officialSource.authority} ↗
+          </a>
+        </div>
       </section>
 
       {/* Hidden Costs & US Marketplace Fees */}

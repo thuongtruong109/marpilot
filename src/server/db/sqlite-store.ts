@@ -1,0 +1,224 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+let sharedDb: DatabaseSync | null = null;
+let sharedDbPath: string | null = null;
+
+export function resolveDbPath(env = process.env): string {
+  const configured = env.MARPILOT_DB_PATH?.trim();
+  if (configured === ':memory:') return ':memory:';
+  if (configured) return resolve(/*turbopackIgnore: true*/ process.cwd(), configured);
+  return resolve(/*turbopackIgnore: true*/ process.cwd(), '.data', 'marpilot-business.sqlite');
+}
+
+export function getBusinessDb(customPath?: string): DatabaseSync {
+  const targetPath = customPath ?? resolveDbPath();
+  if (sharedDb && sharedDbPath === targetPath) {
+    return sharedDb;
+  }
+  if (sharedDb) {
+    try {
+      sharedDb.close();
+    } catch {
+      /* ignore close errors on swap */
+    }
+    sharedDb = null;
+  }
+  if (targetPath !== ':memory:') {
+    mkdirSync(dirname(targetPath), { recursive: true });
+  }
+  const db = new DatabaseSync(targetPath);
+  initializeSchema(db, targetPath !== ':memory:');
+  sharedDb = db;
+  sharedDbPath = targetPath;
+  return db;
+}
+
+export function resetBusinessDbForTests(path = ':memory:'): DatabaseSync {
+  if (sharedDb) {
+    try {
+      sharedDb.close();
+    } catch {
+      /* ignore */
+    }
+    sharedDb = null;
+    sharedDbPath = null;
+  }
+  return getBusinessDb(path);
+}
+
+function initializeSchema(db: DatabaseSync, enableWal: boolean) {
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+  if (enableWal) {
+    db.exec('PRAGMA journal_mode = WAL;');
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS organizations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      slug TEXT NOT NULL UNIQUE,
+      created_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS memberships (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'analyst', 'finance', 'viewer')),
+      created_at TEXT NOT NULL,
+      UNIQUE (organization_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS workspaces (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      default_region TEXT NOT NULL DEFAULT 'US',
+      default_currency TEXT NOT NULL DEFAULT 'USD',
+      dataset_mode TEXT NOT NULL DEFAULT 'actual',
+      locked_through_month TEXT,
+      version INTEGER NOT NULL DEFAULT 1,
+      snapshot_json TEXT NOT NULL,
+      updated_by TEXT REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS transactions (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL DEFAULT 'operating_usd',
+      target_account_id TEXT,
+      date TEXT NOT NULL,
+      project TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'general',
+      description TEXT NOT NULL,
+      type TEXT NOT NULL CHECK (type IN ('income', 'expense', 'transfer', 'refund', 'adjustment')),
+      amount_usd_cents INTEGER NOT NULL,
+      original_amount_minor INTEGER NOT NULL,
+      original_currency TEXT NOT NULL DEFAULT 'USD',
+      fx_rate_per_usd REAL NOT NULL DEFAULT 1,
+      reconciled INTEGER NOT NULL DEFAULT 0,
+      external_source TEXT,
+      external_id TEXT,
+      reversal_of_id TEXT,
+      created_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      UNIQUE (organization_id, workspace_id, external_source, external_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      organization_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      endpoint TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (organization_id, user_id, endpoint, idempotency_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      workspace_id TEXT,
+      actor_user_id TEXT NOT NULL,
+      actor_email TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      resource_type TEXT NOT NULL,
+      resource_id TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      request_id TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS jobs (
+      id TEXT PRIMARY KEY,
+      organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+      type TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed', 'cancelled')),
+      input_json TEXT NOT NULL,
+      result_json TEXT,
+      error_code TEXT,
+      error_message TEXT,
+      created_by TEXT NOT NULL REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_workspaces_org ON workspaces(organization_id);
+    CREATE INDEX IF NOT EXISTS idx_transactions_ws_date ON transactions(organization_id, workspace_id, date DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_org_created ON audit_logs(organization_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_jobs_org_ws ON jobs(organization_id, workspace_id, created_at DESC);
+  `);
+}
+
+export function withImmediateTransaction<T>(
+  db: DatabaseSync,
+  fn: () => T
+): T {
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const result = fn();
+    db.exec('COMMIT;');
+    return result;
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK;');
+    } catch {
+      /* ignore rollback error if already aborted */
+    }
+    throw error;
+  }
+}
+
+export function checkDatabaseHealth(): {
+  ok: boolean;
+  path: string;
+  latencyMs: number;
+  error?: string;
+} {
+  const started = performance.now();
+  const path = resolveDbPath();
+  try {
+    const db = getBusinessDb();
+    const row = db.prepare('SELECT 1 AS ok').get() as { ok?: number } | undefined;
+    return {
+      ok: row?.ok === 1,
+      path: path === ':memory:' ? ':memory:' : 'local-sqlite-wal',
+      latencyMs: Math.round((performance.now() - started) * 100) / 100,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      path: 'unavailable',
+      latencyMs: Math.round((performance.now() - started) * 100) / 100,
+      error: err instanceof Error ? err.message : 'Database check failed',
+    };
+  }
+}

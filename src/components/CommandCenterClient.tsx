@@ -1,8 +1,7 @@
 'use client';
-import { SectionTitle } from '@/components/ui/SectionTitle';
-import { fetchAi, useAiConnection } from '@/hooks/useAiConnection';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   BarChart3,
@@ -15,22 +14,18 @@ import {
   ListChecks,
   Megaphone,
   PackageSearch,
-  Plus,
-  Printer,
   Radar,
   RefreshCw,
-  Search,
   Settings,
-  SlidersHorizontal,
-  Sparkles,
-  Star,
   Tags,
   Truck,
   UserCog,
 } from 'lucide-react';
+import { useAiConnection } from '@/hooks/useAiConnection';
+import { useModalAccessibility } from '@/hooks/useModalAccessibility';
+import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import {
   isPriceTiers,
-  isAdsSummary,
   isHistory,
   isStringArray,
   isChecks,
@@ -42,56 +37,6 @@ import {
   type ViewFilters,
 } from '@/lib/navigation';
 import { validFxRates } from '@/lib/fx-validation';
-const IntelligenceWorkspace = dynamic(
-  () =>
-    import('@/components/workspace/IntelligenceWorkspace').then(
-      (m) => m.IntelligenceWorkspace
-    ),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const FinanceWorkspace = dynamic(
-  () =>
-    import('@/components/workspace/FinanceWorkspace').then(
-      (m) => m.FinanceWorkspace
-    ),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const MmoWorkspace = dynamic(
-  () =>
-    import('@/components/workspace/MmoWorkspace').then((m) => m.MmoWorkspace),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const AutomationWorkspace = dynamic(
-  () =>
-    import('@/components/workspace/AutomationWorkspace').then(
-      (m) => m.AutomationWorkspace
-    ),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
 import {
   normalizeImportRows,
   importAds,
@@ -104,115 +49,9 @@ import {
   exportWorkspaceBackup,
   restoreWorkspace,
 } from '@/lib/workspace-storage';
-import { useModalAccessibility } from '@/hooks/useModalAccessibility';
-import { readWorkspace } from '@/lib/workspace-db';
-import { useLocalWorkspace } from '@/hooks/useLocalWorkspace';
 import { isNullableAds } from '@/lib/workspace-schema';
-import { WorkspaceBoundary } from '@/components/workspace/WorkspaceBoundary';
-import { StorageStatus } from '@/components/workspace/StorageStatus';
 import { MAX_BACKUP_BYTES, MAX_IMPORT_BYTES } from '@/lib/validation';
 import { printCurrentView } from '@/lib/print-view';
-import { CommandPalette } from '@/components/workspace/CommandPalette';
-import dynamic from 'next/dynamic';
-const AnalyticsTab = dynamic(
-  () => import('@/components/AnalyticsTab').then((m) => m.AnalyticsTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-import {
-  CompareModal,
-  PriceTierModal,
-  ReanalyzeModal,
-  SettingsModal,
-  UnitEconomicsModal,
-} from '@/components/DashboardModals';
-const DataHubTab = dynamic(
-  () => import('@/components/DataHubTab').then((m) => m.DataHubTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const ForecastTab = dynamic(
-  () => import('@/components/ForecastTab').then((m) => m.ForecastTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const MarketingTab = dynamic(
-  () => import('@/components/MarketingTab').then((m) => m.MarketingTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const OverviewTab = dynamic(
-  () => import('@/components/OverviewTab').then((m) => m.OverviewTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const PlaybookTab = dynamic(
-  () => import('@/components/PlaybookTab').then((m) => m.PlaybookTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const SkuExplorerTab = dynamic(
-  () => import('@/components/SkuExplorerTab').then((m) => m.SkuExplorerTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const SupplyChainTab = dynamic(
-  () => import('@/components/SupplyChainTab').then((m) => m.SupplyChainTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-const TaxTab = dynamic(
-  () => import('@/components/TaxTab').then((m) => m.TaxTab),
-  {
-    loading: () => (
-      <p role="status" className="p-6 text-sm text-slate-500">
-        Đang mở phân hệ…
-      </p>
-    ),
-  }
-);
-import { CustomSelect, SegmentedControl } from '@/components/ui/CustomControls';
-import { MarPilotLogo } from '@/components/ui/MarPilotLogo';
 import {
   filterAndSortSkus,
   getActiveQuarter,
@@ -226,14 +65,36 @@ import {
   CATEGORIES,
   DEFAULT_PRICE_TIERS,
   MACRO_VERTICALS,
-  MONTH_OPTIONS,
-  QUARTER_OPTIONS,
   REGION_INFO,
   ROLE_CONFIG,
 } from '@/lib/market-data';
+import {
+  classifySkuDataset,
+  filterSkusByDatasetMode,
+  type DatasetMode,
+} from '@/domain/products/scoring';
+import {
+  applyImportDuplicatePolicy,
+  type DuplicatePolicy,
+} from '@/domain/products/import-wizard';
+import { WorkspaceBoundary } from '@/components/workspace/WorkspaceBoundary';
+import { StorageStatus } from '@/components/workspace/StorageStatus';
+import { CommandPalette } from '@/components/workspace/CommandPalette';
+import { CustomSelect } from '@/components/ui/CustomControls';
+import { MarPilotLogo } from '@/components/ui/MarPilotLogo';
+import {
+  CompareModal,
+  PriceTierModal,
+  ReanalyzeModal,
+  SettingsModal,
+  UnitEconomicsModal,
+} from '@/components/DashboardModals';
+import { useAnalysisPipeline } from '@/features/command-center/useAnalysisPipeline';
+import { SpotlightFilterBar } from '@/features/command-center/SpotlightFilterBar';
+import { DeepDiveCard } from '@/features/command-center/DeepDiveCard';
+import { ExecutiveKpiStrip } from '@/features/command-center/ExecutiveKpiStrip';
 import type {
   AnalysisHistoryItem,
-  CompetitionLevel,
   FxPayload,
   FxRates,
   ImportedAdsSummary,
@@ -249,30 +110,81 @@ import type {
   TimeMode,
 } from '@/types/mmo';
 
+const loadingFallback = () => (
+  <p role="status" className="p-6 text-sm text-slate-500">
+    Đang mở phân hệ…
+  </p>
+);
+
+const IntelligenceWorkspace = dynamic(
+  () =>
+    import('@/components/workspace/IntelligenceWorkspace').then(
+      (m) => m.IntelligenceWorkspace
+    ),
+  { loading: loadingFallback }
+);
+const FinanceWorkspace = dynamic(
+  () =>
+    import('@/components/workspace/FinanceWorkspace').then(
+      (m) => m.FinanceWorkspace
+    ),
+  { loading: loadingFallback }
+);
+const MmoWorkspace = dynamic(
+  () =>
+    import('@/components/workspace/MmoWorkspace').then((m) => m.MmoWorkspace),
+  { loading: loadingFallback }
+);
+const AutomationWorkspace = dynamic(
+  () =>
+    import('@/components/workspace/AutomationWorkspace').then(
+      (m) => m.AutomationWorkspace
+    ),
+  { loading: loadingFallback }
+);
+const AnalyticsTab = dynamic(
+  () => import('@/components/AnalyticsTab').then((m) => m.AnalyticsTab),
+  { loading: loadingFallback }
+);
+const DataHubTab = dynamic(
+  () => import('@/components/DataHubTab').then((m) => m.DataHubTab),
+  { loading: loadingFallback }
+);
+const ForecastTab = dynamic(
+  () => import('@/components/ForecastTab').then((m) => m.ForecastTab),
+  { loading: loadingFallback }
+);
+const MarketingTab = dynamic(
+  () => import('@/components/MarketingTab').then((m) => m.MarketingTab),
+  { loading: loadingFallback }
+);
+const OverviewTab = dynamic(
+  () => import('@/components/OverviewTab').then((m) => m.OverviewTab),
+  { loading: loadingFallback }
+);
+const PlaybookTab = dynamic(
+  () => import('@/components/PlaybookTab').then((m) => m.PlaybookTab),
+  { loading: loadingFallback }
+);
+const SkuExplorerTab = dynamic(
+  () => import('@/components/SkuExplorerTab').then((m) => m.SkuExplorerTab),
+  { loading: loadingFallback }
+);
+const SupplyChainTab = dynamic(
+  () => import('@/components/SupplyChainTab').then((m) => m.SupplyChainTab),
+  { loading: loadingFallback }
+);
+const TaxTab = dynamic(
+  () => import('@/components/TaxTab').then((m) => m.TaxTab),
+  { loading: loadingFallback }
+);
+
 interface CommandCenterClientProps {
   initialFx: FxPayload;
   initialRegion: RegionCode;
   initialTab: TabId;
   aiConfigured: boolean;
 }
-
-const REGION_BUTTONS: { code: RegionCode; label: string }[] = [
-  { code: 'US', label: 'US' },
-  { code: 'EU', label: 'EU' },
-  { code: 'UK', label: 'UK' },
-  { code: 'CA', label: 'CA' },
-  { code: 'AU', label: 'AU' },
-];
-
-const PLATFORM_BUTTONS = [
-  'all',
-  'Shopify',
-  'Amazon',
-  'TikTok Shop',
-  'Walmart',
-  'Etsy',
-] as const;
-const COMP_BUTTONS = ['all', 'Thấp', 'Trung bình', 'Cao'] as const;
 
 export function CommandCenterClient({
   initialFx,
@@ -284,10 +196,12 @@ export function CommandCenterClient({
   const [printing, setPrinting] = useState(false);
   const personalConnection = useAiConnection();
   const aiConfigured = !!personalConnection || serverAiConfigured;
-  // Core navigation & filter state
+
+  // Navigation & Filter State
   const [role, setRole] = useState<RoleId>('all');
   const [tab, setTab] = useState<TabId>(initialTab);
   const [region, setRegion] = useState<RegionCode>(initialRegion);
+  const [datasetMode, setDatasetMode] = useState<DatasetMode>('all');
   const [timeMode, setTimeMode] = useState<TimeMode>('all');
   const [quarter, setQuarter] = useState<QuarterCode>('Q4');
   const [month, setMonth] = useState<number>(12);
@@ -304,7 +218,7 @@ export function CommandCenterClient({
   const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
   const [dropdownOpen, setDropdownOpen] = useState<boolean>(false);
 
-  // Persisted workspace data
+  // Persisted Local Workspace State
   const [priceTiers, setPriceTiers, tiersError, tiersStorage] =
     useLocalWorkspace<PriceTier[]>(
       'mmo_cmd_price_tiers_2026',
@@ -334,16 +248,13 @@ export function CommandCenterClient({
   const [savedSkuIds, setSavedSkuIds, watchError, watchStorage] =
     useLocalWorkspace<string[]>('mmo_cmd_watchlist_2026', [], isStringArray);
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
-  const [lastAnalyzed, setLastAnalyzed] = useState<string>(
-    initialFx.isLive ? `SSR Live (${initialFx.updatedAt})` : 'Mặc định 2026'
-  );
 
-  // FX state initialized from SSR props
+  // FX State
   const [fxRates, setFxRates] = useState<FxRates>(initialFx.rates);
   const [fxIsLive, setFxIsLive] = useState<boolean>(initialFx.isLive);
   const [fxUpdatedAt, setFxUpdatedAt] = useState<string>(initialFx.updatedAt);
 
-  // Modals & Toast state
+  // Modals & Toast
   const [toast, setToast] = useState<{
     msg: string;
     type: 'success' | 'error';
@@ -354,25 +265,153 @@ export function CommandCenterClient({
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [researchNoticeOpen, setResearchNoticeOpen] = useState(true);
-  const [reanalyzeOpen, setReanalyzeOpen] = useState(false);
-  const [reanalyzeInitialFocus, setReanalyzeInitialFocus] = useState('');
-  const [reanalyzeRunning, setReanalyzeRunning] = useState(false);
-  const [reanalyzePct, setReanalyzePct] = useState(0);
-  const [reanalyzeStepLabel, setReanalyzeStepLabel] = useState(
-    'Đang khởi động pipeline...'
-  );
-  const [reanalyzeLogs, setReanalyzeLogs] = useState<string[]>([]);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const filterPopoverRef = useRef<HTMLDivElement | null>(null);
   const hiddenCsvRef = useRef<HTMLInputElement | null>(null);
 
-  // Hydrate persisted user preferences after mount (zero SSR hydration mismatch)
+  function showToast(msg: string, type: 'success' | 'error' = 'success') {
+    setToast({ msg, type });
+  }
+
+  async function recordAnalysisRun(title: string, summary: string) {
+    const time = new Date().toISOString();
+    try {
+      localStorage.setItem('mmo_cmd_last_analyzed', time);
+    } catch {
+      /* ignore */
+    }
+    await setAnalysisHistory((prev) =>
+      [{ title, summary, time }, ...prev].slice(0, 100)
+    );
+  }
+
+  async function syncFreshFxRates(signal?: AbortSignal): Promise<boolean> {
+    try {
+      const fxRes = await fetch('/api/fx?refresh=1', {
+        cache: 'no-store',
+        signal,
+      });
+      if (fxRes.ok) {
+        const fxPayload = (await fxRes.json()) as FxPayload;
+        if (validFxRates(fxPayload?.rates)) {
+          setFxRates(fxPayload.rates);
+          setFxIsLive(fxPayload.isLive);
+          setFxUpdatedAt(fxPayload.updatedAt);
+          return fxPayload.isLive;
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw err;
+      }
+    }
+    return false;
+  }
+
+  const allSkus = useMemo(() => [...customSkus, ...BASE_SKUS], [customSkus]);
+
+  const datasetScopedSkus = useMemo(
+    () => filterSkusByDatasetMode(allSkus, datasetMode),
+    [allSkus, datasetMode]
+  );
+
+  const healthCounts = useMemo(() => {
+    let actualCount = 0;
+    let estimatedAiCount = 0;
+    let demoCount = 0;
+    for (const sku of allSkus) {
+      const cls = classifySkuDataset(sku);
+      if (cls === 'actual') actualCount += 1;
+      else if (cls === 'estimated_ai') estimatedAiCount += 1;
+      else demoCount += 1;
+    }
+    return {
+      actualCount,
+      estimatedAiCount,
+      demoCount,
+      fxIsLive,
+      fxUpdatedAt,
+    };
+  }, [allSkus, fxIsLive, fxUpdatedAt]);
+
+  const activeTier = useMemo(
+    () =>
+      activeTierId === 'native'
+        ? null
+        : priceTiers.find((t) => t.id === activeTierId) || null,
+    [activeTierId, priceTiers]
+  );
+
+  const filteredSkus = useMemo(
+    () =>
+      filterAndSortSkus({
+        allSkus: datasetScopedSkus,
+        region,
+        timeMode,
+        quarter,
+        month,
+        vertical,
+        category,
+        platform,
+        competition,
+        search,
+        searchScope,
+        watchlistOnly,
+        savedSkuIds,
+        sort,
+        activeTier,
+      }),
+    [
+      datasetScopedSkus,
+      region,
+      timeMode,
+      quarter,
+      month,
+      vertical,
+      category,
+      platform,
+      competition,
+      search,
+      searchScope,
+      watchlistOnly,
+      savedSkuIds,
+      sort,
+      activeTier,
+    ]
+  );
+
+  const pipeline = useAnalysisPipeline({
+    getContext: () => ({
+      region,
+      datasetMode,
+      timeMode,
+      quarter,
+      month,
+      vertical,
+      category,
+      platform,
+      competition,
+      search,
+      searchScope,
+      watchlistOnly,
+      savedSkuIds,
+      sort,
+      activeTier,
+      priceTiersCount: priceTiers.length,
+      allSkusCount: datasetScopedSkus.length,
+    }),
+    syncFreshFxRates,
+    setCustomSkus,
+    onApplyFocusSearch: setSearch,
+    onTriggerCsvUpload: () => hiddenCsvRef.current?.click(),
+    recordAnalysisRun,
+    showToast,
+  });
+
   useEffect(() => {
     try {
-      const savedLast = localStorage.getItem('mmo_cmd_last_analyzed');
-      if (savedLast) setLastAnalyzed(savedLast);
       const savedTheme = localStorage.getItem('mmo_theme_2026');
       if (savedTheme === 'dark' || savedTheme === 'light') {
         setTheme(savedTheme);
@@ -385,7 +424,7 @@ export function CommandCenterClient({
         setResearchNoticeOpen(false);
       }
     } catch {
-      // ignore storage errors
+      /* ignore */
     }
   }, []);
 
@@ -395,29 +434,10 @@ export function CommandCenterClient({
     try {
       localStorage.setItem('mmo_theme_2026', next);
     } catch {
-      // ignore
+      /* ignore */
     }
   }
 
-  async function syncFreshFxRates(): Promise<boolean> {
-    try {
-      const fxRes = await fetch('/api/fx?refresh=1', { cache: 'no-store' });
-      if (fxRes.ok) {
-        const fxPayload = (await fxRes.json()) as FxPayload;
-        if (validFxRates(fxPayload?.rates)) {
-          setFxRates(fxPayload.rates);
-          setFxIsLive(fxPayload.isLive);
-          setFxUpdatedAt(fxPayload.updatedAt);
-          return fxPayload.isLive;
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return false;
-  }
-
-  // Global keyboard shortcuts & click-outside dropdown
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
@@ -435,7 +455,7 @@ export function CommandCenterClient({
         setCalcSku(null);
         setCompareModalOpen(false);
         setSettingsModalOpen(false);
-        if (!reanalyzeRunning) setReanalyzeOpen(false);
+        if (!pipeline.reanalyzeRunning) pipeline.setReanalyzeOpen(false);
       }
     }
 
@@ -461,7 +481,7 @@ export function CommandCenterClient({
       document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('click', handleClickOutside);
     };
-  }, [reanalyzeRunning]);
+  }, [pipeline]);
 
   useEffect(() => {
     const sync = () => {
@@ -476,6 +496,7 @@ export function CommandCenterClient({
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
   }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/fx', { signal: controller.signal })
@@ -490,6 +511,7 @@ export function CommandCenterClient({
       .catch(() => {});
     return () => controller.abort();
   }, []);
+
   function captureView(): ViewFilters {
     return {
       region,
@@ -509,6 +531,7 @@ export function CommandCenterClient({
       skuView,
     };
   }
+
   function applyView(value: ViewFilters) {
     if (!isViewFilters(value)) {
       showToast('Góc nhìn chứa bộ lọc không hợp lệ.', 'error');
@@ -536,55 +559,6 @@ export function CommandCenterClient({
     setSkuView(value.skuView);
   }
 
-  // Derived data
-  const allSkus = useMemo(() => [...customSkus, ...BASE_SKUS], [customSkus]);
-
-  const activeTier = useMemo(
-    () =>
-      activeTierId === 'native'
-        ? null
-        : priceTiers.find((t) => t.id === activeTierId) || null,
-    [activeTierId, priceTiers]
-  );
-
-  const filteredSkus = useMemo(
-    () =>
-      filterAndSortSkus({
-        allSkus,
-        region,
-        timeMode,
-        quarter,
-        month,
-        vertical,
-        category,
-        platform,
-        competition,
-        search,
-        searchScope,
-        watchlistOnly,
-        savedSkuIds,
-        sort,
-        activeTier,
-      }),
-    [
-      allSkus,
-      region,
-      timeMode,
-      quarter,
-      month,
-      vertical,
-      category,
-      platform,
-      competition,
-      search,
-      searchScope,
-      watchlistOnly,
-      savedSkuIds,
-      sort,
-      activeTier,
-    ]
-  );
-
   const activeFilterCount = useMemo(() => {
     let count = 0;
     if (vertical !== 'all') count++;
@@ -594,6 +568,7 @@ export function CommandCenterClient({
     if (timeMode !== 'all') count++;
     if (search.trim()) count++;
     if (watchlistOnly) count++;
+    if (datasetMode !== 'all') count++;
     return count;
   }, [
     vertical,
@@ -603,6 +578,7 @@ export function CommandCenterClient({
     timeMode,
     search,
     watchlistOnly,
+    datasetMode,
   ]);
 
   const compareItems = useMemo(
@@ -613,26 +589,16 @@ export function CommandCenterClient({
     [selectedCompareIds, allSkus]
   );
 
-  // Helpers
-  function showToast(msg: string, type: 'success' | 'error' = 'success') {
-    setToast({ msg, type });
-  }
-
-  async function recordAnalysisRun(title: string, summary: string) {
-    const time = new Date().toISOString();
-    setLastAnalyzed(time);
-    await setAnalysisHistory((prev) =>
-      [{ title, summary, time }, ...prev].slice(0, 100)
-    );
-  }
   function persistTiers(next: PriceTier[]) {
     return setPriceTiers([...next].sort((a, b) => a.price - b.price));
   }
+
   function toggleWatch(id: string) {
     return setSavedSkuIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
   }
+
   function downloadTextFile(filename: string, content: string) {
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -645,7 +611,6 @@ export function CommandCenterClient({
     URL.revokeObjectURL(url);
   }
 
-  // Shallow URL update when changing tab or region (improves shareability & SEO links)
   function handleSwitchTab(nextTab: TabId) {
     setTab(nextTab);
     if (typeof window !== 'undefined') {
@@ -691,6 +656,32 @@ export function CommandCenterClient({
     handleSwitchTab('workspace');
     showToast(`Đã lưu ${incoming.length} SKU; bản ghi trùng được cập nhật.`);
   }
+
+  async function handleCommitWizardImport(
+    incoming: SkuItem[],
+    policy: DuplicatePolicy,
+    sourceName: string
+  ) {
+    let stats = {
+      merged: [] as SkuItem[],
+      added: 0,
+      updated: 0,
+      skipped: 0,
+    };
+    const ok = await setCustomSkus((prev) => {
+      stats = applyImportDuplicatePolicy(prev, incoming, policy);
+      return stats.merged;
+    });
+    if (!ok) {
+      throw new Error('Không lưu được danh mục từ Import Wizard.');
+    }
+    await recordAnalysisRun(
+      `Import Wizard (${sourceName})`,
+      `Chính sách=${policy} · Thêm ${stats.added}, cập nhật ${stats.updated}, bỏ qua ${stats.skipped} SKU.`
+    );
+    return stats;
+  }
+
   function processUploadedFile(file: File) {
     const json = /\.json$/i.test(file.name);
     if (!/\.(csv|json)$/i.test(file.name)) {
@@ -736,206 +727,9 @@ export function CommandCenterClient({
     reader.readAsText(file);
   }
 
-  // Server-side AI SKU discovery
-  async function fetchAiSkusFromServer(
-    prompt?: string,
-    focus?: string
-  ): Promise<number> {
-    const res = await fetchAi({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: AbortSignal.timeout(45000),
-      body: JSON.stringify({
-        action: 'fetch_skus',
-        region,
-        prompt,
-        focus,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || `HTTP ${res.status}`);
-    }
-    const items = Array.isArray(data.items) ? data.items : [];
-    const created: SkuItem[] = [];
-    items.forEach((it: Record<string, unknown>, idx: number) => {
-      if (!it.name) return;
-      const p = Number(it.price) || 49.99;
-      const compVal = String(it.competition || 'Thấp');
-      const comp: CompetitionLevel =
-        compVal === 'Thấp' || compVal === 'Trung bình' || compVal === 'Cao'
-          ? compVal
-          : 'Thấp';
-      created.push({
-        id: `ai_${Date.now()}_${idx}`,
-        isCustom: true,
-        tag: 'AI ƯỚC TÍNH',
-        provenance: {
-          status: 'estimated',
-          source: 'Gemini AI · chưa đối chiếu',
-          collectedAt: new Date().toISOString(),
-          currency: 'USD',
-          confidence: 20,
-          suppliedFields: [],
-          method:
-            'Ý tưởng từ mô hình ngôn ngữ, không thu thập trực tiếp từ sàn; giá, nhu cầu và chi phí phải kiểm chứng.',
-        },
-        name: String(it.name),
-        category:
-          CATEGORIES.find((c) => c.id === String(it.category))?.id ||
-          'Đồ gia dụng & Lưu trữ',
-        price: p,
-        priceRange: '$' + p.toFixed(2),
-        cogs: Number.isFinite(Number(it.cogs))
-          ? Number(it.cogs)
-          : Number((p * 0.23).toFixed(2)),
-        weightKg: Number(it.weightKg) || 0.45,
-        refPct: 14,
-        fulfill: 5.5,
-        adsPct: 16,
-        competition: comp,
-        trendYoY: Number.isFinite(Number(it.trendYoY))
-          ? Number(it.trendYoY)
-          : 0,
-        cvrEst: 3.5,
-        returnEst: 4,
-        ltvMult: 1.8,
-        platforms: ['TikTok Shop', 'Amazon', 'Shopify'],
-        source: 'Gemini AI · ý tưởng chưa kiểm chứng',
-        peakQuarters: ['Q1', 'Q2', 'Q3', 'Q4'],
-        peakMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-        demandByQ: { Q1: 50, Q2: 50, Q3: 50, Q4: 50 },
-        keywords: [String(it.name).toLowerCase()],
-        evidence: String(
-          it.evidence || 'Cập nhật mới từ AI Research phía máy chủ.'
-        ),
-        angle: String(it.angle || 'Bán combo $49.99–$99.99 & UGC hook 2 giây.'),
-        barrier: String(
-          it.barrier || 'Kiểm tra kỹ nhãn hiệu & review đối thủ.'
-        ),
-      });
-    });
-
-    if (
-      created.length > 0 &&
-      !(await setCustomSkus((prev) => mergeProducts(prev, created)))
-    )
-      throw new Error('Không lưu được ý tưởng AI; danh mục cũ vẫn được giữ.');
-    return created.length;
-  }
-
-  // Live Re-Analyze Pipeline
-  async function handleRunReanalyze(
-    mode: 'instant' | 'ai' | 'csv',
-    focus: string
-  ) {
-    if (mode === 'csv') {
-      setReanalyzeOpen(false);
-      hiddenCsvRef.current?.click();
-      return;
-    }
-
-    setReanalyzeRunning(true);
-    setReanalyzeLogs([]);
-    const logStep = (msg: string, pct: number) => {
-      setReanalyzeStepLabel(msg);
-      setReanalyzePct(pct);
-      setReanalyzeLogs((prev) => [...prev, `[${pct}%] ${msg}`]);
-    };
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-    try {
-      logStep(
-        'Đang đồng bộ tỷ giá FX mới nhất từ Internet (/api/fx?refresh=1)...',
-        25
-      );
-      const latestLive = await syncFreshFxRates();
-      await sleep(200);
-
-      let aiAdded = 0;
-      if (mode === 'ai') {
-        logStep(
-          'Đang gọi AI Engine phía máy chủ lấy SKU mới (<1.5kg, phi thương hiệu)...',
-          55
-        );
-        aiAdded = await fetchAiSkusFromServer(undefined, focus);
-      } else {
-        logStep(
-          `Đang tái chấm điểm ${allSkus.length} SKU trên ${priceTiers.length} mức giá cho ${region}...`,
-          55
-        );
-        if (focus.trim()) {
-          setSearch(focus.trim());
-        }
-        await sleep(200);
-      }
-
-      logStep(
-        'Đang kiểm tra danh mục đã lưu và tính lại chỉ số kịch bản...',
-        85
-      );
-      await sleep(180);
-
-      const committedSkus = [
-        ...(await readWorkspace<SkuItem[]>(
-          'mmo_cmd_custom_skus_2026',
-          [],
-          isSkuArray
-        )),
-        ...BASE_SKUS,
-      ];
-      const matched = filterAndSortSkus({
-        allSkus: committedSkus,
-        region,
-        timeMode,
-        quarter,
-        month,
-        vertical,
-        category,
-        platform,
-        competition,
-        search: focus.trim() || search,
-        searchScope,
-        watchlistOnly,
-        savedSkuIds,
-        sort,
-        activeTier,
-      });
-      const avgM = matched.length
-        ? (
-            matched.reduce(
-              (sum, sku) =>
-                sum + getEffectiveSkuMetrics(sku, region, activeTier).marginPct,
-              0
-            ) / matched.length
-          ).toFixed(1)
-        : '0.0';
-
-      logStep('Hoàn tất phân tích lại & đồng bộ toàn bộ Dashboard!', 100);
-      recordAnalysisRun(
-        mode === 'ai'
-          ? `Phân tích lại + AI Sync (${region})`
-          : `Phân tích lại & FX Sync (${region})`,
-        `${matched.length} SKU khớp · Biên đóng góp TB ${avgM}% · ${priceTiers.length} mức giá · FX ${latestLive ? 'Đã tải trực tuyến' : 'Tham chiếu'}${aiAdded ? ` · ${aiAdded} ý tưởng AI đã xử lý` : ''}`
-      );
-
-      await sleep(300);
-      setReanalyzeOpen(false);
-      showToast(
-        `Phân tích lại thành công! (${matched.length} SKU · Biên đóng góp TB ${avgM}% · FX ${latestLive ? 'Live' : 'Tham chiếu'})`
-      );
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Lỗi không xác định';
-      logStep('Lỗi: ' + msg, 100);
-      showToast('Phân tích lại gặp lỗi: ' + msg, 'error');
-    } finally {
-      setReanalyzeRunning(false);
-    }
-  }
-
-  // Reset all filters
   function handleResetFilters() {
     handleChangeRegion('US');
+    setDatasetMode('all');
     setTimeMode('all');
     setVertical('all');
     setCategory('all');
@@ -948,14 +742,12 @@ export function CommandCenterClient({
     setSort('score');
   }
 
-  // Dynamic KPI strip data
-  const roleObj = ROLE_CONFIG[role];
   const reg = REGION_INFO[region];
   const activeQ = getActiveQuarter(timeMode, quarter, month);
   const macro = reg.macro[activeQ] || reg.macro.all;
 
   const kpiCards = useMemo(() => {
-    const totalSkus = allSkus.length;
+    const totalSkus = datasetScopedSkus.length;
     const avgPrice = filteredSkus.length
       ? filteredSkus.reduce(
           (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).price,
@@ -991,15 +783,15 @@ export function CommandCenterClient({
     if (role === 'ads') {
       return [
         {
-          label: 'TikTok Shop Native CVR',
+          label: 'TikTok Shop Native CVR (Benchmark)',
           val: '4.20%',
-          sub: 'Gấp 2.3x off-platform (1.8%) · DPA 4.8x ROAS',
+          sub: 'Gấp 2.3x off-platform (1.8%) · Tham chiếu nghiên cứu ngành',
           tone: 'text-teal-700',
         },
         {
-          label: 'Meta Ads ROAS / CPM',
+          label: 'Meta Ads ROAS / CPM (Benchmark)',
           val: '1.88x · $15.06',
-          sub: 'CPA trung vị $26–$38.99 (Triple Whale 2026)',
+          sub: 'CPA trung vị $26–$38.99 (Tham chiếu ngành 2026)',
           tone: 'text-indigo-700',
         },
         {
@@ -1009,7 +801,7 @@ export function CommandCenterClient({
           tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
         },
         {
-          label: 'Cảnh báo IVT & SMS',
+          label: 'Cảnh báo IVT & SMS (Benchmark)',
           val: '8.44% IVT',
           sub: 'Tối ưu Purchase · SMS thu hồi giỏ 24.6–39.4%',
           tone: 'text-rose-700',
@@ -1061,12 +853,12 @@ export function CommandCenterClient({
         {
           label: 'Khoảng cách Mobile vs Desktop',
           val: '84.4% Traffic',
-          sub: 'Mobile CVR 1.8–2.87% vs Desktop 3.2–4.51%',
+          sub: 'Benchmark: Mobile CVR 1.8–2.87% vs Desktop 3.2–4.51%',
           tone: 'text-indigo-700',
         },
         {
           label: 'Dữ liệu thực tế đã nạp',
-          val: `${customSkus.length} SKU`,
+          val: `${healthCounts.actualCount} SKU`,
           sub: importedAdsSummary
             ? `Ads: ${importedAdsSummary.rows} dòng (ROAS ${!importedAdsSummary.availableMetrics || importedAdsSummary.availableMetrics.includes('revenue') ? importedAdsSummary.roas.toFixed(2) + 'x' : 'N/A'})`
             : 'Sẵn sàng nạp CSV Kalodata / Ads',
@@ -1119,7 +911,7 @@ export function CommandCenterClient({
         },
         {
           label: 'SKU dưới 1.5 kg',
-          val: `${allSkus.filter((s) => s.weightKg < 1.5).length} / ${allSkus.length}`,
+          val: `${datasetScopedSkus.filter((s) => s.weightKg < 1.5).length} / ${datasetScopedSkus.length}`,
           sub: 'Không điện tử/pin · Tối ưu cước air DDP & 3PL',
           tone: 'text-emerald-700',
         },
@@ -1163,12 +955,13 @@ export function CommandCenterClient({
       },
     ];
   }, [
-    allSkus.length,
+    datasetScopedSkus,
     filteredSkus,
     region,
     activeTier,
     role,
     customSkus.length,
+    healthCounts.actualCount,
     reg,
     importedAdsSummary,
     priceTiers,
@@ -1179,7 +972,6 @@ export function CommandCenterClient({
     macro,
   ]);
 
-  // Spotlight autocomplete matches
   const autocomplete = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return null;
@@ -1192,7 +984,7 @@ export function CommandCenterClient({
         c.id !== 'all' &&
         (c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q))
     ).slice(0, 4);
-    const matchedSkus = allSkus
+    const matchedSkus = datasetScopedSkus
       .filter(
         (x) =>
           x.name.toLowerCase().includes(q) ||
@@ -1202,9 +994,8 @@ export function CommandCenterClient({
       )
       .slice(0, 5);
     return { matchedVerts, matchedCats, matchedSkus };
-  }, [search, allSkus]);
+  }, [search, datasetScopedSkus]);
 
-  // 360° Deep-Dive Intelligence Data
   const hasDeepDive = Boolean(
     search.trim() || category !== 'all' || vertical !== 'all'
   );
@@ -1262,13 +1053,6 @@ export function CommandCenterClient({
       repSku: filteredSkus[0],
     };
   }, [hasDeepDive, filteredSkus, region, timeMode, quarter, month, activeTier]);
-
-  const scopeBadgeMap: Record<SearchScope, string> = {
-    all: 'PHÂN TÍCH TOÀN DIỆN 360°',
-    category: 'PHÂN TÍCH CHUYÊN SÂU NGÀNH HÀNG',
-    niche: 'PHÂN TÍCH NGÁCH & TỪ KHÓA',
-    product: 'PHÂN TÍCH SẢN PHẨM (SKU)',
-  };
 
   const activeVertObj =
     vertical !== 'all' ? MACRO_VERTICALS.find((v) => v.id === vertical) : null;
@@ -1338,6 +1122,14 @@ export function CommandCenterClient({
     },
   ];
 
+  function exportFilteredCsv() {
+    downloadTextFile(
+      `mmo-skus-${region.toLowerCase()}-filtered.csv`,
+      skusToCSV(filteredSkus, region, timeMode, quarter, month, activeTier)
+    );
+    showToast(`Đã xuất ${filteredSkus.length} SKU đang lọc ra tệp CSV!`);
+  }
+
   return (
     <>
       <StorageStatus
@@ -1366,7 +1158,7 @@ export function CommandCenterClient({
           watchStorage,
         ].some((s) => s.saving)}
       />
-      {/* Hidden global CSV input for Re-Analyze mode 3 */}
+
       <input
         ref={hiddenCsvRef}
         type="file"
@@ -1379,7 +1171,6 @@ export function CommandCenterClient({
         }}
       />
 
-      {/* Sticky Command Header */}
       <header className="bg-white/90 backdrop-blur-xl border-b border-slate-200/80 sticky top-0 z-30">
         <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
@@ -1399,7 +1190,7 @@ export function CommandCenterClient({
           <div className="toolbar-controls flex flex-wrap items-center gap-2">
             <CommandPalette
               tabs={navTabs}
-              skus={allSkus}
+              skus={datasetScopedSkus}
               onNavigate={handleSwitchTab}
               onProduct={setCalcSku}
             />
@@ -1455,16 +1246,11 @@ export function CommandCenterClient({
 
             <button
               type="button"
-              onClick={() => {
-                setReanalyzeInitialFocus('');
-                setReanalyzeLogs([]);
-                setReanalyzePct(0);
-                setReanalyzeOpen(true);
-              }}
+              onClick={() => pipeline.openReanalyzeModal('')}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition shadow-sm cursor-pointer"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${reanalyzeRunning ? 'spin-icon' : ''}`}
+                className={`w-3.5 h-3.5 ${pipeline.reanalyzeRunning ? 'spin-icon' : ''}`}
               />
               <span>Phân tích lại</span>
             </button>
@@ -1476,7 +1262,6 @@ export function CommandCenterClient({
         data-pdf-root
         className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20"
       >
-        {/* Toast Banner */}
         {toast && (
           <div
             id="status-toast"
@@ -1500,656 +1285,115 @@ export function CommandCenterClient({
           </div>
         )}
 
-        {/* Smart Spotlight Search + Filter + Scope + Region/PDF Actions */}
         <section
           className="mb-4 space-y-2.5"
           aria-label="Tìm kiếm toàn diện theo ngành hàng, ngách hoặc sản phẩm"
         >
-          <div className="bg-white rounded-2xl border border-slate-200 p-2.5 shadow-xs">
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  autoComplete="off"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setDropdownOpen(Boolean(e.target.value.trim()));
-                  }}
-                  onFocus={() => {
-                    if (search.trim()) setDropdownOpen(true);
-                  }}
-                  placeholder="Gõ / để tìm Ngành hàng, Ngách hoặc SKU (VD: Thú cưng, Matcha, Pilates...)"
-                  className="w-full h-9 bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-600 rounded-xl pl-8 pr-16 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 transition"
-                />
-                {search.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearch('');
-                      setCategory('all');
-                      setVertical('all');
-                      setSearchScope('all');
-                      setDropdownOpen(false);
-                    }}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-rose-700 hover:bg-slate-100 transition cursor-pointer"
-                  >
-                    Xóa ✕
-                  </button>
-                )}
+          <SpotlightFilterBar
+            search={search}
+            onChangeSearch={setSearch}
+            onClearSearchAll={() => {
+              setSearch('');
+              setCategory('all');
+              setVertical('all');
+              setSearchScope('all');
+              setDropdownOpen(false);
+            }}
+            dropdownOpen={dropdownOpen}
+            setDropdownOpen={setDropdownOpen}
+            autocomplete={autocomplete}
+            onSelectVerticalFromSearch={(vId) => {
+              setVertical(vId);
+              setCategory('all');
+              setSearch('');
+              setSearchScope('all');
+              setDropdownOpen(false);
+            }}
+            onSelectCategoryFromSearch={(cId) => {
+              setCategory(cId);
+              setVertical('all');
+              setSearch('');
+              setDropdownOpen(false);
+            }}
+            onSelectSkuFromSearch={(skuName) => {
+              setSearch(skuName);
+              setSearchScope('product');
+              setDropdownOpen(false);
+            }}
+            searchInputRef={searchInputRef}
+            dropdownRef={dropdownRef}
+            filterPopoverRef={filterPopoverRef}
+            filtersOpen={filtersOpen}
+            setFiltersOpen={setFiltersOpen}
+            activeFilterCount={activeFilterCount}
+            onResetFilters={handleResetFilters}
+            region={region}
+            onChangeRegion={handleChangeRegion}
+            datasetMode={datasetMode}
+            onChangeDatasetMode={setDatasetMode}
+            healthCounts={healthCounts}
+            category={category}
+            onChangeCategory={(val) => {
+              setCategory(val);
+              if (val !== 'all') setVertical('all');
+            }}
+            timeMode={timeMode}
+            onChangeTimeMode={setTimeMode}
+            quarter={quarter}
+            onChangeQuarter={setQuarter}
+            month={month}
+            onChangeMonth={setMonth}
+            watchlistOnly={watchlistOnly}
+            onToggleWatchlistOnly={() => setWatchlistOnly((prev) => !prev)}
+            savedCount={savedSkuIds.length}
+            platform={platform}
+            onChangePlatform={setPlatform}
+            competition={competition}
+            onChangeCompetition={setCompetition}
+            searchScope={searchScope}
+            onChangeSearchScope={setSearchScope}
+            printing={printing}
+            onPrintPdf={async () => {
+              const source = document.querySelector<HTMLElement>(
+                'main[data-pdf-root]'
+              );
+              if (!source) return;
+              setPrinting(true);
+              try {
+                await printCurrentView(source);
+              } catch {
+                showToast(
+                  'Không chuẩn bị được bản PDF. Hãy thử lại.',
+                  'error'
+                );
+              } finally {
+                setPrinting(false);
+              }
+            }}
+          />
 
-                {/* Instant Autocomplete Dropdown */}
-                {dropdownOpen && autocomplete && (
-                  <div
-                    ref={dropdownRef}
-                    id="spotlight-dropdown"
-                    className="absolute left-0 right-0 top-full mt-1.5 bg-white rounded-xl border border-slate-200 shadow-xl z-40 max-h-72 overflow-y-auto divide-y divide-slate-100"
-                  >
-                    {autocomplete.matchedVerts.length === 0 &&
-                    autocomplete.matchedCats.length === 0 &&
-                    autocomplete.matchedSkus.length === 0 ? (
-                      <div className="p-3 text-xs text-slate-500">
-                        Không thấy gợi ý sẵn cho &quot;<strong>{search}</strong>
-                        &quot;. Bấm &quot;Phân tích lại&quot; để tìm sâu bằng
-                        AI.
-                      </div>
-                    ) : (
-                      <>
-                        {autocomplete.matchedVerts.length > 0 && (
-                          <div className="p-2">
-                            <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase mono">
-                              Khối lĩnh vực
-                            </div>
-                            {autocomplete.matchedVerts.map((v) => (
-                              <button
-                                key={v.id}
-                                type="button"
-                                onClick={() => {
-                                  setVertical(v.id);
-                                  setCategory('all');
-                                  setSearch('');
-                                  setSearchScope('all');
-                                  setDropdownOpen(false);
-                                }}
-                                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-teal-50 text-xs font-semibold text-slate-800 flex items-center justify-between cursor-pointer"
-                              >
-                                <span>{v.name}</span>
-                                <span className="text-[10px] text-teal-700 mono">
-                                  Khối ngành
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {autocomplete.matchedCats.length > 0 && (
-                          <div className="p-2">
-                            <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase mono">
-                              Ngành hàng (Category)
-                            </div>
-                            {autocomplete.matchedCats.map((c) => (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => {
-                                  setCategory(c.id);
-                                  setVertical('all');
-                                  setSearch('');
-                                  setDropdownOpen(false);
-                                }}
-                                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-teal-50 text-xs font-semibold text-slate-800 flex items-center justify-between cursor-pointer"
-                              >
-                                <span>{c.id}</span>
-                                <span className="text-[10px] text-indigo-700 mono">
-                                  Ngành hàng
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {autocomplete.matchedSkus.length > 0 && (
-                          <div className="p-2">
-                            <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase mono">
-                              Sản phẩm &amp; Ngách (SKU)
-                            </div>
-                            {autocomplete.matchedSkus.map((x) => (
-                              <button
-                                key={String(x.id)}
-                                type="button"
-                                onClick={() => {
-                                  setSearch(x.name);
-                                  setSearchScope('product');
-                                  setDropdownOpen(false);
-                                }}
-                                className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-teal-50 text-xs text-slate-800 flex items-center justify-between gap-2 cursor-pointer"
-                              >
-                                <span className="truncate font-medium">
-                                  {x.name}
-                                </span>
-                                <span className="text-[10px] text-slate-500 mono shrink-0">
-                                  ${Number(x.price).toFixed(2)}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="toolbar-controls flex flex-wrap items-center gap-2 shrink-0">
-                <div ref={filterPopoverRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setFiltersOpen((prev) => !prev)}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                      filtersOpen
-                        ? 'bg-teal-50 border-teal-300 text-teal-900'
-                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
-                    }`}
-                    aria-expanded={filtersOpen}
-                  >
-                    <SlidersHorizontal className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Bộ lọc</span>
-                    {activeFilterCount > 0 && (
-                      <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-teal-700 text-white mono">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </button>
-
-                  <AnimatePresence>
-                    {filtersOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: 8, scale: 0.98 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        exit={{ opacity: 0, y: 6, scale: 0.98 }}
-                        transition={{
-                          duration: 0.16,
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
-                        className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-full sm:mt-2 sm:w-[680px] rounded-2xl bg-white/95 backdrop-blur-xl border border-slate-200 shadow-2xl shadow-slate-900/15 p-4 z-50 space-y-3.5"
-                      >
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                          <span className="text-xs font-bold text-slate-900">
-                            Bộ lọc Dữ liệu Toàn hệ thống
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={handleResetFilters}
-                              className="text-[11px] font-semibold text-slate-500 hover:text-rose-700 px-2 py-1 rounded-lg hover:bg-slate-100 transition cursor-pointer"
-                            >
-                              Đặt lại tất cả
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setFiltersOpen(false)}
-                              className="text-slate-400 hover:text-slate-700 px-1.5 py-0.5 rounded-lg text-sm font-bold cursor-pointer"
-                              aria-label="Đóng bộ lọc"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1">
-                            <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                              Thị trường
-                            </span>
-                            <SegmentedControl
-                              value={region}
-                              onChange={(val) =>
-                                handleChangeRegion(val as RegionCode)
-                              }
-                              layoutId="filter-region"
-                              options={REGION_BUTTONS.map((r) => ({
-                                value: r.code,
-                                label: r.label,
-                              }))}
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                              Ngành hàng (15)
-                            </span>
-                            <CustomSelect
-                              value={category}
-                              className="w-full"
-                              ariaLabel="Lọc theo ngành hàng"
-                              onChange={(val) => {
-                                setCategory(val);
-                                if (val !== 'all') setVertical('all');
-                              }}
-                              options={CATEGORIES.map((c) => ({
-                                value: c.id,
-                                label: c.name,
-                              }))}
-                            />
-                          </div>
-
-                          <div className="space-y-1">
-                            <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                              Khung thời gian
-                            </span>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <SegmentedControl
-                                value={timeMode}
-                                onChange={(val) => setTimeMode(val as TimeMode)}
-                                layoutId="filter-timemode"
-                                options={[
-                                  { value: 'all', label: 'Cả năm' },
-                                  { value: 'quarter', label: 'Quý' },
-                                  { value: 'month', label: 'Tháng' },
-                                ]}
-                              />
-                              {timeMode === 'quarter' && (
-                                <CustomSelect
-                                  value={quarter}
-                                  onChange={(val) =>
-                                    setQuarter(val as QuarterCode)
-                                  }
-                                  ariaLabel="Chọn quý"
-                                  options={QUARTER_OPTIONS.map((q) => ({
-                                    value: q.value,
-                                    label: q.label,
-                                  }))}
-                                />
-                              )}
-                              {timeMode === 'month' && (
-                                <CustomSelect
-                                  value={String(month)}
-                                  onChange={(val) => setMonth(Number(val))}
-                                  ariaLabel="Chọn tháng"
-                                  options={MONTH_OPTIONS.map((m) => ({
-                                    value: String(m.value),
-                                    label: m.label,
-                                  }))}
-                                />
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="space-y-1">
-                            <span className="block text-[10px] font-bold text-slate-500 uppercase mono">
-                              Danh sách theo dõi
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setWatchlistOnly((prev) => !prev)}
-                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                                watchlistOnly
-                                  ? 'bg-amber-50 border-amber-400 text-amber-900'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:border-amber-400'
-                              }`}
-                            >
-                              <Star className="w-3.5 h-3.5 text-amber-500" />
-                              <span>
-                                Chỉ hiện SKU đã lưu ({savedSkuIds.length})
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2.5 pt-2 border-t border-slate-100">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-500 uppercase mono w-20 shrink-0">
-                              Kênh bán:
-                            </span>
-                            <SegmentedControl
-                              value={platform}
-                              onChange={setPlatform}
-                              layoutId="filter-platform"
-                              options={PLATFORM_BUTTONS.map((p) => ({
-                                value: p,
-                                label: p === 'all' ? 'Tất cả' : p,
-                              }))}
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[10px] font-bold text-slate-500 uppercase mono w-20 shrink-0">
-                              Cạnh tranh:
-                            </span>
-                            <SegmentedControl
-                              value={competition}
-                              onChange={setCompetition}
-                              layoutId="filter-competition"
-                              options={COMP_BUTTONS.map((c) => ({
-                                value: c,
-                                label: c === 'all' ? 'Mọi mức' : c,
-                              }))}
-                            />
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <CustomSelect
-                  value={searchScope}
-                  variant="subtle"
-                  align="right"
-                  icon={
-                    <Compass className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-                  }
-                  ariaLabel="Phạm vi tìm kiếm"
-                  onChange={(val) => setSearchScope(val as SearchScope)}
-                  options={[
-                    { value: 'all', label: 'Tất cả (Ngành / Ngách / SP)' },
-                    { value: 'category', label: 'Theo Ngành hàng (15)' },
-                    { value: 'niche', label: 'Theo Ngách & Từ khóa' },
-                    { value: 'product', label: 'Theo Tên Sản phẩm (SKU)' },
-                  ]}
-                />
-
-                <CustomSelect
-                  value={region}
-                  variant="subtle"
-                  align="right"
-                  ariaLabel="Chuyển nhanh thị trường"
-                  onChange={(val) => handleChangeRegion(val as RegionCode)}
-                  options={[
-                    { value: 'US', label: 'Hoa Kỳ (US)' },
-                    { value: 'EU', label: 'Châu Âu (EU-27)' },
-                    { value: 'UK', label: 'Anh (UK)' },
-                    { value: 'CA', label: 'Canada (CA)' },
-                    { value: 'AU', label: 'Úc (AU)' },
-                  ]}
-                />
-
-                <button
-                  type="button"
-                  data-print-exclude
-                  disabled={printing}
-                  onClick={async () => {
-                    const source = document.querySelector<HTMLElement>(
-                      'main[data-pdf-root]'
-                    );
-                    if (!source) return;
-                    setPrinting(true);
-                    try {
-                      await printCurrentView(source);
-                    } catch {
-                      showToast(
-                        'Không chuẩn bị được bản PDF. Hãy thử lại.',
-                        'error'
-                      );
-                    } finally {
-                      setPrinting(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200/80 text-slate-800 border border-slate-200 transition whitespace-nowrap cursor-pointer"
-                  title="In hoặc lưu PDF báo cáo điều hành"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{printing ? 'Đang chuẩn bị…' : 'Xuất PDF'}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 360° Deep-Dive Intelligence Card */}
           {hasDeepDive && (
-            <div className="bg-white rounded-2xl border-2 border-teal-500/40 p-5 shadow-sm space-y-4">
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 mono">
-                      {scopeBadgeMap[searchScope]}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-500">
-                      {filteredSkus.length} SKU khớp ·{' '}
-                      {deepDiveStats ? deepDiveStats.catsMatchedCount : 0} ngành
-                      hàng · Khu vực {reg.name}
-                    </span>
-                  </div>
-                  <SectionTitle
-                    as="h3"
-                    icon="radar"
-                    className="text-base sm:text-lg font-extrabold text-slate-900 mt-1"
-                  >
-                    {deepDiveTitle}
-                  </SectionTitle>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setReanalyzeInitialFocus(
-                        search.trim() || (category !== 'all' ? category : '')
-                      );
-                      setReanalyzeLogs([]);
-                      setReanalyzePct(0);
-                      setReanalyzeOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" /> Phân tích lại ngách này
-                  </button>
-                  {filteredSkus.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setCalcSku(filteredSkus[0])}
-                      className="px-3 py-1.5 rounded-xl text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 transition cursor-pointer"
-                    >
-                      Mô phỏng P&amp;L Top 1
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchTab('skus')}
-                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition cursor-pointer"
-                  >
-                    Xem danh sách SKU →
-                  </button>
-                </div>
-              </div>
-
-              {!deepDiveStats ? (
-                <div className="text-xs text-slate-500 py-3">
-                  Không tìm thấy SKU nào khớp &quot;{search}&quot;. Hãy thử từ
-                  khóa rộng hơn (VD: &quot;Thú cưng&quot;, &quot;Cà phê&quot;,
-                  &quot;Pilates&quot;, &quot;Gia dụng&quot;) hoặc bấm &quot;Phân
-                  tích lại ngách này&quot; để nhờ AI quét thêm dữ liệu mới.
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        Điểm Nhu cầu TB
-                      </div>
-                      <div className="text-base font-extrabold text-teal-700 mono mt-0.5">
-                        {deepDiveStats.avgScore}/100
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        Tăng trưởng YoY
-                      </div>
-                      <div className="text-base font-extrabold text-indigo-700 mono mt-0.5">
-                        +{deepDiveStats.avgTrend}%
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        Biên đóng góp TB
-                      </div>
-                      <div
-                        className={`text-base font-extrabold mono mt-0.5 ${
-                          deepDiveStats.avgMargin >= 15
-                            ? 'text-emerald-700'
-                            : 'text-amber-700'
-                        }`}
-                      >
-                        {deepDiveStats.avgMargin.toFixed(1)}%
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        Ngách Cạnh tranh Thấp
-                      </div>
-                      <div className="text-base font-extrabold text-slate-900 mono mt-0.5">
-                        {deepDiveStats.lowCompPct}%
-                      </div>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                      <div className="text-[10px] font-semibold text-slate-500 uppercase">
-                        LTV Mult / Trọng lượng
-                      </div>
-                      <div className="text-base font-extrabold text-slate-900 mono mt-0.5">
-                        {deepDiveStats.avgLtv.toFixed(1)}x ·{' '}
-                        {deepDiveStats.avgWeight.toFixed(2)}kg
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Price-tier margin strip */}
-                  <div className="bg-slate-50 rounded-xl border border-slate-200 p-3.5">
-                    <div className="text-[11px] font-bold text-slate-700 uppercase mono mb-2">
-                      Hiệu quả Lãi ròng dự kiến theo từng Mức giá Tệp Khách
-                      hàng:
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                      {priceTiers.map((t) => {
-                        const m = getEffectiveSkuMetrics(
-                          deepDiveStats.repSku,
-                          region,
-                          t
-                        );
-                        const good = m.marginPct >= 18;
-                        return (
-                          <div
-                            key={t.id}
-                            className={`rounded-lg bg-white border ${
-                              good ? 'border-teal-200' : 'border-slate-200'
-                            } p-2 text-center`}
-                          >
-                            <div className="mono text-xs font-bold text-slate-900">
-                              ${Number(t.price).toFixed(2)}
-                            </div>
-                            <div className="text-[10px] text-slate-500 truncate">
-                              {t.label}
-                            </div>
-                            <div
-                              className={`mono text-[11px] font-bold mt-1 ${
-                                good
-                                  ? 'text-teal-700'
-                                  : m.marginPct >= 8
-                                    ? 'text-amber-700'
-                                    : 'text-rose-600'
-                              }`}
-                            >
-                              ${m.profit.toFixed(1)} ({m.marginPct.toFixed(0)}%)
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs">
-                    <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
-                      <div className="font-bold text-teal-800 mono text-[11px] uppercase mb-1.5">
-                        Kênh mạnh &amp; Từ khóa SEO/Ads
-                      </div>
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap gap-1">
-                          {deepDiveStats.topPlats.map(([p, c]) => (
-                            <span
-                              key={p}
-                              className="px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 font-semibold"
-                            >
-                              {p} ({c})
-                            </span>
-                          ))}
-                        </div>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {deepDiveStats.topKws.map((k) => (
-                            <span
-                              key={k}
-                              className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 mono text-[10px]"
-                            >
-                              #{k}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-slate-200 p-3.5 bg-white">
-                      <div className="font-bold text-indigo-800 mono text-[11px] uppercase mb-1.5">
-                        Góc đánh Marketing &amp; Bằng chứng
-                      </div>
-                      <ul className="space-y-1.5 text-slate-700 list-disc pl-4">
-                        {filteredSkus.slice(0, 3).map((x) => (
-                          <li key={String(x.id)}>
-                            <strong className="text-slate-900">
-                              {x.name.split('(')[0].trim()}:
-                            </strong>{' '}
-                            {x.angle}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="rounded-xl border border-amber-200 p-3.5 bg-amber-50/50">
-                      <div className="font-bold text-amber-900 mono text-[11px] uppercase mb-1.5">
-                        Rào cản &amp; Lưu ý Vận hành
-                      </div>
-                      <ul className="space-y-1.5 text-amber-900 list-disc pl-4">
-                        {filteredSkus.slice(0, 3).map((x) => (
-                          <li key={String(x.id)}>{x.barrier}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
+            <DeepDiveCard
+              searchScope={searchScope}
+              filteredSkus={filteredSkus}
+              deepDiveStats={deepDiveStats}
+              region={region}
+              regionName={reg.name}
+              deepDiveTitle={deepDiveTitle}
+              search={search}
+              priceTiers={priceTiers}
+              onReanalyzeFocus={() =>
+                pipeline.openReanalyzeModal(
+                  search.trim() || (category !== 'all' ? category : '')
+                )
+              }
+              onSimulateTopSku={setCalcSku}
+              onGotoSkus={() => handleSwitchTab('skus')}
+            />
           )}
         </section>
 
-        {/* Dynamic 4-Card KPI Strip (Overview Tab Only) */}
-        {tab === 'overview' && (
-          <section
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-4"
-            aria-label="Chỉ số KPI trọng tâm"
-          >
-            {kpiCards.map((c, idx) => (
-              <motion.div
-                key={c.label}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: 0.22,
-                  delay: idx * 0.04,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                className="enterprise-card rounded-2xl p-4"
-              >
-                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide truncate">
-                  {c.label}
-                </div>
-                <div
-                  className={`text-lg sm:text-xl font-extrabold ${c.tone} mt-1 mono leading-tight`}
-                >
-                  {c.val}
-                </div>
-                <div className="text-xs text-slate-600 mt-1 line-clamp-2">
-                  {c.sub}
-                </div>
-              </motion.div>
-            ))}
-          </section>
-        )}
+        {tab === 'overview' && <ExecutiveKpiStrip cards={kpiCards} />}
 
         {researchNoticeOpen && (
           <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-start sm:items-center justify-between gap-3">
@@ -2169,7 +1413,7 @@ export function CommandCenterClient({
                     '1'
                   );
                 } catch {
-                  // ignore
+                  /* ignore */
                 }
               }}
               aria-label="Đóng thông báo chế độ nghiên cứu"
@@ -2180,7 +1424,7 @@ export function CommandCenterClient({
             </button>
           </div>
         )}
-        {/* Active Tab View with Smooth Motion Transition */}
+
         <AnimatePresence mode="wait">
           <motion.div
             key={tab}
@@ -2209,7 +1453,7 @@ export function CommandCenterClient({
                   onApplyView={applyView}
                 />
               )}
-              {tab === 'finance' && <FinanceWorkspace />}
+              {tab === 'finance' && <FinanceWorkspace fxRates={fxRates} />}
               {tab === 'mmo' && <MmoWorkspace />}
               {tab === 'automation' && (
                 <AutomationWorkspace
@@ -2223,7 +1467,7 @@ export function CommandCenterClient({
               )}
               {tab === 'overview' && (
                 <OverviewTab
-                  allSkus={allSkus}
+                  allSkus={datasetScopedSkus}
                   filteredSkus={filteredSkus}
                   region={region}
                   timeMode={timeMode}
@@ -2238,16 +1482,14 @@ export function CommandCenterClient({
                     setCategory('all');
                   }}
                   onOpenTierModal={() => setTierModalOpen(true)}
-                  onOpenCalcModal={(sku) => setCalcSku(sku)}
+                  onOpenCalcModal={setCalcSku}
                   onGotoSkus={() => handleSwitchTab('skus')}
                   onGotoTax={() => handleSwitchTab('tax')}
                 />
               )}
-
               {tab === 'marketing' && (
                 <MarketingTab importedAdsSummary={importedAdsSummary} />
               )}
-
               {tab === 'skus' && (
                 <SkuExplorerTab
                   filteredSkus={filteredSkus}
@@ -2276,34 +1518,11 @@ export function CommandCenterClient({
                       return [...prev, idStr];
                     });
                   }}
-                  onToggleStar={(idStr) => {
-                    setSavedSkuIds((prev) => {
-                      const next = prev.includes(idStr)
-                        ? prev.filter((x) => x !== idStr)
-                        : [...prev, idStr];
-                      return next;
-                    });
-                  }}
-                  onOpenCalcModal={(sku) => setCalcSku(sku)}
-                  onExportFilteredCsv={() => {
-                    downloadTextFile(
-                      `mmo-skus-${region.toLowerCase()}-filtered.csv`,
-                      skusToCSV(
-                        filteredSkus,
-                        region,
-                        timeMode,
-                        quarter,
-                        month,
-                        activeTier
-                      )
-                    );
-                    showToast(
-                      `Đã xuất ${filteredSkus.length} SKU đang lọc ra tệp CSV!`
-                    );
-                  }}
+                  onToggleStar={toggleWatch}
+                  onOpenCalcModal={setCalcSku}
+                  onExportFilteredCsv={exportFilteredCsv}
                 />
               )}
-
               {tab === 'analytics' && (
                 <AnalyticsTab
                   filteredSkus={filteredSkus}
@@ -2315,7 +1534,6 @@ export function CommandCenterClient({
                   activeTier={activeTier}
                 />
               )}
-
               {tab === 'forecast' && (
                 <ForecastTab
                   filteredSkus={filteredSkus}
@@ -2323,11 +1541,9 @@ export function CommandCenterClient({
                   activeTier={activeTier}
                 />
               )}
-
               {tab === 'supply' && (
                 <SupplyChainTab region={region} fxRates={fxRates} />
               )}
-
               {tab === 'tax' && (
                 <TaxTab
                   fxRates={fxRates}
@@ -2344,26 +1560,30 @@ export function CommandCenterClient({
                   }}
                 />
               )}
-
               {tab === 'playbook' && (
                 <PlaybookTab
                   checkedTasks={checkedTasks}
                   onToggleTask={(taskId) => {
-                    setCheckedTasks((prev) => {
-                      const next = { ...prev, [taskId]: !prev[taskId] };
-                      return next;
-                    });
+                    setCheckedTasks((prev) => ({
+                      ...prev,
+                      [taskId]: !prev[taskId],
+                    }));
                   }}
                 />
               )}
-
               {tab === 'sync' && (
                 <DataHubTab
                   customSkusCount={customSkus.length}
+                  filteredSkusCount={filteredSkus.length}
+                  allSkusCount={allSkus.length}
                   importedAdsSummary={importedAdsSummary}
                   analysisHistory={analysisHistory}
                   aiConfigured={aiConfigured}
+                  fxRates={fxRates}
+                  fxUpdatedAt={fxUpdatedAt}
                   onProcessFile={processUploadedFile}
+                  onCommitWizardImport={handleCommitWizardImport}
+                  onToast={showToast}
                   onDownloadSampleSkuCsv={() =>
                     downloadTextFile(
                       'sample-kalodata-helium10.csv',
@@ -2400,11 +1620,14 @@ export function CommandCenterClient({
                     }
                   }}
                   onRunAiFetchSkus={async (prompt) => {
-                    const added = await fetchAiSkusFromServer(prompt);
+                    const added = await pipeline.fetchAiSkusFromServer(
+                      region,
+                      prompt
+                    );
                     if (added > 0) {
-                      recordAnalysisRun(
-                        'AI Server Research (Gemini)',
-                        `Bổ sung ${added} SKU phi thương hiệu mới.`
+                      await recordAnalysisRun(
+                        'AI Server Research',
+                        `Bổ sung ${added} giả thuyết SKU phi thương hiệu mới.`
                       );
                       showToast(
                         `AI đã bổ sung ${added} SKU mới vào bảng điều khiển!`
@@ -2433,6 +1656,7 @@ export function CommandCenterClient({
                       );
                     }
                   }}
+                  onExportFilteredCsv={exportFilteredCsv}
                   onExportAllCsv={() => {
                     downloadTextFile(
                       'mmo-skus-all-2026.csv',
@@ -2456,7 +1680,6 @@ export function CommandCenterClient({
         </AnimatePresence>
       </main>
 
-      {/* Floating Compare Drawer Bar */}
       {selectedCompareIds.length > 0 && (
         <div
           id="compare-bar"
@@ -2486,16 +1709,16 @@ export function CommandCenterClient({
         </div>
       )}
 
-      {/* All 5 Modals */}
       <ReanalyzeModal
-        open={reanalyzeOpen}
-        initialFocus={reanalyzeInitialFocus}
-        running={reanalyzeRunning}
-        progressPct={reanalyzePct}
-        stepLabel={reanalyzeStepLabel}
-        logs={reanalyzeLogs}
-        onClose={() => setReanalyzeOpen(false)}
-        onStart={handleRunReanalyze}
+        open={pipeline.reanalyzeOpen}
+        initialFocus={pipeline.reanalyzeInitialFocus}
+        running={pipeline.reanalyzeRunning}
+        progressPct={pipeline.reanalyzePct}
+        stepLabel={pipeline.reanalyzeStepLabel}
+        logs={pipeline.reanalyzeLogs}
+        onClose={() => pipeline.setReanalyzeOpen(false)}
+        onCancel={pipeline.cancelReanalyze}
+        onStart={pipeline.runReanalyze}
       />
 
       <PriceTierModal

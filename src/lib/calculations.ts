@@ -227,6 +227,19 @@ export function filterAndSortSkus(params: FilterParams): SkuItem[] {
     if (sort === 'trend-desc') {
       return (b.trendYoY || 0) - (a.trendYoY || 0);
     }
+    if (sort === 'confidence-score') {
+      const completenessWeight = (s: SkuItem) =>
+        s.isCustom &&
+        s.provenance &&
+        ['manual', 'verified', 'observed'].includes(s.provenance.status)
+          ? 0.8 + 0.2 * ((s.provenance.completeness ?? 20) / 60)
+          : 0.65;
+      return (
+        getSkuScore(b, region, timeMode, quarter, month) *
+          completenessWeight(b) -
+        getSkuScore(a, region, timeMode, quarter, month) * completenessWeight(a)
+      );
+    }
     return (
       getSkuScore(b, region, timeMode, quarter, month) -
       getSkuScore(a, region, timeMode, quarter, month)
