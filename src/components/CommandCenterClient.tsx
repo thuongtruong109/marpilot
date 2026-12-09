@@ -14,6 +14,8 @@ import {
   ListChecks,
   Megaphone,
   PackageSearch,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radar,
   RefreshCw,
   Settings,
@@ -259,6 +261,7 @@ export function CommandCenterClient({
     msg: string;
     type: 'success' | 'error';
   } | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [tierModalOpen, setTierModalOpen] = useState(false);
   const [calcSku, setCalcSku] = useState<SkuItem | null>(null);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
@@ -1173,6 +1176,17 @@ export function CommandCenterClient({
     },
   ];
 
+  const navGroups: { label: string; tabIds: TabId[] }[] = [
+    { label: 'Tổng quan', tabIds: ['workspace', 'overview'] },
+    { label: 'Sản phẩm & Lab', tabIds: ['skus', 'analytics'] },
+    { label: 'Marketing & Luật', tabIds: ['marketing', 'automation'] },
+    {
+      label: 'Tài chính & Vận hành',
+      tabIds: ['finance', 'forecast', 'mmo', 'supply', 'tax', 'playbook'],
+    },
+    { label: 'Dữ liệu & Kết nối', tabIds: ['sync'] },
+  ];
+
   function exportFilteredCsv() {
     downloadTextFile(
       `mmo-skus-${region.toLowerCase()}-filtered.csv`,
@@ -1266,15 +1280,17 @@ export function CommandCenterClient({
               ]}
             />
 
-            <CustomSelect
-              value={tab}
-              variant="subtle"
-              align="right"
-              icon={navTabs.find((t) => t.id === tab)?.icon}
-              ariaLabel="Chọn phân hệ hiển thị"
-              onChange={(val) => handleSwitchTab(val as TabId)}
-              options={navTabs.map((t) => ({ value: t.id, label: t.label }))}
-            />
+            <div className="lg:hidden">
+              <CustomSelect
+                value={tab}
+                variant="subtle"
+                align="right"
+                icon={navTabs.find((t) => t.id === tab)?.icon}
+                ariaLabel="Chọn phân hệ hiển thị"
+                onChange={(val) => handleSwitchTab(val as TabId)}
+                options={navTabs.map((t) => ({ value: t.id, label: t.label }))}
+              />
+            </div>
 
             <button
               type="button"
@@ -1309,10 +1325,89 @@ export function CommandCenterClient({
         </div>
       </header>
 
-      <main
-        data-pdf-root
-        className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20"
-      >
+      <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-20 lg:flex lg:items-start lg:gap-5">
+        <aside
+          data-print-exclude
+          className={`hidden lg:flex flex-col shrink-0 sticky top-[72px] max-h-[calc(100vh-88px)] overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 shadow-xs transition-all duration-200 ${
+            sidebarCollapsed ? 'w-[60px] p-2' : 'w-56 p-3'
+          }`}
+        >
+          <div
+            className={`flex items-center mb-2 pb-2 border-b border-slate-100 ${
+              sidebarCollapsed ? 'justify-center' : 'justify-between px-1.5'
+            }`}
+          >
+            {!sidebarCollapsed && (
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mono">
+                Phân hệ
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={
+                sidebarCollapsed ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'
+              }
+              title={sidebarCollapsed ? 'Mở rộng menu trái' : 'Thu gọn menu trái'}
+              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
+          </div>
+
+          <nav aria-label="Phân hệ làm việc" className="space-y-3">
+            {navGroups.map((group) => (
+              <div key={group.label} className="space-y-0.5">
+                {!sidebarCollapsed && (
+                  <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {group.label}
+                  </div>
+                )}
+                {group.tabIds.map((tabId) => {
+                  const item = navTabs.find((t) => t.id === tabId);
+                  if (!item) return null;
+                  const active = tab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSwitchTab(item.id)}
+                      aria-current={active ? 'page' : undefined}
+                      aria-label={item.label}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={`w-full flex items-center gap-2.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        sidebarCollapsed
+                          ? 'justify-center p-2.5'
+                          : 'px-2.5 py-2 text-left'
+                      } ${
+                        active
+                          ? 'bg-teal-50 text-teal-900 border border-teal-200/90 shadow-2xs'
+                          : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 border border-transparent'
+                      }`}
+                    >
+                      <span
+                        className={`shrink-0 ${
+                          active ? 'text-teal-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+                      {!sidebarCollapsed && (
+                        <span className="truncate">{item.label}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </aside>
+
+        <main data-pdf-root className="flex-1 min-w-0">
         {toast && (
           <div
             id="status-toast"
@@ -1730,6 +1825,7 @@ export function CommandCenterClient({
           </motion.div>
         </AnimatePresence>
       </main>
+      </div>
 
       {selectedCompareIds.length > 0 && (
         <div

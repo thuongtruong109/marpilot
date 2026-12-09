@@ -229,14 +229,19 @@ test('modal moves focus, traps Tab, restores focus, and dropdown supports arrow 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(open).toBeFocused();
-  const navigation = page.getByRole('button', {
-    name: 'Chọn phân hệ hiển thị',
+  const roleSelect = page.getByRole('button', {
+    name: 'Chọn góc nhìn vai trò',
   });
-  await navigation.focus();
+  await roleSelect.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(navigation).not.toContainText('Command Center');
+  await expect(roleSelect).not.toContainText('Executive / Lãnh đạo');
+  const leftNav = page.getByRole('navigation', { name: 'Phân hệ làm việc' });
+  await leftNav.getByRole('button', { name: 'Thị trường', exact: true }).click();
+  await expect(
+    leftNav.getByRole('button', { name: 'Thị trường', exact: true })
+  ).toHaveAttribute('aria-current', 'page');
 });
 
 test('mobile product details open as a short modal rather than after the entire list', async ({
@@ -472,8 +477,10 @@ test('settings connects a personal provider and every subsequent AI action uses 
     ''
   );
   await settings.getByRole('button', { name: 'Xong', exact: true }).click();
-  await page.getByRole('button', { name: 'Chọn phân hệ hiển thị' }).click();
-  await page.getByRole('option', { name: 'Data & AI', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Phân hệ làm việc' })
+    .getByRole('button', { name: 'Data & AI', exact: true })
+    .click();
   await page
     .getByRole('textbox', { name: /Yêu cầu AI tìm thêm/ })
     .fill('Test provider propagation');
