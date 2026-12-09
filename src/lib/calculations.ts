@@ -19,6 +19,64 @@ import type {
   TimeMode,
 } from '@/types/mmo';
 
+export interface MarketProfile {
+  region: RegionCode;
+  defaultDutyPct: number;
+  vatGstPct: number;
+  shippingSurchargeUsd: number;
+  platformFeeDeltaPct: number;
+  source: string;
+  effectiveDate: string;
+}
+
+export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
+  US: {
+    region: 'US',
+    defaultDutyPct: SCENARIO_DUTY_PCT,
+    vatGstPct: 0,
+    shippingSurchargeUsd: 0,
+    platformFeeDeltaPct: 0,
+    source: 'US CBP / Amazon FBA 2026 baseline',
+    effectiveDate: '2026-01-01',
+  },
+  EU: {
+    region: 'EU',
+    defaultDutyPct: 8,
+    vatGstPct: 19,
+    shippingSurchargeUsd: 1.8,
+    platformFeeDeltaPct: 0.5,
+    source: 'EU IOSS / VAT 2026 reference',
+    effectiveDate: '2026-01-01',
+  },
+  UK: {
+    region: 'UK',
+    defaultDutyPct: 6,
+    vatGstPct: 20,
+    shippingSurchargeUsd: 1.4,
+    platformFeeDeltaPct: 0.5,
+    source: 'UK HMRC VAT 2026 reference',
+    effectiveDate: '2026-01-01',
+  },
+  CA: {
+    region: 'CA',
+    defaultDutyPct: 9,
+    vatGstPct: 5,
+    shippingSurchargeUsd: 1.2,
+    platformFeeDeltaPct: 0,
+    source: 'CBSA / GST 2026 reference',
+    effectiveDate: '2026-01-01',
+  },
+  AU: {
+    region: 'AU',
+    defaultDutyPct: 5,
+    vatGstPct: 10,
+    shippingSurchargeUsd: 2.1,
+    platformFeeDeltaPct: 0,
+    source: 'ABF / ATO GST 2026 reference',
+    effectiveDate: '2026-01-01',
+  },
+};
+
 export function getEffectiveSkuMetrics(
   sku: Pick<
     SkuItem,
@@ -34,15 +92,25 @@ export function getEffectiveSkuMetrics(
   region: RegionCode,
   tier: PriceTier | null
 ): EffectiveSkuMetrics {
-  // Region does not determine a universal duty rate. This is an explicit scenario.
-  const dutyPct = Math.max(0, finiteNumber(sku.dutyPct, SCENARIO_DUTY_PCT));
-  const refPct = Math.max(0, finiteNumber(sku.refPct, 12));
+  const profile = MARKET_PROFILES[region] ?? MARKET_PROFILES.US;
+  // Respect explicit SKU dutyPct (including 0); fall back to market profile default when unspecified
+  const dutyPct = Math.max(
+    0,
+    sku.dutyPct !== undefined
+      ? finiteNumber(sku.dutyPct, profile.defaultDutyPct)
+      : profile.defaultDutyPct
+  );
+  const rawRefPct = Math.max(0, finiteNumber(sku.refPct, 12));
+  const refPct =
+    rawRefPct === 0 ? 0 : rawRefPct + profile.platformFeeDeltaPct;
   const retPct = Math.max(0, finiteNumber(sku.returnEst, 5));
   const price = Math.max(0, finiteNumber(tier?.price ?? sku.price, 19.99));
   const cogs = tier
     ? (price * Math.max(0, finiteNumber(tier.cogsPct, 22))) / 100
     : Math.max(0, finiteNumber(sku.cogs));
-  const fulfill = Math.max(0, finiteNumber(tier?.fulfill ?? sku.fulfill, 4.8));
+  const rawFulfill = Math.max(0, finiteNumber(tier?.fulfill ?? sku.fulfill, 4.8));
+  const fulfill =
+    rawFulfill === 0 ? 0 : rawFulfill + profile.shippingSurchargeUsd;
   const adsPct = Math.max(0, finiteNumber(tier?.adsPct ?? sku.adsPct, 16));
   const result = unitEconomics({
     price,
@@ -205,45 +273,35 @@ export function filterAndSortSkus(params: FilterParams): SkuItem[] {
     return true;
   });
 
-  list.sort((a, b) => {
-    if (sort === 'price-desc') {
-      return (
-        getEffectiveSkuMetrics(b, region, activeTier).price -
-        getEffectiveSkuMetrics(a, region, activeTier).price
-      );
-    }
-    if (sort === 'price-asc') {
-      return (
-        getEffectiveSkuMetrics(a, region, activeTier).price -
-        getEffectiveSkuMetrics(b, region, activeTier).price
-      );
-    }
-    if (sort === 'margin-desc') {
-      return (
-        getEffectiveSkuMetrics(b, region, activeTier).marginPct -
-        getEffectiveSkuMetrics(a, region, activeTier).marginPct
-      );
-    }
-    if (sort === 'trend-desc') {
-      return (b.trendYoY || 0) - (a.trendYoY || 0);
-    }
-    if (sort === 'confidence-score') {
-      const completenessWeight = (s: SkuItem) =>
-        s.isCustom &&
-        s.provenance &&
-        ['manual', 'verified', 'observed'].includes(s.provenance.status)
-          ? 0.8 + 0.2 * ((s.provenance.completeness ?? 20) / 60)
+  // Performance: precompute sort key once per SKU instead of recalculating inside comparator
+  const sortKey = new Map<SkuItem, number>();
+  for (const sku of list) {
+    if (sort === 'price-desc' || sort === 'price-asc') {
+      sortKey.set(sku, getEffectiveSkuMetrics(sku, region, activeTier).price);
+    } else if (sort === 'margin-desc') {
+      sortKey.set(sku, getEffectiveSkuMetrics(sku, region, activeTier).marginPct);
+    } else if (sort === 'trend-desc') {
+      sortKey.set(sku, sku.trendYoY || 0);
+    } else if (sort === 'confidence-score') {
+      const completenessWeight =
+        sku.isCustom &&
+        sku.provenance &&
+        ['manual', 'verified', 'observed'].includes(sku.provenance.status)
+          ? 0.8 + 0.2 * ((sku.provenance.completeness ?? 20) / 60)
           : 0.65;
-      return (
-        getSkuScore(b, region, timeMode, quarter, month) *
-          completenessWeight(b) -
-        getSkuScore(a, region, timeMode, quarter, month) * completenessWeight(a)
+      sortKey.set(
+        sku,
+        getSkuScore(sku, region, timeMode, quarter, month) * completenessWeight
       );
+    } else {
+      sortKey.set(sku, getSkuScore(sku, region, timeMode, quarter, month));
     }
-    return (
-      getSkuScore(b, region, timeMode, quarter, month) -
-      getSkuScore(a, region, timeMode, quarter, month)
-    );
+  }
+
+  list.sort((a, b) => {
+    const ka = sortKey.get(a) ?? 0;
+    const kb = sortKey.get(b) ?? 0;
+    return sort === 'price-asc' ? ka - kb : kb - ka;
   });
 
   return list;
@@ -282,6 +340,10 @@ export function skusToCSV(
     'currency',
     'externalId',
     'market',
+    'cvrEst',
+    'evidence',
+    'angle',
+    'barrier',
     'provenance_json',
   ];
   const esc = csvCell;
@@ -314,6 +376,10 @@ export function skusToCSV(
         'USD',
         s.externalId ?? '',
         s.market ?? '',
+        s.cvrEst ?? 0,
+        s.evidence ?? '',
+        s.angle ?? '',
+        s.barrier ?? '',
         JSON.stringify(csvProvenance(s, !!activeTier)),
       ]
         .map(esc)

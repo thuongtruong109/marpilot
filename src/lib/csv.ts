@@ -1,5 +1,33 @@
-/** RFC 4180 fields: BOM, escaped quotes, CRLF and embedded newlines. */
+/**
+ * Detects CSV delimiter (comma, semicolon, or tab) from the first header line outside quotes (DAT-6).
+ */
+export function detectCsvDelimiter(source: string): ',' | ';' | '\t' {
+  const firstLineEnd = source.search(/\r?\n/);
+  const headerLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+  let quoted = false;
+  let commas = 0;
+  let semicolons = 0;
+  let tabs = 0;
+  for (let i = 0; i < headerLine.length; i++) {
+    const ch = headerLine[i];
+    if (ch === '"') {
+      if (quoted && headerLine[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted) {
+      if (ch === ',') commas++;
+      else if (ch === ';') semicolons++;
+      else if (ch === '\t') tabs++;
+    }
+  }
+  if (tabs > commas && tabs >= semicolons && tabs > 0) return '\t';
+  if (semicolons > commas && semicolons > 0) return ';';
+  return ',';
+}
+
+/** RFC 4180 fields: BOM, escaped quotes, CRLF, embedded newlines, and auto-detected `,` / `;` / `\t`. */
 export function parseCSV(text: string): Record<string, string>[] {
+  const source = text.replace(/^\uFEFF/, '');
+  const delimiter = detectCsvDelimiter(source);
   const records: string[][] = [];
   let record: string[] = [],
     field = '',
@@ -12,7 +40,6 @@ export function parseCSV(text: string): Record<string, string>[] {
     wasQuoted = false;
     closedQuote = false;
   };
-  const source = text.replace(/^\uFEFF/, '');
   for (let i = 0; i < source.length; i++) {
     const ch = source[i];
     if (ch === '"') {
@@ -29,7 +56,7 @@ export function parseCSV(text: string): Record<string, string>[] {
         wasQuoted = true;
         field = '';
       }
-    } else if (ch === ',' && !quoted) {
+    } else if (ch === delimiter && !quoted) {
       pushField();
     } else if ((ch === '\n' || ch === '\r') && !quoted) {
       if (ch === '\r' && source[i + 1] === '\n') i++;

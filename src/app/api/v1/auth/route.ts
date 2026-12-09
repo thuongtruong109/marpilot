@@ -3,14 +3,21 @@ import { NextRequest } from 'next/server';
 import {
   BIZ_SESSION_COOKIE,
   bizCookieOptions,
-  loginBusinessUser,
-  registerOrganizationOwner,
+  changeBusinessPassword,
+  loginBusinessUserAsync,
+  registerOrganizationOwnerAsync,
+  requireActor,
   resolveAuthenticatedActor,
+  revokeAllUserSessions,
   revokeSessionByRequest,
 } from '@/server/auth/rbac';
+import {
+  clearEmailAuthRateLimit,
+  enforceAuthRateLimit,
+  extractClientIp,
+} from '@/server/auth/rate-limit';
 import { listOrganizationWorkspaces } from '@/server/services/workspace-service';
 import { boundedJson, RequestError, sameOrigin } from '@/lib/server/request-json';
-import { consumeLoginAttempt, QuotaError } from '@/lib/server/ai-quota';
 import { apiFailure, apiSuccess, AppError } from '@/shared/errors/error-codes';
 import {
   logStructured,
@@ -71,37 +78,40 @@ export async function POST(request: NextRequest) {
       body = await boundedJson(request, 8192);
     } catch (err) {
       throw new AppError({
-        code: err instanceof RequestError && err.status === 408 ? 'REQUEST_TIMEOUT' : 'VALIDATION_ERROR',
+        code:
+          err instanceof RequestError && err.status === 408
+            ? 'REQUEST_TIMEOUT'
+            : 'VALIDATION_ERROR',
         message: err instanceof Error ? err.message : 'JSON không hợp lệ.',
         status: err instanceof RequestError ? err.status : 400,
       });
     }
 
-    try {
-      await consumeLoginAttempt();
-    } catch (err) {
-      if (err instanceof QuotaError) {
-        // In local production preview without Upstash Redis, allow bounded login if not exceeded
-        if (err.status === 429) {
-          throw new AppError({
-            code: 'RATE_LIMIT_EXCEEDED',
-            message: err.message,
-            status: 429,
-          });
-        }
-      }
+    const mode = String(body.mode ?? body.action ?? 'login');
+    const email = String(body.email ?? '');
+    const clientIp = extractClientIp(request);
+
+    if (mode === 'register' || mode === 'login') {
+      await enforceAuthRateLimit({
+        ip: clientIp,
+        email,
+        action: mode,
+      });
     }
 
-    const mode = String(body.mode ?? 'login');
     if (mode === 'register') {
-      const created = registerOrganizationOwner({
-        email: String(body.email ?? ''),
+      const created = await registerOrganizationOwnerAsync({
+        email,
         password: String(body.password ?? ''),
         displayName: String(body.displayName ?? ''),
         organizationName: String(body.organizationName ?? ''),
         workspaceName:
           typeof body.workspaceName === 'string'
             ? body.workspaceName
+            : undefined,
+        bootstrapToken:
+          typeof body.bootstrapToken === 'string'
+            ? body.bootstrapToken
             : undefined,
         requestId,
       });
@@ -135,8 +145,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (mode === 'login') {
-      const loggedIn = loginBusinessUser({
-        email: String(body.email ?? ''),
+      const loggedIn = await loginBusinessUserAsync({
+        email,
         password: String(body.password ?? ''),
         organizationId:
           typeof body.organizationId === 'string'
@@ -144,6 +154,7 @@ export async function POST(request: NextRequest) {
             : undefined,
         requestId,
       });
+      clearEmailAuthRateLimit(email);
       const workspaces = listOrganizationWorkspaces(loggedIn.actor);
       const response = apiSuccess(
         {
@@ -179,8 +190,90 @@ export async function POST(request: NextRequest) {
     });
   } catch (err) {
     const res = apiFailure(err, requestId);
+    if (
+      err instanceof AppError &&
+      err.status === 429 &&
+      err.details &&
+      typeof err.details.retryAfterSeconds === 'number'
+    ) {
+      res.headers.set('Retry-After', String(err.details.retryAfterSeconds));
+    }
     recordApiTelemetry({
       route: 'POST /api/v1/auth',
+      status: res.status,
+      durationMs: performance.now() - started,
+      errorCode: err instanceof AppError ? err.code : 'INTERNAL_ERROR',
+      requestId,
+    });
+    return res;
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  const requestId = `req_${randomUUID()}`;
+  const started = performance.now();
+  try {
+    if (!sameOrigin(request)) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Nguồn yêu cầu (Origin) không hợp lệ.',
+        status: 403,
+      });
+    }
+    const actor = requireActor(request);
+    let body: Record<string, unknown>;
+    try {
+      body = await boundedJson(request, 4096);
+    } catch (err) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: err instanceof Error ? err.message : 'JSON không hợp lệ.',
+        status: err instanceof RequestError ? err.status : 400,
+      });
+    }
+
+    const action = String(body.action ?? '');
+    if (action === 'change_password') {
+      const result = await changeBusinessPassword(
+        actor,
+        String(body.currentPassword ?? ''),
+        String(body.newPassword ?? ''),
+        requestId
+      );
+      const res = apiSuccess(result, { requestId });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    if (action === 'revoke_all_sessions') {
+      const result = revokeAllUserSessions(actor, requestId);
+      const res = apiSuccess({ ...result, authenticated: false }, { requestId });
+      res.cookies.set(BIZ_SESSION_COOKIE, '', {
+        ...bizCookieOptions,
+        maxAge: 0,
+      });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Thao tác phải là "change_password" hoặc "revoke_all_sessions".',
+    });
+  } catch (err) {
+    const res = apiFailure(err, requestId);
+    recordApiTelemetry({
+      route: 'PATCH /api/v1/auth',
       status: res.status,
       durationMs: performance.now() - started,
       errorCode: err instanceof AppError ? err.code : 'INTERNAL_ERROR',

@@ -170,13 +170,30 @@ export function FinanceWorkspace({
 
     setSubmitting(true);
     try {
+      let blockedByLock: string | null = null;
       const ok = await setLedger(
-        (prev) => ({
-          ...prev,
-          entries: [entry, ...prev.entries],
-        }),
+        (prev) => {
+          if (
+            prev.lockedThroughMonth &&
+            date &&
+            date.slice(0, 7) <= prev.lockedThroughMonth
+          ) {
+            blockedByLock = prev.lockedThroughMonth;
+            return prev;
+          }
+          return {
+            ...prev,
+            entries: [entry, ...prev.entries],
+          };
+        },
         { optimistic: false }
       );
+      if (blockedByLock) {
+        setMessage(
+          `Kỳ ${date.slice(0, 7)} đã khóa sổ (khóa đến ${blockedByLock}). Hãy ghi giao dịch hoặc bút toán điều chỉnh vào kỳ đang mở.`
+        );
+        return;
+      }
       if (!ok) return;
       setAmount('');
       setDescription('');
@@ -492,7 +509,8 @@ export function FinanceWorkspace({
             <input
               type="month"
               aria-label="Khóa sổ đến hết tháng"
-              className="workspace-input"
+              disabled={!storage.ready}
+              className="workspace-input disabled:opacity-60"
               value={ledger.lockedThroughMonth ?? ''}
               onChange={(e) => {
                 const val = e.target.value.trim();

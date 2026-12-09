@@ -287,6 +287,10 @@ test('backup v3 restores into a new browser context and clears explicit null sec
       buffer: Buffer.from(JSON.stringify(payload)),
     });
     await expect(
+      other.getByRole('heading', { name: 'Xác nhận khôi phục bản sao lưu Workspace' })
+    ).toBeVisible();
+    await other.getByRole('button', { name: 'Khôi phục ngay' }).click();
+    await expect(
       other.getByText(/Đã khôi phục toàn bộ snapshot/)
     ).toBeVisible();
     await other.goto('http://127.0.0.1:3102/?tab=finance');
@@ -300,6 +304,10 @@ test('backup v3 restores into a new browser context and clears explicit null sec
       mimeType: 'application/json',
       buffer: Buffer.from(JSON.stringify(payload)),
     });
+    await expect(
+      other.getByRole('heading', { name: 'Xác nhận khôi phục bản sao lưu Workspace' })
+    ).toBeVisible();
+    await other.getByRole('button', { name: 'Khôi phục ngay' }).click();
     await expect(
       other.getByText(/Đã khôi phục toàn bộ snapshot/)
     ).toBeVisible();

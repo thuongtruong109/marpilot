@@ -12,6 +12,7 @@ export interface OutboxMutation {
   workspaceId: string;
   expectedVersion: number;
   snapshotPatch: Record<string, unknown>;
+  lockedThroughMonth?: string | null;
   mutationSummary: string;
   createdAt: string;
   status: 'pending' | 'syncing' | 'conflict' | 'failed';
@@ -100,22 +101,51 @@ async function updateOutboxMutation(record: OutboxMutation): Promise<void> {
   });
 }
 
+export async function retryOutboxMutation(mutationId: string): Promise<void> {
+  const all = await listOutboxMutations();
+  const target = all.find((m) => m.mutationId === mutationId);
+  if (!target) return;
+  await updateOutboxMutation({
+    ...target,
+    status: 'pending',
+    lastError: undefined,
+  });
+}
+
 export async function flushOutboxForWorkspace(workspaceId: string): Promise<{
   syncedCount: number;
   latestVersion: number | null;
   conflict: OutboxMutation | null;
+  failed: OutboxMutation | null;
   offline: boolean;
 }> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { syncedCount: 0, latestVersion: null, conflict: null, offline: true };
+    return {
+      syncedCount: 0,
+      latestVersion: null,
+      conflict: null,
+      failed: null,
+      offline: true,
+    };
   }
   const queue = await listOutboxMutations(workspaceId);
   let syncedCount = 0;
   let latestVersion: number | null = null;
+  let firstFailed: OutboxMutation | null = null;
 
   for (const item of queue) {
     if (item.status === 'conflict') {
-      return { syncedCount, latestVersion, conflict: item, offline: false };
+      return {
+        syncedCount,
+        latestVersion,
+        conflict: item,
+        failed: firstFailed,
+        offline: false,
+      };
+    }
+    if (item.status === 'failed') {
+      if (!firstFailed) firstFailed = item;
+      continue;
     }
     try {
       const response = await fetch(`/api/v1/workspaces/${item.workspaceId}`, {
@@ -128,6 +158,9 @@ export async function flushOutboxForWorkspace(workspaceId: string): Promise<{
         body: JSON.stringify({
           expectedVersion: item.expectedVersion,
           snapshot: item.snapshotPatch,
+          ...(item.lockedThroughMonth !== undefined
+            ? { lockedThroughMonth: item.lockedThroughMonth }
+            : {}),
           mutationSummary: item.mutationSummary,
         }),
       });
@@ -154,19 +187,53 @@ export async function flushOutboxForWorkspace(workspaceId: string): Promise<{
           syncedCount,
           latestVersion,
           conflict: conflicted,
+          failed: firstFailed,
           offline: false,
         };
       }
-      await updateOutboxMutation({
+      const failedRecord: OutboxMutation = {
         ...item,
         status: 'failed',
         lastError: json?.error?.message ?? `HTTP ${response.status}`,
-      });
-      break;
+      };
+      await updateOutboxMutation(failedRecord);
+      if (!firstFailed) firstFailed = failedRecord;
     } catch {
-      return { syncedCount, latestVersion, conflict: null, offline: true };
+      return {
+        syncedCount,
+        latestVersion,
+        conflict: null,
+        failed: firstFailed,
+        offline: true,
+      };
     }
   }
 
-  return { syncedCount, latestVersion, conflict: null, offline: false };
+  return {
+    syncedCount,
+    latestVersion,
+    conflict: null,
+    failed: firstFailed,
+    offline: false,
+  };
+}
+
+/**
+ * Registers a window `online` event listener to automatically flush pending outbox mutations
+ * once connectivity returns (SYN-2).
+ */
+export function attachOnlineOutboxListener(
+  workspaceId: string,
+  onFlushed?: (result: Awaited<ReturnType<typeof flushOutboxForWorkspace>>) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => {
+    void flushOutboxForWorkspace(workspaceId).then((res) => {
+      if (res.syncedCount > 0 || res.conflict || res.failed) {
+        onFlushed?.(res);
+      }
+    });
+  };
+  window.addEventListener('online', handler);
+  return () => window.removeEventListener('online', handler);
 }

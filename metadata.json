@@ -1,6 +1,6 @@
 {
-  "name": "NexusCommerce 2026",
-  "description": "Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): 45+ SKU phi thương hiệu, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL & Thuế Live FX.",
+  "name": "MarPilot",
+  "description": "Nền tảng phân tích thị trường & tài chính thương mại điện tử xuyên biên giới 2026 (US, EU, UK, CA, AU): quản lý SKU, mô phỏng P&L 12 tháng, DA/BA Lab, 3PL, Thuế Live FX và Business Workspace.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

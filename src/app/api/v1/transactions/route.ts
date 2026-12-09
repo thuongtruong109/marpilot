@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
   const requestId = `req_${randomUUID()}`;
   const started = performance.now();
   try {
-    const actor = requireActor(request, 'workspace:read');
+    const actor = requireActor(request, 'finance:read');
     const workspaceId = request.nextUrl.searchParams.get('workspaceId') ?? '';
     if (!workspaceId) {
       throw new AppError({
@@ -105,6 +105,10 @@ export async function POST(request: NextRequest) {
               type: String(
                 body.type ?? 'income'
               ) as CreateTransactionInput['type'],
+              direction:
+                body.direction === 'income' || body.direction === 'expense'
+                  ? body.direction
+                  : undefined,
               amount: Number(body.amount),
               currency:
                 typeof body.currency === 'string'

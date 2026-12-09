@@ -1,6 +1,7 @@
 import type { FxRates, SkuItem } from '@/types/mmo';
 import { parseCSV } from '@/lib/csv';
 import { importProducts, mergeProducts, normalizeImportRows } from '@/lib/data-import';
+import { parseLocalizedNumber, type NumberLocale } from '@/lib/number-parse';
 import {
   convertToUsd,
   isSupportedCurrency,
@@ -111,7 +112,9 @@ export function previewImportWizard(input: {
   allowFxConversion?: boolean;
   fxRates?: FxRates;
   fxUpdatedAt?: string;
+  numberLocale?: NumberLocale;
 }): ImportWizardPreview {
+  const numberLocale: NumberLocale = input.numberLocale ?? 'en-US';
   const issues: ImportRowIssue[] = [];
   const validSkus: SkuItem[] = [];
   let rowsWithWarnings = 0;
@@ -141,31 +144,32 @@ export function previewImportWizard(input: {
       .toUpperCase();
 
     let fxNote = '';
-    if (rawCurrency && rawCurrency !== 'USD') {
-      if (
-        input.allowFxConversion &&
-        isSupportedCurrency(rawCurrency) &&
-        input.fxRates
-      ) {
-        const cur = rawCurrency as SupportedCurrency;
-        const convertField = (keys: string[]) => {
-          for (const k of keys) {
-            const val = mappedRow[k];
-            if (val !== undefined && val !== null && String(val).trim() !== '') {
-              const cleaned = Number(
-                String(val)
-                  .trim()
-                  .replace(/^[A-Z$€£₫]+\s*/i, '')
-                  .replace(/,/g, '')
-              );
-              if (Number.isFinite(cleaned)) {
+    try {
+      if (rawCurrency && rawCurrency !== 'USD') {
+        if (
+          input.allowFxConversion &&
+          isSupportedCurrency(rawCurrency) &&
+          input.fxRates
+        ) {
+          const cur = rawCurrency as SupportedCurrency;
+          const convertField = (keys: string[]) => {
+            for (const k of keys) {
+              const val = mappedRow[k];
+              if (val !== undefined && val !== null && String(val).trim() !== '') {
+                // DAT-1: Strictly parse using selected numberLocale (never blindly strip commas!)
+                const cleaned = parseLocalizedNumber(val, {
+                  locale: numberLocale,
+                  allowNegative: false,
+                  columnName: k,
+                });
                 const res = convertToUsd({
                   amount: cleaned,
                   currency: cur,
                   rates: input.fxRates,
                   updatedAt: input.fxUpdatedAt,
                 });
-                mappedRow[k] = res.amountUsd.toFixed(2);
+                // Converted USD value is always formatted as canonical en-US number string
+                mappedRow[k] = res.amountUsd;
                 fxNote = `Quy đổi từ ${cur} (1 USD = ${res.ratePerUsd} ${cur}${res.fxStale ? ' · tỷ giá tham chiếu/cũ' : ''})`;
                 if (res.fxStale && !rowHasWarning) {
                   rowHasWarning = true;
@@ -177,20 +181,20 @@ export function previewImportWizard(input: {
                 }
               }
             }
-          }
-        };
-        convertField(DEFAULT_ALIASES.price);
-        convertField(DEFAULT_ALIASES.cogs);
-        convertField(DEFAULT_ALIASES.fulfill);
-        convertField(['customsvalue']);
-        mappedRow.currency = 'USD';
-        delete mappedRow['account currency'];
-        delete mappedRow.currency_code;
+          };
+          convertField(DEFAULT_ALIASES.price);
+          convertField(DEFAULT_ALIASES.cogs);
+          convertField(DEFAULT_ALIASES.fulfill);
+          convertField(['customsvalue']);
+          mappedRow.currency = 'USD';
+          delete mappedRow['account currency'];
+          delete mappedRow.currency_code;
+        }
       }
-    }
 
-    try {
-      const [sku] = importProducts([mappedRow], input.sourceName);
+      const [sku] = importProducts([mappedRow], input.sourceName, {
+        locale: numberLocale,
+      });
       if (fxNote && sku.provenance) {
         sku.provenance = {
           ...sku.provenance,

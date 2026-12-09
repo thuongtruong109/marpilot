@@ -14,6 +14,7 @@ import {
   type WizardFieldKey,
 } from '@/domain/products/import-wizard';
 import type { FxRates, SkuItem } from '@/types/mmo';
+import type { NumberLocale } from '@/lib/number-parse';
 
 interface ImportWizardPanelProps {
   fxRates: FxRates;
@@ -42,6 +43,7 @@ export function ImportWizardPanel({
     {}
   );
   const [allowFxConversion, setAllowFxConversion] = useState(true);
+  const [numberLocale, setNumberLocale] = useState<NumberLocale>('en-US');
   const [duplicatePolicy, setDuplicatePolicy] =
     useState<DuplicatePolicy>('merge');
   const [preview, setPreview] = useState<ImportWizardPreview | null>(null);
@@ -88,6 +90,7 @@ export function ImportWizardPanel({
         allowFxConversion,
         fxRates,
         fxUpdatedAt,
+        numberLocale,
       });
       setPreview(result);
       setStep(3);
@@ -281,21 +284,38 @@ export function ImportWizardPanel({
                 ))}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
-                >
-                  ← Quay lại
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRunDryRun}
-                  className="workspace-button"
-                >
-                  Chạy Kiểm lỗi Dry-Run →
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-semibold text-slate-700">
+                    Định dạng số trong tệp:
+                  </span>
+                  <CustomSelect
+                    size="sm"
+                    ariaLabel="Định dạng số trong tệp"
+                    value={numberLocale}
+                    onChange={(v) => setNumberLocale(v as NumberLocale)}
+                    options={[
+                      { value: 'en-US', label: 'en-US (1,234.56)' },
+                      { value: 'vi-VN', label: 'vi-VN / EU (1.234,56)' },
+                    ]}
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="px-3 py-1.5 rounded-lg font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
+                  >
+                    ← Quay lại
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRunDryRun}
+                    className="workspace-button"
+                  >
+                    Chạy Kiểm lỗi Dry-Run →
+                  </button>
+                </div>
               </div>
             </div>
           )}

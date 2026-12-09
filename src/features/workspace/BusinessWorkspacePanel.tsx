@@ -4,16 +4,58 @@ import { useCallback, useEffect, useState } from 'react';
 import { SectionTitle } from '@/components/ui/SectionTitle';
 import { CustomSelect } from '@/components/ui/CustomControls';
 import {
+  downloadFile,
   exportWorkspaceBackup,
   restoreWorkspace,
 } from '@/lib/workspace-storage';
 import {
+  attachOnlineOutboxListener,
   enqueueOutboxMutation,
   flushOutboxForWorkspace,
   listOutboxMutations,
   removeOutboxMutation,
+  retryOutboxMutation,
   type OutboxMutation,
 } from '@/infrastructure/persistence/outbox';
+
+const ANALYST_ALLOWED_FIELDS = new Set([
+  'customSkus',
+  'priceTiers',
+  'savedSkuIds',
+  'checkedTasks',
+  'analysisHistory',
+  'reviews',
+  'views',
+  'research',
+  'forecastSettings',
+  'mmoSettings',
+  'adsSummary',
+  'rules',
+]);
+
+const FINANCE_ALLOWED_FIELDS = new Set(['ledger']);
+
+function filterSnapshotForRole(
+  snapshot: Record<string, unknown>,
+  role: ActorInfo['role']
+): { patch: Record<string, unknown>; skippedKeys: string[] } {
+  if (role === 'owner' || role === 'admin') {
+    return { patch: { ...snapshot }, skippedKeys: [] };
+  }
+  const allowed =
+    role === 'analyst'
+      ? ANALYST_ALLOWED_FIELDS
+      : role === 'finance'
+        ? FINANCE_ALLOWED_FIELDS
+        : new Set<string>();
+  const patch: Record<string, unknown> = {};
+  const skippedKeys: string[] = [];
+  for (const [k, v] of Object.entries(snapshot)) {
+    if (allowed.has(k)) patch[k] = v;
+    else skippedKeys.push(k);
+  }
+  return { patch, skippedKeys };
+}
 
 interface ActorInfo {
   userId: string;
@@ -75,6 +117,18 @@ export function BusinessWorkspacePanel({
   const [memberName, setMemberName] = useState('');
   const [memberPassword, setMemberPassword] = useState('');
   const [memberRole, setMemberRole] = useState<ActorInfo['role']>('analyst');
+
+  const [lockMonthInput, setLockMonthInput] = useState('');
+  const [lockReasonInput, setLockReasonInput] = useState('');
+  const [pendingPullPreview, setPendingPullPreview] = useState<{
+    serverVersion: number;
+    serverSnapshot: Record<string, unknown>;
+    clearConflictId?: string;
+    localSkus: number;
+    serverSkus: number;
+    localLedger: number;
+    serverLedger: number;
+  } | null>(null);
 
   const notify = useCallback(
     (msg: string, type: 'success' | 'error' = 'success') => {
@@ -141,6 +195,27 @@ export function BusinessWorkspacePanel({
   const activeWorkspace =
     workspaces.find((w) => w.id === selectedWsId) ?? workspaces[0] ?? null;
 
+  // SYN-2: Auto-flush outbox when connectivity returns
+  useEffect(() => {
+    if (!actor || !activeWorkspace) return;
+    return attachOnlineOutboxListener(activeWorkspace.id, async (res) => {
+      const remaining = await listOutboxMutations(activeWorkspace.id).catch(() => []);
+      setOutboxItems(remaining);
+      if (res.syncedCount > 0) {
+        await refreshWorkspaceMeta(activeWorkspace.id);
+        notify(
+          `Mạng đã khôi phục: đã tự đồng bộ ${res.syncedCount} thay đổi từ hàng đợi Outbox.`
+        );
+      } else if (res.conflict) {
+        notify(
+          res.conflict.lastError ||
+            'Phát hiện xung đột phiên bản khi tự đồng bộ lại.',
+          'error'
+        );
+      }
+    });
+  }, [actor, activeWorkspace, refreshWorkspaceMeta, notify]);
+
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -153,14 +228,14 @@ export function BusinessWorkspacePanel({
         body: JSON.stringify(
           authMode === 'register'
             ? {
-                action: 'register',
+                mode: 'register',
                 email,
                 password,
                 displayName,
                 organizationName: orgName,
               }
             : {
-                action: 'login',
+                mode: 'login',
                 email,
                 password,
               }
@@ -205,16 +280,45 @@ export function BusinessWorkspacePanel({
   }
 
   async function handlePushLocalToServer(overrideServerVersion?: number) {
-    if (!activeWorkspace || busy) return;
+    if (!activeWorkspace || !actor || busy) return;
     setBusy(true);
     try {
       const localBackup = await exportWorkspaceBackup();
+      const fullSnapshot = localBackup.snapshot as Record<string, unknown>;
+      // SYN-1: Only send sections permitted for the current user's role
+      const { patch, skippedKeys } = filterSnapshotForRole(
+        fullSnapshot,
+        actor.role
+      );
+      if (Object.keys(patch).length === 0) {
+        notify(
+          `Vai trò "${actor.role}" không có phần dữ liệu nào được phép ghi lên máy chủ.`,
+          'error'
+        );
+        return;
+      }
+
       const expectedVersion = overrideServerVersion ?? activeWorkspace.version;
+      const localLedger = patch.ledger as
+        | { lockedThroughMonth?: string }
+        | undefined;
+      const canApproveLock =
+        actor.role === 'owner' ||
+        actor.role === 'admin' ||
+        actor.role === 'finance';
+      const lockedThroughMonth =
+        canApproveLock &&
+        localLedger?.lockedThroughMonth &&
+        localLedger.lockedThroughMonth !== activeWorkspace.lockedThroughMonth
+          ? localLedger.lockedThroughMonth
+          : undefined;
+
       await enqueueOutboxMutation({
         workspaceId: activeWorkspace.id,
         expectedVersion,
-        snapshotPatch: localBackup.snapshot as Record<string, unknown>,
-        mutationSummary: `Đồng bộ từ thiết bị trình duyệt lên "${activeWorkspace.name}"`,
+        snapshotPatch: patch,
+        lockedThroughMonth,
+        mutationSummary: `Đồng bộ (${Object.keys(patch).join(', ')}) từ thiết bị lên "${activeWorkspace.name}"`,
       });
       const result = await flushOutboxForWorkspace(activeWorkspace.id);
       const remaining = await listOutboxMutations(activeWorkspace.id);
@@ -234,9 +338,16 @@ export function BusinessWorkspacePanel({
         );
         return;
       }
+      if (result.failed) {
+        notify(
+          result.failed.lastError || 'Đồng bộ bị máy chủ từ chối.',
+          'error'
+        );
+        return;
+      }
       await refreshWorkspaceMeta(activeWorkspace.id);
       notify(
-        `Đã đồng bộ dữ liệu lên Business Workspace "${activeWorkspace.name}" (v${result.latestVersion ?? expectedVersion + 1}).`
+        `Đã đồng bộ ${Object.keys(patch).length} phân hệ lên "${activeWorkspace.name}" (v${result.latestVersion ?? expectedVersion + 1})${skippedKeys.length > 0 ? ` · bỏ qua ${skippedKeys.length} phần ngoài quyền ${actor.role}` : ''}.`
       );
     } catch (err) {
       notify(
@@ -248,33 +359,156 @@ export function BusinessWorkspacePanel({
     }
   }
 
-  async function handlePullServerToLocal(clearConflictId?: string) {
+  // SYN-3: Preview diff before overwriting local IndexedDB
+  async function handlePreparePullServerToLocal(clearConflictId?: string) {
     if (!activeWorkspace || busy) return;
     setBusy(true);
     try {
-      const res = await fetch(`/api/v1/workspaces/${activeWorkspace.id}`, {
-        cache: 'no-store',
-      });
+      const [res, localBackup] = await Promise.all([
+        fetch(`/api/v1/workspaces/${activeWorkspace.id}`, {
+          cache: 'no-store',
+        }),
+        exportWorkspaceBackup(),
+      ]);
       const json = await res.json();
       if (!res.ok || !json?.success) {
         throw new Error(json?.error?.message || `HTTP ${res.status}`);
       }
-      const snapshot = json.data.workspace.snapshot as Record<string, unknown>;
-      await restoreWorkspace(snapshot);
-      if (clearConflictId) {
-        await removeOutboxMutation(clearConflictId);
-      }
-      const remaining = await listOutboxMutations(activeWorkspace.id);
-      setOutboxItems(remaining);
-      await refreshWorkspaceMeta(activeWorkspace.id);
-      notify(
-        `Đã tải phiên bản v${json.data.workspace.version} từ máy chủ về thiết bị (đã tạo điểm phục hồi cục bộ).`
-      );
+      const serverSnapshot = json.data.workspace.snapshot as Record<
+        string,
+        unknown
+      >;
+      const localSnap = localBackup.snapshot as Record<string, unknown>;
+      const countArr = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+      const countEntries = (v: unknown) =>
+        v && typeof v === 'object' && Array.isArray((v as { entries?: unknown[] }).entries)
+          ? (v as { entries: unknown[] }).entries.length
+          : 0;
+      setPendingPullPreview({
+        serverVersion: Number(json.data.workspace.version),
+        serverSnapshot,
+        clearConflictId,
+        localSkus: countArr(localSnap.customSkus),
+        serverSkus: countArr(serverSnapshot.customSkus),
+        localLedger: countEntries(localSnap.ledger),
+        serverLedger: countEntries(serverSnapshot.ledger),
+      });
     } catch (err) {
       notify(
         err instanceof Error ? err.message : 'Không tải được dữ liệu máy chủ.',
         'error'
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirmPullServerToLocal(downloadBackupFirst: boolean) {
+    if (!activeWorkspace || !pendingPullPreview || busy) return;
+    setBusy(true);
+    try {
+      if (downloadBackupFirst) {
+        const backup = await exportWorkspaceBackup();
+        downloadFile(
+          `marpilot-local-backup-before-pull-${new Date().toISOString().slice(0, 10)}.json`,
+          JSON.stringify(backup, null, 2)
+        );
+      }
+      await restoreWorkspace(pendingPullPreview.serverSnapshot);
+      if (pendingPullPreview.clearConflictId) {
+        await removeOutboxMutation(pendingPullPreview.clearConflictId);
+      }
+      const remaining = await listOutboxMutations(activeWorkspace.id);
+      setOutboxItems(remaining);
+      const ver = pendingPullPreview.serverVersion;
+      setPendingPullPreview(null);
+      await refreshWorkspaceMeta(activeWorkspace.id);
+      notify(
+        `Đã tải phiên bản v${ver} từ máy chủ về thiết bị (đã tạo điểm phục hồi cục bộ).`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không khôi phục được dữ liệu máy chủ.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetServerPeriodLock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeWorkspace || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/v1/workspaces/${activeWorkspace.id}/period-lock`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            lockedThroughMonth: lockMonthInput.trim() || null,
+            reason: lockReasonInput.trim(),
+          }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      setLockReasonInput('');
+      await refreshWorkspaceMeta(activeWorkspace.id);
+      notify(
+        `Đã cập nhật khóa sổ máy chủ → ${json.data.workspace.lockedThroughMonth || 'Đã mở khóa'}.`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không cập nhật được khóa sổ.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRemoveMember(userId: string, memberEmailStr: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/v1/members?userId=${encodeURIComponent(userId)}`,
+        { method: 'DELETE' }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      await refreshWorkspaceMeta(activeWorkspace?.id);
+      notify(`Đã xóa thành viên ${memberEmailStr} và thu hồi phiên đăng nhập.`);
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không xóa được thành viên.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevokeAllSessions() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fetch('/api/v1/auth', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'revoke_all_sessions' }),
+      });
+      setActor(null);
+      setWorkspaces([]);
+      setMembers([]);
+      setAuditLogs([]);
+      notify('Đã thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị.');
     } finally {
       setBusy(false);
     }
@@ -315,8 +549,13 @@ export function BusinessWorkspacePanel({
   }
 
   const conflictItem = outboxItems.find((i) => i.status === 'conflict') ?? null;
+  const failedItems = outboxItems.filter((i) => i.status === 'failed');
   const canManageMembers =
     actor?.role === 'owner' || actor?.role === 'admin';
+  const canApproveLock =
+    actor?.role === 'owner' ||
+    actor?.role === 'admin' ||
+    actor?.role === 'finance';
 
   return (
     <section
@@ -507,10 +746,18 @@ export function BusinessWorkspacePanel({
               <button
                 type="button"
                 disabled={busy || !activeWorkspace}
-                onClick={() => handlePullServerToLocal()}
+                onClick={() => handlePreparePullServerToLocal()}
                 className="px-3 py-2 rounded-xl font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition cursor-pointer"
               >
                 Tải Máy chủ → Thiết bị
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRevokeAllSessions}
+                className="px-3 py-2 rounded-xl font-semibold text-amber-800 hover:bg-amber-50 border border-amber-200 transition cursor-pointer"
+              >
+                Đăng xuất mọi thiết bị
               </button>
               <button
                 type="button"
@@ -522,6 +769,143 @@ export function BusinessWorkspacePanel({
               </button>
             </div>
           </div>
+
+          {pendingPullPreview && (
+            <div
+              role="alert"
+              className="rounded-xl border border-indigo-300 bg-indigo-50 p-4 space-y-2 text-indigo-950"
+            >
+              <div className="font-bold">
+                Xác nhận ghi đè dữ liệu thiết bị bằng bản máy chủ v
+                {pendingPullPreview.serverVersion}
+              </div>
+              <p>
+                SKU tùy chỉnh: thiết bị ({pendingPullPreview.localSkus}) → máy
+                chủ ({pendingPullPreview.serverSkus}) · Dòng sổ thu chi: thiết
+                bị ({pendingPullPreview.localLedger}) → máy chủ (
+                {pendingPullPreview.serverLedger}).
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleConfirmPullServerToLocal(true)}
+                  className="px-3 py-1.5 rounded-lg font-bold bg-indigo-700 text-white cursor-pointer"
+                >
+                  Tải backup cục bộ &amp; Ghi đè
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleConfirmPullServerToLocal(false)}
+                  className="px-3 py-1.5 rounded-lg font-semibold bg-white border border-indigo-300 text-indigo-950 cursor-pointer"
+                >
+                  Ghi đè (đã có điểm phục hồi)
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setPendingPullPreview(null)}
+                  className="px-3 py-1.5 rounded-lg font-semibold text-slate-700 hover:bg-white cursor-pointer"
+                >
+                  Hủy
+                </button>
+              </div>
+            </div>
+          )}
+
+          {failedItems.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-300 bg-rose-50 p-4 space-y-2 text-rose-950"
+            >
+              <div className="font-bold">
+                Có {failedItems.length} thay đổi trong hàng đợi Outbox bị lỗi
+              </div>
+              {failedItems.map((item) => (
+                <div
+                  key={item.mutationId}
+                  className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white/80 rounded-lg p-2 border border-rose-200"
+                >
+                  <span>
+                    {item.mutationSummary}:{' '}
+                    <strong>{item.lastError || 'Lỗi đồng bộ'}</strong>
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await retryOutboxMutation(item.mutationId);
+                        if (activeWorkspace) {
+                          await flushOutboxForWorkspace(activeWorkspace.id);
+                          setOutboxItems(
+                            await listOutboxMutations(activeWorkspace.id)
+                          );
+                          await refreshWorkspaceMeta(activeWorkspace.id);
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded bg-slate-900 text-white font-semibold cursor-pointer"
+                    >
+                      Thử lại
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        await removeOutboxMutation(item.mutationId);
+                        if (activeWorkspace) {
+                          setOutboxItems(
+                            await listOutboxMutations(activeWorkspace.id)
+                          );
+                        }
+                      }}
+                      className="px-2.5 py-1 rounded bg-white border border-rose-300 text-rose-800 font-semibold cursor-pointer"
+                    >
+                      Bỏ mục này
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canApproveLock && activeWorkspace && (
+            <form
+              onSubmit={handleSetServerPeriodLock}
+              className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-wrap items-end gap-2.5"
+            >
+              <label className="workspace-label">
+                Khóa sổ máy chủ đến tháng (trống = mở khóa, chỉ Owner)
+                <input
+                  type="month"
+                  value={lockMonthInput}
+                  onChange={(e) => setLockMonthInput(e.target.value)}
+                  className="workspace-input"
+                />
+              </label>
+              <label className="workspace-label flex-1 min-w-[200px]">
+                Lý do khóa / mở khóa sổ (bắt buộc)
+                <input
+                  required
+                  minLength={3}
+                  maxLength={300}
+                  type="text"
+                  value={lockReasonInput}
+                  onChange={(e) => setLockReasonInput(e.target.value)}
+                  placeholder="VD: Hoàn tất đối soát kế toán tháng 01/2026"
+                  className="workspace-input w-full"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={busy}
+                className="workspace-button shrink-0"
+              >
+                Cập nhật khóa sổ máy chủ
+              </button>
+            </form>
+          )}
 
           {conflictItem && (
             <div
@@ -541,7 +925,7 @@ export function BusinessWorkspacePanel({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => handlePullServerToLocal(conflictItem.mutationId)}
+                  onClick={() => handlePreparePullServerToLocal(conflictItem.mutationId)}
                   className="px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-white cursor-pointer"
                 >
                   Tải bản máy chủ mới nhất về thiết bị
@@ -582,9 +966,25 @@ export function BusinessWorkspacePanel({
                       <strong>{m.displayName}</strong>{' '}
                       <span className="text-slate-500">({m.email})</span>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 mono font-bold uppercase text-[10px]">
-                      {m.role}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 mono font-bold uppercase text-[10px]">
+                        {m.role}
+                      </span>
+                      {canManageMembers &&
+                        m.userId !== actor.userId &&
+                        (m.role !== 'owner' || actor.role === 'owner') && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleRemoveMember(m.userId, m.email)
+                            }
+                            className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                          >
+                            Xóa
+                          </button>
+                        )}
+                    </div>
                   </div>
                 ))}
               </div>

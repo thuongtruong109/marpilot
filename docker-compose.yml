@@ -1,0 +1,16 @@
+services:
+  marpilot:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      MARPILOT_DB_PATH: /app/.data/marpilot-business.sqlite
+      ALLOW_SIGNUP: "false"
+      TRUST_PROXY: "false"
+    volumes:
+      - marpilot-data:/app/.data
+    restart: unless-stopped
+
+volumes:
+  marpilot-data:

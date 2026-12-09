@@ -12,8 +12,8 @@ import {
   uniqueIds,
   MAX_RECORDS,
 } from '@/lib/validation';
+import { parseLocalizedNumber, type NumberLocale } from '@/lib/number-parse';
 import type { DataProvenance } from '@/types/mmo';
-import { finiteNumber } from '@/lib/economics';
 import type { ImportedAdsSummary, SkuItem } from '@/types/mmo';
 
 type Row = Record<string, unknown>;
@@ -31,21 +31,36 @@ function pick(row: Row, keys: string[], fallback: unknown = undefined) {
       .find((v) => v !== undefined && v !== null && v !== '') ?? fallback
   );
 }
-function number(row: Row, keys: string[], fallback = 0, allowNegative = false) {
+function number(
+  row: Row,
+  keys: string[],
+  fallback = 0,
+  allowNegative = false,
+  locale: NumberLocale = 'en-US'
+) {
   const value = pick(row, keys);
   if (value === undefined) return fallback;
-  // CSV uses decimal dot and optional comma thousands. Ambiguous locale values are rejected.
-  const text = String(value)
-    .trim()
-    .replace(/^(USD|\$)\s*/i, '');
-  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(text))
-    throw new Error(
-      `Giá trị số không hợp lệ ở cột ${keys[0]}: ${String(value).slice(0, 40)}.`
-    );
-  const n = Number(text.replace(/,/g, ''));
-  if (!Number.isFinite(n) || (!allowNegative && n < 0))
-    throw new Error(`Cột ${keys[0]} phải là số hữu hạn không âm.`);
-  return n;
+  return parseLocalizedNumber(value, {
+    locale,
+    allowNegative,
+    columnName: keys[0],
+  });
+}
+
+function localTodayCalendarDate(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isFutureObservedDate(observedRaw: unknown, now = new Date()): boolean {
+  if (isCalendarDate(observedRaw)) {
+    // DAT-5: Compare calendar date against local calendar today (handles UTC+7 00:00–07:00)
+    return observedRaw > localTodayCalendarDate(now);
+  }
+  const ts = String(observedRaw ?? '');
+  return !isTimestamp(ts) || Date.parse(ts) > now.getTime() + 60000;
 }
 
 export function normalizeImportRows(values: unknown): Row[] {
@@ -61,57 +76,131 @@ function checkUsd(row: Row) {
       `Tiền tệ ${String(currency).slice(0, 10)} chưa được hỗ trợ. Chuyển sang USD với tỷ giá có ngày hiệu lực trước khi nhập.`
     );
 }
+function isAdsSummaryTotalRow(row: Row): boolean {
+  const labelFields = [
+    'campaign name',
+    'campaign',
+    'ad set name',
+    'ad name',
+    'account name',
+    'day',
+    'date',
+  ];
+  for (const field of labelFields) {
+    const v = String(row[field] ?? '')
+      .trim()
+      .toLowerCase();
+    if (v === 'total' || v === 'all' || v === 'tổng' || v === 'grand total') {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function importAds(
   rows: Row[],
-  source: string
+  source: string,
+  options: { locale?: NumberLocale } = {}
 ): ImportedAdsSummary | null {
+  const locale = options.locale ?? 'en-US';
   const keys = Object.keys(rows[0] ?? {});
+  const spendHeaders = [
+    'spend',
+    'amount spent',
+    'amount spent (usd)',
+    'cost',
+    'cost (usd)',
+  ];
   if (
-    !keys.some((k) => ['spend', 'amount spent'].includes(k)) &&
+    !keys.some((k) =>
+      ['spend', 'amount spent', 'amount spent (usd)'].includes(k)
+    ) &&
     !(
-      keys.includes('cost') &&
+      keys.some((k) => ['cost', 'cost (usd)'].includes(k)) &&
       keys.some((k) =>
-        ['clicks', 'purchases', 'conversions', 'impressions'].includes(k)
+        ['clicks', 'purchases', 'conversions', 'impressions', 'link clicks'].includes(k)
       )
     )
   )
     return null;
-  rows.forEach(checkUsd);
+
+  // DAT-7: Exclude Ads Manager "Total" summary rows to avoid double-counting
+  const dataRows = rows.filter((r) => !isAdsSummaryTotalRow(r));
+  if (dataRows.length === 0) return null;
+
+  dataRows.forEach(checkUsd);
+
+  // DAT-7: Only map "results" to purchases if result indicator is missing or purchase-related
+  const hasNonPurchaseResults = dataRows.some((r) => {
+    const indicator = String(
+      pick(r, ['result indicator', 'result type', 'objective'], '')
+    )
+      .trim()
+      .toLowerCase();
+    return (
+      indicator !== '' &&
+      !indicator.includes('purchase') &&
+      !indicator.includes('conversion') &&
+      !indicator.includes('sale') &&
+      !indicator.includes('order')
+    );
+  });
+
   const aliases: Record<string, string[]> = {
-    spend: ['spend', 'amount spent', 'cost'],
-    purchases: ['purchases', 'conversions', 'results'],
-    revenue: ['purchase value', 'conversion value', 'revenue'],
-    clicks: ['clicks', 'link clicks'],
+    spend: spendHeaders,
+    purchases: hasNonPurchaseResults
+      ? ['purchases', 'conversions', 'website purchases', 'omni purchases']
+      : [
+          'purchases',
+          'conversions',
+          'website purchases',
+          'omni purchases',
+          'results',
+        ],
+    revenue: [
+      'purchase value',
+      'purchase conversion value',
+      'purchases conversion value',
+      'conversion value',
+      'revenue',
+    ],
+    clicks: ['clicks', 'link clicks', 'clicks (all)'],
     impressions: ['impressions'],
-    addToCart: ['add to cart', 'addtocart', 'adds to cart'],
-    checkouts: ['checkouts', 'checkout', 'initiated checkouts'],
+    addToCart: ['add to cart', 'addtocart', 'adds to cart', 'website adds to cart'],
+    checkouts: [
+      'checkouts',
+      'checkout',
+      'initiated checkouts',
+      'checkouts initiated',
+    ],
   };
   const metricCoverage = Object.fromEntries(
     Object.entries(aliases).map(([metric, names]) => [
       metric,
       {
-        available: rows.filter((row) => pick(row, names) !== undefined).length,
-        total: rows.length,
+        available: dataRows.filter((row) => pick(row, names) !== undefined)
+          .length,
+        total: dataRows.length,
       },
     ])
   );
-  if (metricCoverage.spend.available !== rows.length)
+  if (metricCoverage.spend.available !== dataRows.length)
     throw new Error(
       'Mỗi dòng quảng cáo cần chi tiêu USD rõ ràng; không tự thay ô thiếu bằng 0.'
     );
   const sums = Object.fromEntries(
     Object.entries(aliases).map(([metric, names]) => [
       metric,
-      rows.reduce((sum, row) => sum + number(row, names), 0),
+      dataRows.reduce((sum, row) => sum + number(row, names, 0, false, locale), 0),
     ])
   );
   if (Object.values(sums).some((sum) => !Number.isFinite(sum) || sum > 1e12))
     throw new Error('Tổng số liệu quảng cáo vượt giới hạn hỗ trợ.');
   const availableMetrics = Object.keys(aliases).filter(
-    (metric) => metricCoverage[metric].available === rows.length
+    (metric) => metricCoverage[metric].available === dataRows.length
   );
   const known = (metric: string) => availableMetrics.includes(metric);
-  const funnelMode = rows.every((row) => row.funnel_mode === 'cohort')
+  const funnelMode = dataRows.every((row) => row.funnel_mode === 'cohort')
     ? 'cohort'
     : 'aggregate';
   const stages = [
@@ -132,7 +221,7 @@ export function importAds(
     );
   return {
     source,
-    rows: rows.length,
+    rows: dataRows.length,
     spend: sums.spend,
     purchases: sums.purchases,
     revenue: known('revenue') ? sums.revenue : undefined,
@@ -153,7 +242,12 @@ export function importAds(
   };
 }
 
-export function importProducts(rows: Row[], source: string): SkuItem[] {
+export function importProducts(
+  rows: Row[],
+  source: string,
+  options: { locale?: NumberLocale } = {}
+): SkuItem[] {
+  const locale = options.locale ?? 'en-US';
   const importedAt = new Date().toISOString();
   const products: SkuItem[] = rows.map((r, index) => {
     checkUsd(r);
@@ -167,7 +261,9 @@ export function importProducts(rows: Row[], source: string): SkuItem[] {
     const price = number(
       r,
       ['price', 'activeprice_usd', 'retail price', 'avg price'],
-      NaN
+      NaN,
+      false,
+      locale
     );
     if (!(price > 0))
       throw new Error(`Bản ghi ${index + 1}: giá bán phải lớn hơn 0.`);
@@ -251,8 +347,13 @@ export function importProducts(rows: Row[], source: string): SkuItem[] {
           ? `${observedRaw}T00:00:00.000Z`
           : String(observedRaw);
     if (
-      observedAt &&
-      (!isTimestamp(observedAt) || Date.parse(observedAt) > Date.now() + 60000)
+      observedRaw !== undefined
+        ? isFutureObservedDate(observedRaw)
+        : Boolean(
+            observedAt &&
+              (!isTimestamp(observedAt) ||
+                Date.parse(observedAt) > Date.now() + 60000)
+          )
     )
       throw new Error(
         'Ngày quan sát phải hợp lệ và không nằm trong tương lai.'
@@ -297,24 +398,26 @@ export function importProducts(rows: Row[], source: string): SkuItem[] {
       category,
       price,
       priceRange: `$${price.toFixed(2)}`,
-      cogs: number(r, ['cogs', 'cogs_usd', 'cost'], price * 0.24),
-      fulfill: number(r, ['fulfill', 'shipping'], 4.8),
-      adsPct: number(r, ['adspct'], 17),
-      refPct: number(r, ['refpct'], 12),
-      returnEst: number(r, ['returnest'], 5),
-      dutyPct: number(r, ['dutypct'], 12),
+      cogs: number(r, ['cogs', 'cogs_usd', 'cost'], price * 0.24, false, locale),
+      fulfill: number(r, ['fulfill', 'shipping'], 4.8, false, locale),
+      adsPct: number(r, ['adspct'], 17, false, locale),
+      refPct: number(r, ['refpct'], 12, false, locale),
+      returnEst: number(r, ['returnest'], 5, false, locale),
+      dutyPct: number(r, ['dutypct'], 12, false, locale),
       customsValue: number(
         r,
         ['customsvalue'],
-        number(r, ['cogs', 'cogs_usd', 'cost'], price * 0.24)
+        number(r, ['cogs', 'cogs_usd', 'cost'], price * 0.24, false, locale),
+        false,
+        locale
       ),
-      weightKg: number(r, ['weightkg', 'weight_kg'], 0.5),
-      trendYoY: number(r, ['trendyoy', 'trendyoy_pct'], 0, true),
+      weightKg: number(r, ['weightkg', 'weight_kg'], 0.5, false, locale),
+      trendYoY: number(r, ['trendyoy', 'trendyoy_pct'], 0, true, locale),
       competition: ['Thấp', 'Trung bình', 'Cao'].includes(competition)
         ? (competition as SkuItem['competition'])
         : 'Trung bình',
-      cvrEst: number(r, ['cvrest'], 0),
-      ltvMult: number(r, ['ltvmult', 'ltv_mult'], 1),
+      cvrEst: number(r, ['cvrest'], 0, false, locale),
+      ltvMult: number(r, ['ltvmult', 'ltv_mult'], 1, false, locale),
       platforms: list,
       source,
       isCustom: true,

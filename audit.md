@@ -1,2042 +1,329 @@
-# **MarPilot Ultimate — Production Readiness Audit & Upgrade Specification**
+# MarPilot: Đánh giá dự án và Plan Spec nâng cấp
 
-**Đối tượng đánh giá:** [github.com/thuongtruong109/marpilot](https://github.com/thuongtruong109/marpilot?utm_source=chatgpt.com)
+Dec 8, 2026 · @bbgaming12
 
-**Ngày đánh giá:** 08/12/2026 — nhánh `main`.
+## Kết luận
 
-**Phạm vi:** Software Architecture, Code Quality, Business Logic, Data Integrity, Security, Performance, Reliability, Scalability, UI/UX, Testing, DevOps và Enterprise Readiness.
+**MarPilot chưa sẵn sàng production cho doanh nghiệp.** Nó dùng tốt như công cụ nghiên cứu cá nhân với dữ liệu mô phỏng. Phần doanh nghiệp (tài khoản, phân quyền, đồng bộ, sổ tài chính) có lỗi chặn phát hành.
 
-Tôi đánh giá MarPilot theo hai góc độ: một công cụ hỗ trợ nghiên cứu, phân tích kinh doanh dành cho cá nhân và một nền tảng vận hành doanh nghiệp thực sự, nơi dữ liệu, tính chính xác và sự ổn định có thể ảnh hưởng trực tiếp đến quyết định tài chính.
+Năm lý do chính, tất cả đã tái hiện trên commit [5fd71b9](https://github.com/thuongtruong109/marpilot/commit/5fd71b9):
+
+1. Đăng nhập không bị giới hạn số lần thử khi không có Redis: 40 lần sai liên tiếp đều chỉ trả 401.
+2. Admin hạ được Owner xuống Viewer.
+3. Khóa sổ không có hiệu lực thật trên máy chủ, và giao diện có thể bỏ mất thao tác khóa mà không báo.
+4. Vai trò Analyst và Finance không thể đồng bộ dữ liệu từ giao diện (luôn 403).
+5. Số liệu có thể sai: wizard đọc "12,50" EUR thành 1.388,89 USD; đổi thị trường không đổi biên lợi nhuận.
 
-# **PHẦN I. ĐÁNH GIÁ HIỆN TRẠNG**
-
-## **1. Executive Summary — Kết luận tổng quan**
-
-Production Readiness
-
-# **Chưa đạt chuẩn Enterprise**
-
-Advanced MVP / Local-first Business Workspace
-
-Cần nâng cấp
-
-**Sử dụng cá nhân**
-
-Kiến trúc hiện tại phù hợp với mục đích phân tích và mô phỏng.
-
-**Doanh nghiệp nhỏ**
-
-Có thể thử nghiệm nội bộ, có kiểm soát và sao lưu độc lập.
-
-**Enterprise / SaaS Production**
-
-Chưa đủ điều kiện làm hệ thống vận hành hoặc nguồn dữ liệu nghiệp vụ chính thức.
-
-MarPilot đã vượt qua giai đoạn một website demo đơn thuần. Project có sự đầu tư vào xử lý dữ liệu, kiểm tra đầu vào, lưu trữ IndexedDB, phục hồi dữ liệu, nguồn gốc thông tin, phân tích tài chính, kết nối AI và kiểm thử tự động.
-
-Tuy nhiên, **khoảng cách giữa một ứng dụng có nhiều chức năng và một hệ thống doanh nghiệp đáng tin cậy vẫn còn tương đối lớn.**
-
-Những vấn đề cốt lõi nằm ở:
-
-- Kiến trúc lưu trữ dữ liệu và tính liên tục trong vận hành.
-- Độ chính xác, tính xác thực của dữ liệu nghiệp vụ.
-- Khả năng cộng tác, phân quyền và kiểm soát thay đổi.
-- Tích hợp dữ liệu kinh doanh thực tế.
-- Khả năng phát hiện, xử lý và phục hồi sự cố.
-- Sự nhất quán giữa tính năng, giao diện và luồng nghiệp vụ.
-
-Chính tài liệu của repository cũng xác định project hiện là workspace lưu trên thiết bị, chưa có đầy đủ backend, hệ thống đồng bộ, quản lý tài khoản nhóm và tích hợp nghiệp vụ thực tế.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-thuongtruong109/marpilot · GitHub+1
-
-**Giới hạn của lần audit:** Tôi đã truy cập được README, cấu hình project và một số file mã nguồn trực tiếp trên GitHub. Tuy nhiên, môi trường hiện tại không clone được repository, một số đường dẫn thư mục không truy cập được và website Netlify không mở được qua công cụ kiểm tra. Vì vậy, đây là static architecture/source review từng phần, chưa phải kết quả thực thi toàn bộ unit test, E2E, penetration test, benchmark hoặc kiểm tra trực quan từng màn hình. Tôi sẽ phân biệt rõ vấn đề đã xác nhận với rủi ro cần kiểm chứng, không mặc định tất cả chức năng đang hoạt động tốt hoặc đang có lỗi.
-
-## **2. Phát hiện quan trọng: CI đang có kết quả thất bại**
-
-Đây là một trong những vấn đề cần xử lý đầu tiên, trước cả việc bổ sung tính năng mới.
-
-## **Verify MarPilot #1**
-
-Failure — Exit code 1
-
-Branch: main · Commit: a61d552
-
-Thời điểm
-
-**06/12/2026**
-
-Thời gian chạy
-
-2 phút 34 giây
-
-Annotations
-
-1 error, 1 warning
-
-Browser test artifacts
-
-20,2 MB
-
-[Xem GitHub Actions run](https://github.com/thuongtruong109/marpilot/actions/runs/47662714873?utm_source=chatgpt.com)
-
-Workflow công khai mà tôi truy xuất được có trạng thái thất bại. Ngoài ra còn có cảnh báo về các GitHub Actions sử dụng runtime Node.js 20 đã deprecated. Log chi tiết yêu cầu đăng nhập nên chưa thể kết luận chính xác test nào bị lỗi. Cũng chưa có bằng chứng CI thành công cho HEAD hiện tại trong phạm vi kiểm tra.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub+1
-
-**Đây là một Release Blocker.** Không nên công nhận bất kỳ phiên bản nào production-ready nếu chưa có pipeline kiểm thử thành công tương ứng với chính commit được triển khai.
-
-## **3. Chấm điểm mức độ hoàn thiện**
-
-Điểm dưới đây là đánh giá chuyên gia sơ bộ dựa trên kiến trúc và bằng chứng hiện có, không phải kết quả benchmark thực tế.
-
-Mức độ phát triển tính năng
-
-# **78/100**
-
-Enterprise readiness
-
-# **39/100**
-
-Ý tưởng và định hướng sản phẩm
-
-90/100
-
-Độ phong phú chức năng
-
-83/100
-
-Công nghệ và nền tảng
-
-80/100
-
-Tổ chức mã nguồn
-
-68/100
-
-Thiết kế lưu trữ local
-
-78/100
-
-Business logic
-
-62/100
-
-Bảo mật
-
-53/100
-
-Độ chính xác dữ liệu thực tế
-
-43/100
-
-Kiến trúc UI/UX
-
-72/100
-
-Performance engineering
-
-60/100
-
-Testing & CI/CD
-
-45/100
-
-Reliability & Recovery
-
-48/100
-
-Scalability
-
-30/100
-
-Observability
-
-25/100
-
-Multi-user & Collaboration
-
-15/100
-
-Automation & Integrations
-
-28/100
-
-Điểm UI/UX ở đây phản ánh cấu trúc tương tác trong mã nguồn, chưa bao gồm usability testing trực tiếp. Các điểm số cũng không nên được lấy trung bình để quyết định phát hành: chỉ một lỗi nghiêm trọng về mất dữ liệu hoặc bảo mật cũng đủ để chặn production.
-
-# **4. Software Architecture — Đánh giá kiến trúc**
-
-## **4.1. Technology Stack**
-
-Từ `package.json` và các file cấu hình, project đang sử dụng:
-
-| Công nghệ        | Phiên bản khai báo |
-| ---------------- | ------------------ |
-| Next.js          | ^16.5.0            |
-| React            | ^19.0.1            |
-| TypeScript       | ^7.0.2             |
-| Tailwind CSS     | ^4.3.3             |
-| Chart.js         | ^4.6.2             |
-| Motion           | ^12.23.24          |
-| Lucide React     | ^0.546.0           |
-| Playwright       | 1.65.2             |
-| Google GenAI SDK | ^3.7.0             |
-| IndexedDB        | Browser native     |
-| Node.js          | 24 theo README     |
-
-Đây là phiên bản khai báo trong manifest, chưa phải xác nhận phiên bản dependency thực tế đã được cài đặt và chạy thành công.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-### **Kiến trúc hiện tại**
-
-Sơ đồ giản lược kiến trúc hiện tại từ những thành phần đã xác định được.
-
-Kiến trúc này có lợi thế là dễ triển khai, ít chi phí hạ tầng, phù hợp với cá nhân và không cần gửi toàn bộ dữ liệu nghiệp vụ lên cloud.
-
-Nhưng điểm yếu xuất hiện khi mở rộng sang:
-
-- Nhiều nhân viên cùng làm việc.
-- Nhiều cửa hàng, dự án và tài khoản quảng cáo.
-- Dữ liệu lớn và cập nhật liên tục.
-- Công việc chạy nền 24/7.
-- Báo cáo tài chính cần khả năng kiểm toán.
-- Phân quyền truy cập thông tin nhạy cảm.
-
-## **4.2. God Component — Vấn đề tập trung quá nhiều trách nhiệm**
-
-File [CommandCenterClient.tsx](https://github.com/thuongtruong109/marpilot/blob/main/src/components/CommandCenterClient.tsx?utm_source=chatgpt.com) có:
-
-# **2.567**
-
-Dòng mã nguồn
-
-# **93,4 KB**
-
-Kích thước source
-
-# **High**
-
-Complexity risk
-
-Component này đang quản lý nhiều nhóm state, bao gồm bộ lọc, điều hướng, dữ liệu SKU, cấu hình giá, quảng cáo, lịch sử, watchlist, tỷ giá, modal và pipeline phân tích.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub+1
-
-Đây là một dạng **God Component risk**.
-
-Không phải cứ file dài là code xấu, nhưng việc tập trung nhiều trách nhiệm độc lập vào một component sẽ làm tăng nguy cơ:
-
-| Rủi ro            | Hậu quả                                         |
-| ----------------- | ----------------------------------------------- |
-| State coupling    | Thay đổi một tính năng ảnh hưởng tính năng khác |
-| Stale closure     | Kết quả phân tích sử dụng bộ lọc cũ             |
-| Render cascade    | Nhiều vùng giao diện render lại không cần thiết |
-| Race condition    | Kết quả request cũ ghi đè kết quả mới           |
-| Logic duplication | Nhiều nơi tính cùng một chỉ số                  |
-| Regression        | Sửa bug ở module A gây lỗi module B             |
-| Testability       | Khó kiểm thử độc lập từng nghiệp vụ             |
-
-### **Đề xuất**
-
-Tách thành các feature module với ranh giới rõ ràng.
-
-```
-src/
-├── app/
-├── features/
-│   ├── command-center/
-│   ├── product-intelligence/
-│   ├── market-research/
-│   ├── marketing/
-│   ├── finance/
-│   ├── forecasting/
-│   ├── supply-chain/
-│   ├── compliance/
-│   ├── automation/
-│   ├── integrations/
-│   └── workspace/
-├── domain/
-│   ├── products/
-│   ├── economics/
-│   ├── accounting/
-│   ├── attribution/
-│   └── risk/
-├── infrastructure/
-│   ├── persistence/
-│   ├── cache/
-│   ├── providers/
-│   └── telemetry/
-├── shared/
-│   ├── ui/
-│   ├── hooks/
-│   ├── validation/
-│   └── utils/
-└── server/
-```
-
-Không nên rewrite toàn bộ project. Hãy refactor từng phần, giữ nguyên hành vi đã được kiểm thử và tách business logic khỏi React component.
-
-# **5. Danh sách vấn đề kỹ thuật đã phát hiện**
-
-Tôi phân loại theo:
-
-- **P0:** Chặn phát hành production.
-- **P1:** Rủi ro cao, cần xử lý trước khi mở rộng người dùng.
-- **P2:** Cải thiện chất lượng, hiệu năng và UX.
-- **P3:** Hoàn thiện, tối ưu và mở rộng.
-
-| ID     | Phát hiện                                               | Ưu tiên | Bằng chứng         |
-| ------ | ------------------------------------------------------- | ------- | ------------------ |
-| AUD-01 | Workflow CI công khai thất bại                          | P0      | Đã xác nhận        |
-| AUD-02 | Dữ liệu nghiệp vụ phụ thuộc browser storage             | P0      | Đã xác nhận        |
-| AUD-03 | Chưa có tenant isolation và RBAC                        | P0      | Đã xác nhận        |
-| AUD-04 | Thiếu cloud sync và cộng tác đa người dùng              | P0      | Đã xác nhận        |
-| AUD-05 | Chưa có tích hợp dữ liệu kinh doanh thực tế đầy đủ      | P1      | Đã xác nhận        |
-| AUD-06 | CommandCenterClient quá nhiều trách nhiệm               | P1      | Đã xác nhận        |
-| AUD-07 | CSP chưa hạn chế đầy đủ nguồn thực thi script           | P1      | Đã xác nhận        |
-| AUD-08 | Health check chỉ phản ánh tiến trình HTTP               | P1      | Đã xác nhận        |
-| AUD-09 | E2E config chỉ thiết lập Desktop Chrome                 | P1      | Đã xác nhận        |
-| AUD-10 | `lint` chỉ kiểm tra TypeScript                          | P1      | Đã xác nhận        |
-| AUD-11 | Giá trị thiếu được điền bằng giả định                   | P1      | Đã xác nhận        |
-| AUD-12 | Opportunity Score chưa hiệu chỉnh thực nghiệm           | P1      | Đã xác nhận        |
-| AUD-13 | Chưa hỗ trợ dữ liệu tiền tệ thực tế đa currency         | P1      | Đã xác nhận        |
-| AUD-14 | Financial ledger chưa phải hệ thống kế toán             | P1      | Đã xác nhận        |
-| AUD-15 | Báo cáo PDF không tự bao gồm các trang dữ liệu chưa tải | P1      | Đã xác nhận        |
-| AUD-16 | Pipeline phân tích có delay và progress định sẵn        | P2      | Đã xác nhận        |
-| AUD-17 | Hình ảnh được cấu hình `unoptimized`                    | P2      | Đã xác nhận        |
-| AUD-18 | Giới hạn 10.000 bản ghi                                 | P1      | Đã xác nhận        |
-| AUD-19 | Automation chưa chạy khi đóng trình duyệt               | P1      | Đã xác nhận        |
-| AUD-20 | Tên package là `react-example`, version `0.0.0`         | P2      | Đã xác nhận        |
-| AUD-21 | Tiềm ẩn duplicate transaction khi submit lặp            | P1      | Cần runtime test   |
-| AUD-22 | Tiềm ẩn stale response khi đổi context                  | P1      | Cần runtime test   |
-| AUD-23 | Xung đột phạm vi bộ lọc giữa các phân hệ                | P1      | Cần runtime test   |
-| AUD-24 | Khả năng sử dụng trên Safari, Firefox, mobile           | P1      | Chưa đủ bằng chứng |
-| AUD-25 | Khả năng chịu tải và thời gian phục hồi                 | P1      | Chưa đo thực tế    |
-
-Các vấn đề P0 liên quan đến mô hình cloud, tài khoản và phân quyền áp dụng khi mục tiêu là triển khai SaaS doanh nghiệp. Nếu giữ MarPilot là một công cụ local-first cá nhân, chúng là giới hạn phạm vi sản phẩm thay vì lỗi chức năng.
-
-# **6. Data Integrity — Độ an toàn và chính xác của dữ liệu**
-
-## **6.1. Những điểm đã làm tốt**
-
-Tôi đánh giá cao việc project sử dụng IndexedDB thay vì chỉ lưu tất cả vào localStorage.
-
-Trong `workspace-db.ts`, đã có thiết kế transaction đọc–sửa–ghi, kiểm tra dữ liệu trước khi sử dụng, cơ chế giữ dữ liệu cũ khi migration gặp lỗi và thông báo thay đổi giữa các tab.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Thiết kế backup cũng đã có versioning và điểm phục hồi. Đây là những phần nên giữ lại khi nâng cấp.
-
-## **6.2. Rủi ro mất dữ liệu**
-
-| Tình huống                  | Hậu quả tiềm ẩn                             |
-| --------------------------- | ------------------------------------------- |
-| Người dùng xóa site data    | Mất workspace cục bộ                        |
-| Đổi trình duyệt             | Không thấy dữ liệu cũ                       |
-| Đổi domain triển khai       | IndexedDB thuộc origin cũ                   |
-| Máy tính bị hỏng            | Mất dữ liệu chưa backup                     |
-| Dùng Incognito              | Dữ liệu có thể không tồn tại lâu dài        |
-| Browser thu hồi storage     | Mất dữ liệu ngoài dự kiến                   |
-| Hai thiết bị cùng chỉnh sửa | Không tự đồng bộ                            |
-| Khôi phục backup cũ         | Có nguy cơ thay thế dữ liệu mới             |
-| Xóa nhầm giao dịch          | Khả năng phục hồi phụ thuộc cơ chế hiện tại |
-| Dữ liệu vượt giới hạn       | Không thể tiếp tục ghi thêm                 |
-
-Đối với doanh nghiệp, dữ liệu không nên chỉ tồn tại trên một thiết bị.
-
-### **Giải pháp**
-
-Duy trì hai chế độ sử dụng:
-
-**Local Workspace**
-
-Không bắt buộc đăng nhập
-
-- IndexedDB
-- Sử dụng offline
-- Backup độc lập
-- Phân tích cá nhân
-- Không phụ thuộc cloud
-
-**Business Workspace**
-
-Tổ chức và nhóm làm việc
-
-- Cloud database
-- Đồng bộ thiết bị
-- Multi-user
-- Audit trail
-- Backup tự động
-
-Đây là hướng phù hợp hơn việc loại bỏ toàn bộ kiến trúc local-first đang có.
-
-## **6.3. Sample Data và dữ liệu thật đang có khả năng gây nhầm lẫn**
-
-Trong `CommandCenterClient`, danh sách SKU tùy chỉnh được hợp nhất với `BASE_SKUS` trước khi lọc và tính toán.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Trong `data-import.ts`, khi dữ liệu nhập thiếu chi phí, hệ thống có các giá trị mặc định, ví dụ:
-
-| Trường          | Giá trị giả định |
-| --------------- | ---------------- |
-| Cost of goods   | 24% giá bán      |
-| Fulfillment     | $4,80            |
-| Ads cost        | 17%              |
-| Referral fee    | 12%              |
-| Return estimate | 5%               |
-| Import duty     | 12%              |
-| Weight          | 0,5 kg           |
-
-Hệ thống đã có provenance để phân biệt nguồn gốc, nhưng việc dùng giá trị giả định vẫn có thể tạo ra KPI trông rất chính xác trong khi cơ sở dữ liệu chưa đầy đủ.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Ví dụ, một SKU giá bán $39,99:
-
-### **Minh họa tác động của dữ liệu giả định**
-
-Mô phỏng công thức đơn giản với một số giá trị mặc định hiện tại.
-
-Giá bán (USD)
-
-Fulfillment (USD)
-
-Giá vốn / giá bán
-
-**24%**
-
-Chi phí quảng cáo / doanh thu
-
-**17%**
-
-Tổng chi phí
-
-## **$29.15**
-
-Đóng góp/đơn
-
-## **$10.84**
-
-Biên đóng góp
-
-## **27.1%**
-
-Cam: chi phí. Xanh: phần đóng góp còn lại. Không phải lợi nhuận ròng.Khôi phục giả định ban đầu
-
-Chỉ cần chi phí thực tế khác với giả định, kết quả có thể thay đổi hoàn toàn.
-
-### **Production specification cho Data Provenance**
-
-Mỗi trường dữ liệu cần quản lý độc lập:
-
-| Thuộc tính           | Ý nghĩa                           |
-| -------------------- | --------------------------------- |
-| `value`              | Giá trị gốc                       |
-| `unit`               | Đơn vị                            |
-| `currency`           | Tiền tệ                           |
-| `sourceType`         | API, manual, import, estimate, AI |
-| `sourceId`           | Định danh nguồn                   |
-| `observedAt`         | Thời gian quan sát                |
-| `ingestedAt`         | Thời gian nhập hệ thống           |
-| `verifiedAt`         | Thời gian xác minh                |
-| `verifiedBy`         | Người hoặc hệ thống xác minh      |
-| `expiresAt`          | Hạn sử dụng                       |
-| `methodologyVersion` | Phiên bản phương pháp tính        |
-
-Bổ sung lựa chọn dataset ngay trên thanh công cụ:
-
-**Dữ liệu thực tế · Giả định · AI-generated · Demo**
-
-Mặc định Business Workspace chỉ sử dụng dữ liệu thực tế phù hợp với KPI đang tính. Không tự động trộn demo data vào dashboard vận hành.
-
-# **7. Business Logic — Logic nghiệp vụ**
-
-## **7.1. Unit Economics**
-
-File `economics.ts` thực hiện tính giá vốn, vận chuyển, duty, phí, chi phí quảng cáo, contribution margin, break-even CPA và ROAS. Cách tính hiện tại có ý nghĩa đối với mô hình ước tính cơ bản.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Tuy nhiên, chưa thể xem đây là lợi nhuận thực tế toàn diện.
-
-Những khoản cần mở rộng:
-
-| Nhóm        | Các yếu tố bổ sung                         |
-| ----------- | ------------------------------------------ |
-| Revenue     | Discount, coupon, partial refund           |
-| Product     | Variant cost, packaging, inspection        |
-| Shipping    | Zone, volumetric weight, surcharge         |
-| Marketplace | Fixed fee, payment fee, subscription       |
-| Advertising | CPA, blended CAC, creative production      |
-| Returns     | Reverse logistics, lost COGS, restocking   |
-| Tax         | VAT, GST, sales tax, customs               |
-| Banking     | FX spread, payout fee, chargeback fee      |
-| Operating   | Software, labor, warehouse, support        |
-| Risk        | Fraud, refund reserve, inventory write-off |
-
-Đặc biệt, tỷ lệ hoàn trả đơn hàng không mặc nhiên bằng tỷ lệ tổn thất doanh thu. Hai khái niệm cần được tách riêng.
-
-Cần xây dựng một **Canonical Calculation Engine** dùng chung trên tất cả phân hệ, tránh tình trạng mỗi dashboard sử dụng một biến thể công thức.
-
-### **Profit waterfall đề xuất**
-
-Ví dụ minh họa trên $100 doanh thu. Các tầng chi phí cần được định nghĩa rõ và cấu hình theo mô hình kinh doanh.
-
-## **7.2. Opportunity Scoring**
-
-Trong `intelligence.ts`, score được tính bằng trọng số của các yếu tố có dữ liệu. Các yếu tố thiếu giá trị không đóng góp vào mẫu số. Hệ thống cũng có coverage, review, kiểm tra độ mới và trạng thái đủ điều kiện nghiên cứu.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Đây là cách làm hợp lý để không tự động xem dữ liệu thiếu là dữ liệu xấu. Tuy nhiên, có một vấn đề khi xếp hạng:
-
-### **Ví dụ rủi ro khi xếp hạng theo score**
-
-| **Sản phẩm** | **Score** | **Coverage** |
-| ------------ | --------- | ------------ |
-| SKU A        | 95/100    | 20%          |
-| SKU B        | 82/100    | 90%          |
-
-Ví dụ giả định: SKU A có điểm cao hơn nhưng phần lớn dữ liệu chưa được đánh giá.
-
-Nếu chỉ sắp xếp theo score, sản phẩm thiếu thông tin có thể đứng trên sản phẩm đáng tin cậy hơn.
-
-### **Nâng cấp hệ thống đánh giá**
-
-Tách thành các chỉ số độc lập:
-
-- Opportunity Score.
-- Data Completeness.
-- Evidence Quality.
-- Freshness Score.
-- Commercial Risk.
-- Compliance Risk.
-- Confidence Level đã được hiệu chỉnh nếu có dữ liệu thực nghiệm.
-
-Không được gọi Data Completeness là xác suất thành công. Chỉ được sử dụng các yếu tố thực nghiệm để dự báo xác suất khi đã kiểm tra độ chính xác và hiệu chỉnh mô hình.
-
-## **7.3. Financial Intelligence**
-
-File `finance.ts` hiện xây dựng cash ledger với các trường ngày, dự án, mô tả, thu/chi, số tiền và trạng thái đối soát. Có kiểm tra giới hạn và xử lý tổng tiền theo cent.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub+1
-
-Đây là một sổ thu chi cơ bản, nhưng chưa có đầy đủ:
-
-| Chức năng tài chính | Cần bổ sung                               |
-| ------------------- | ----------------------------------------- |
-| Accounts            | Nhiều tài khoản ngân hàng và ví           |
-| Transactions        | Transfer, refund, adjustment              |
-| Payables            | Công nợ phải trả                          |
-| Receivables         | Công nợ phải thu                          |
-| Inventory           | Giá trị tồn kho                           |
-| Payout              | Lịch thanh toán từ marketplace            |
-| Reconciliation      | Đối soát đơn hàng, payout, ngân hàng      |
-| General Ledger      | Hạch toán kép nếu mở rộng sang accounting |
-| Reporting           | P&L, Cash Flow, Balance Sheet             |
-| Financial Controls  | Duyệt chi, khóa kỳ, audit trail           |
-| Multi-currency      | FX theo từng giao dịch                    |
-
-### **Một điểm cần kiểm tra kỹ**
-
-Trong `cashTotals`, income và expenses được tính theo tháng/dự án được chọn, trong khi balance được tính từ toàn bộ ledger.
-
-Điều này có thể đúng nếu UI ghi rõ đó là số dư tổng toàn thời gian. Nhưng nếu hiển thị bên cạnh số liệu của tháng/dự án mà không phân biệt phạm vi, người dùng có thể hiểu nhầm.
-
-Nên tách rõ:
-
-| Chỉ số                | Phạm vi                   |
-| --------------------- | ------------------------- |
-| Opening balance       | Đầu kỳ được chọn          |
-| Inflows               | Trong kỳ                  |
-| Outflows              | Trong kỳ                  |
-| Net cash flow         | Trong kỳ                  |
-| Closing balance       | Cuối kỳ                   |
-| Current total balance | Tất cả tài khoản hiện tại |
-
-## **7.4. Trading & Risk Management**
-
-Hiện có logic position sizing dựa trên vốn, tỷ lệ rủi ro, giá vào lệnh, giá stop và phí. Đây là chức năng calculator, không phải trading engine.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Nếu mở rộng MarPilot thành công cụ giao dịch tài chính, nên bổ sung Portfolio Tracker, Trade Journal, Drawdown, Exposure, Risk/Reward, Slippage, Funding Fee, Backtesting và Paper Trading.
-
-Tuy nhiên, **nên tách vốn kinh doanh e-commerce khỏi vốn trading**. Hai loại nghiệp vụ có bản chất, quy trình kiểm soát và phương pháp quản trị rủi ro khác nhau.
-
-Không nên triển khai chức năng đặt lệnh thật trong giai đoạn nâng cấp đầu tiên.
-
-## **7.5. Tax & Compliance**
-
-Thuế nhập khẩu mặc định và các chỉ số thuế giả định không đủ để xác định nghĩa vụ thuế thực tế.
-
-Cần một ruleset có:
-
-- Quốc gia/vùng lãnh thổ.
-- HS code.
-- Nước xuất xứ.
-- Nơi nhập khẩu.
-- Ngày hiệu lực.
-- Loại sản phẩm.
-- Loại hình pháp nhân.
-- Điều kiện giao dịch.
-- Nguồn tài liệu chính thức.
-- Phiên bản quy tắc.
-
-Nếu thiếu đầu vào hoặc quy định chưa được xác minh, hệ thống phải trả về `Unknown` hoặc `Estimate`, không hiển thị như kết quả tuân thủ pháp luật đã xác định.
-
-# **8. Security Audit**
-
-## **8.1. Các điểm tích cực**
-
-Project đã quan tâm đến các vấn đề như giới hạn request, AI session, HTTPS, rate limiting và kiểm tra nguồn kết nối AI.
-
-Trong `next.config.ts` có các security headers cơ bản, tắt powered-by header và bật React Strict Mode.
-
-## **8.2. Content Security Policy chưa đủ mạnh**
-
-CSP hiện tại gồm:
-
-```
-frame-ancestors 'none';
-object-src 'none';
-base-uri 'self';
-form-action 'self'
-```
-
-Những directive này hữu ích nhưng chưa xác định chính sách đầy đủ cho script, style, image và network connection.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Cần nâng cấp:
-
-| Security control        | Yêu cầu                                          |
-| ----------------------- | ------------------------------------------------ |
-| Content Security Policy | Nonce/hash và nguồn được cho phép                |
-| XSS prevention          | Kiểm tra tất cả nội dung import, AI, markdown    |
-| CSRF                    | Origin validation và cơ chế chống giả mạo        |
-| SSRF                    | Kiểm soát custom AI endpoint                     |
-| HSTS                    | Bật tại production HTTPS sau khi xác minh domain |
-| Authentication          | User identity riêng biệt                         |
-| Authorization           | Kiểm tra quyền phía server                       |
-| Tenant isolation        | Không thể đọc dữ liệu workspace khác             |
-| Secret management       | Server-side vault hoặc KMS                       |
-| Audit logs              | Ghi lại hành động nhạy cảm                       |
-| Supply chain            | Dependency scan, secret scan, SBOM               |
-| Privacy                 | Data retention, deletion, consent                |
-
-Cần triển khai CSP ở chế độ report-only trước, kiểm tra các dependency và sau đó mới enforce để tránh làm hỏng giao diện.
-
-## **8.3. AI Authentication không đồng nghĩa với Business Authentication**
-
-Trong mã `ai-session.ts`, session phục vụ truy cập AI được phát hành dưới dạng payload có chữ ký và thời hạn.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Đây không phải hệ thống xác thực danh tính đầy đủ cho từng thành viên doanh nghiệp.
-
-Mô hình quyền truy cập đề xuất:
-
-| Quyền                 | Owner | Admin      | Analyst    | Finance    | Viewer |
-| --------------------- | ----- | ---------- | ---------- | ---------- | ------ |
-| Quản lý workspace     | ✓     | ✓          | —          | —          | —      |
-| Quản lý thành viên    | ✓     | ✓          | —          | —          | —      |
-| Nghiên cứu SKU        | ✓     | ✓          | ✓          | Xem        | Xem    |
-| Quản lý Ads           | ✓     | ✓          | ✓          | Xem        | Xem    |
-| Ghi nhận tài chính    | ✓     | Theo quyền | —          | ✓          | —      |
-| Phê duyệt giao dịch   | ✓     | Theo quyền | —          | Theo quyền | —      |
-| Quản lý API keys      | ✓     | Theo quyền | —          | —          | —      |
-| Xuất dữ liệu nhạy cảm | ✓     | Theo quyền | Theo quyền | Theo quyền | —      |
-
-Các role selector phía UI chỉ được xem là công cụ tùy chỉnh trải nghiệm cho đến khi có authorization thực sự ở server.
-
-## **8.4. AI Security và AI Governance**
-
-Cần kiểm tra các trường hợp:
-
-| Tình huống                            | Hành vi mong muốn                                 |
-| ------------------------------------- | ------------------------------------------------- |
-| API key sai                           | Hiển thị lỗi cụ thể, không báo kết nối thành công |
-| API key bị thu hồi                    | Yêu cầu kết nối lại                               |
-| Provider timeout                      | Cho phép retry hoặc hủy                           |
-| Rate limit                            | Tôn trọng Retry-After                             |
-| AI trả JSON sai                       | Validation, reject hoặc repair có giới hạn        |
-| AI tạo số liệu giả                    | Gắn nhãn chưa xác minh                            |
-| AI trả HTML độc hại                   | Không thực thi                                    |
-| Prompt injection trong dữ liệu import | Xem dữ liệu như nội dung không đáng tin           |
-| Người dùng đổi provider khi đang chạy | Request cũ không ghi đè trạng thái mới            |
-| Chi phí AI vượt ngân sách             | Chặn hoặc yêu cầu phê duyệt                       |
-
-Đối với doanh nghiệp, nên xây dựng AI Gateway có quota theo user/workspace, chi phí theo provider, quyền sử dụng, chính sách dữ liệu, kiểm soát công cụ và log đã che thông tin nhạy cảm.
-
-# **9. Performance Audit**
-
-## **9.1. Những tối ưu đã có**
-
-Trong source có dynamic import cho các phân hệ như Analytics, Forecast, Marketing, Overview, Supply Chain, Tax và Finance. Đây là hướng tối ưu tốt, giúp không phải tải toàn bộ module ngay từ đầu. Các phép lọc cũng đã sử dụng `useMemo`.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub+1
-
-## **9.2. Những điểm còn cần tối ưu**
-
-| Hạng mục                  | Giải pháp                        |
-| ------------------------- | -------------------------------- |
-| React state quá tập trung | Feature-level state              |
-| Tính metrics lặp lại      | Selector cache                   |
-| Tìm kiếm danh sách lớn    | Debounce, deferred update        |
-| Bảng dữ liệu lớn          | Virtualization/server pagination |
-| CSV/JSON parsing          | Web Worker hoặc backend job      |
-| Export báo cáo            | Streaming hoặc background job    |
-| Biểu đồ dữ liệu lớn       | Aggregation, decimation          |
-| Repeated API calls        | Request deduplication            |
-| Request bị bỏ dở          | AbortController                  |
-| Asset loading             | Font/image optimization          |
-| Animation                 | Reduced motion, GPU-friendly     |
-| IndexedDB object lớn      | Record-level persistence         |
-| Large client bundle       | Bundle analysis, code splitting  |
-
-Việc bật `images.unoptimized: true` trong Next.js có thể phù hợp với yêu cầu triển khai cụ thể. Tuy nhiên, cần kiểm tra lại nếu product research bắt đầu hiển thị nhiều ảnh sản phẩm và creative quảng cáo.
-
-## **9.3. Pipeline phân tích và cảm giác sử dụng**
-
-Source hiện có các mốc progress định sẵn và delay như `sleep(200)` hoặc `sleep(180)` trong luồng phân tích lại.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub+1
-
-Vấn đề ở đây không chỉ là độ trễ, mà còn là ý nghĩa của progress bar:
-
-- 55% không nhất thiết tương ứng với 55% khối lượng công việc.
-- Người dùng không biết task bị chậm ở bước nào.
-- Một request provider đang chờ không có thời lượng xác định.
-- Delay nhân tạo làm tăng thời gian xử lý.
-
-Nên thay bằng trạng thái tiến trình thực:
-
-### **Analysis Job — giao diện đề xuất**
-
-**Đọc workspace**
-
-1.284 SKU đã tải
-
-0,2s
-
-**Đồng bộ tỷ giá**
-
-Dữ liệu từ provider
-
-0,8s
-
-**Tính Unit Economics**
-
-860 / 1.284 sản phẩm
-
-Đánh giá chất lượng dữ liệu
-
-Cập nhật báo cáo
-
-Mockup trạng thái, không phải một tác vụ đang thực thi.
-
-## **9.4. Performance Budget đề xuất**
-
-Các mục tiêu dưới đây cần được đo trên staging và theo dõi production.
-
-| Chỉ số                           | Mục tiêu                   |
-| -------------------------------- | -------------------------- |
-| LCP p75                          | ≤ 2,5 giây                 |
-| INP p75                          | ≤ 200 ms                   |
-| CLS p75                          | ≤ 0,1                      |
-| Search/filter 10.000 records     | p95 ≤ 200 ms               |
-| Mở product inspector đã cache    | ≤ 200 ms                   |
-| Input feedback                   | ≤ 100 ms                   |
-| Internal read API p95            | ≤ 300 ms                   |
-| Internal write API p95           | ≤ 500 ms                   |
-| Navigation đã tải module         | ≤ 300 ms                   |
-| Long main-thread tasks           | Hạn chế tác vụ trên 50 ms  |
-| Duplicate requests cùng truy vấn | 0 trong cùng cửa sổ dedupe |
-
-Chưa có kết quả đo thực tế để khẳng định MarPilot đã đạt các mục tiêu này.
-
-# **10. UI/UX Audit — Trải nghiệm người dùng**
-
-## **10.1. Vấn đề của ứng dụng nhiều chức năng**
-
-MarPilot có tiềm năng trở thành một nền tảng phân tích toàn diện. Nhưng nếu mỗi tính năng được thêm như một phân hệ độc lập, ứng dụng dễ trở thành tập hợp nhiều dashboard và calculator rời rạc.
-
-Người dùng doanh nghiệp không chỉ cần nhìn thấy số liệu. Họ cần một luồng công việc xuyên suốt:
-
-Mỗi giai đoạn phải kế thừa dữ liệu từ giai đoạn trước, thay vì yêu cầu người dùng nhập lại thông tin.
-
-## **10.2. Thiết kế lại Application Shell**
-
-Đề xuất thiết kế theo mô hình workbench, tận dụng màn hình rộng và cho phép người dùng quan sát dashboard, danh sách và chi tiết trong cùng không gian làm việc.
-
-Wireframe đề xuất: compact header, KPI tổng quan, danh sách sản phẩm và inspector chi tiết trên cùng màn hình. Dữ liệu chỉ dùng minh họa.
-
-### **Hướng thiết kế**
-
-Header chứa workspace, project/store, market, date range, currency, global search, notifications và tài khoản.
-
-Main navigation nên nhóm theo nghiệp vụ, tránh tạo một navigation item mới cho mỗi calculator nhỏ.
-
-Desktop ưu tiên split-view có thể resize, kéo giãn theo màn hình và lưu cấu hình bố cục. Tablet sử dụng hai panel hoặc drawer. Mobile ưu tiên danh sách, thao tác chính và chi tiết dạng màn hình riêng/drawer khi cần.
-
-## **10.3. Design System cần thống nhất**
-
-| Thành phần  | Chuẩn hóa                         |
-| ----------- | --------------------------------- |
-| Button      | Primary, secondary, danger, ghost |
-| Select      | Searchable, keyboard navigation   |
-| Input       | Label, unit, validation, error    |
-| Table       | Sort, resize, hide, pin columns   |
-| Dialog      | Focus trap, Esc, confirm          |
-| Drawer      | Mobile/desktop adaptive           |
-| Toast       | Thành công, thất bại, undo        |
-| Badge       | Status và data quality            |
-| Chart       | Tooltip, legend, accessibility    |
-| Skeleton    | Khớp bố cục dữ liệu thực          |
-| Empty State | Giải thích + hành động tiếp theo  |
-| Error State | Nguyên nhân + retry               |
-| Date Picker | Range, timezone, fiscal periods   |
-| Money       | Currency, rounding, locale        |
-| Progress    | Task thật, hủy, thử lại           |
-
-Đề xuất xây dựng Storybook hoặc hệ thống component documentation tương đương để kiểm tra độc lập từng trạng thái giao diện.
-
-## **10.4. Những chức năng dư thừa hoặc cần hợp nhất**
-
-Dưới đây là đề xuất rationalization, chưa phải khẳng định tất cả module hiện tại thực sự trùng lặp.
-
-| Thành phần                      | Hướng xử lý                                      |
-| ------------------------------- | ------------------------------------------------ |
-| Overview và Command Center      | Một dashboard điều hành chính                    |
-| Analytics và Marketing          | Dùng chung metric engine                         |
-| Forecast và Unit Economics      | Chia sẻ scenario engine                          |
-| Tax và Currency Calculator      | Gom vào Finance/Compliance                       |
-| Position Sizing                 | Đưa vào Trading Workspace                        |
-| Affiliate Calculator            | Đưa vào business model calculator                |
-| Nhiều bộ lọc riêng lẻ           | Global context + module filters                  |
-| Reanalyze và Refresh            | Tách rõ refresh data / recalculate / AI research |
-| Import/export nhiều điểm        | Data Center thống nhất                           |
-| Settings và AI Connections      | Integration Center                               |
-| Alerts và checklist             | Task & Automation Center                         |
-| Watchlist và danh sách research | Product pipeline với trạng thái                  |
-
-Đặc biệt, không nên bắt người dùng nhấn **Phân tích lại** chỉ để lấy tỷ giá mới nếu bản chất đó là một hoạt động đồng bộ dữ liệu độc lập.
-
-## **10.5. Tính nhất quán giữa filter và dashboard**
-
-Đây là nhóm lỗi UX rất thường gặp trong business intelligence:
-
-| Tình huống cần kiểm thử     | Kết quả bắt buộc                   |
-| --------------------------- | ---------------------------------- |
-| Chọn US rồi chuyển UK       | KPI và bảng dùng đúng market       |
-| Chọn tháng 12               | Không cộng nhầm dữ liệu tháng khác |
-| Đổi bộ lọc khi AI đang chạy | Kết quả giữ đúng context khởi tạo  |
-| Reset filter                | Tất cả module cập nhật đúng        |
-| Mở saved view               | Khôi phục chính xác filter         |
-| Quay lại bằng browser Back  | Khôi phục điều hướng               |
-| Xóa SKU đang mở inspector   | Inspector đóng hoặc báo đã xóa     |
-| Xóa price tier đang dùng    | Chuyển sang mặc định có thông báo  |
-| Export dữ liệu đã lọc       | Đúng filter snapshot               |
-| Đổi currency                | Không nhân tỷ giá hai lần          |
-
-Nên chuẩn hóa `WorkspaceContext` và `AnalysisContext` dùng chung cho mọi phân hệ.
-
-# **11. Reliability, Testing & Error Handling**
-
-## **11.1. Health check chưa đủ**
-
-Route `/api/health` hiện trả về status `ok`, tên ứng dụng và timestamp. Nó không xác minh Redis, AI provider hay các dependency khác.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Cần phân biệt:
-
-| Endpoint                   | Mục đích                             |
-| -------------------------- | ------------------------------------ |
-| `/api/health/live`         | Process còn sống                     |
-| `/api/health/ready`        | Đủ điều kiện nhận traffic            |
-| `/api/health/dependencies` | Database, Redis, queue               |
-| `/api/health/integrations` | Trạng thái tích hợp, yêu cầu quyền   |
-| `/api/version`             | Version và commit SHA                |
-| `/api/metrics`             | Operational metrics, bảo vệ truy cập |
-
-Không nên restart toàn bộ service chỉ vì một AI provider đang timeout. Mỗi dependency phải được phân loại critical hoặc optional.
-
-## **11.2. Error Handling Architecture**
-
-Mọi thao tác phải có state machine rõ ràng.
-
-Cần thống nhất error code:
-
-```
-VALIDATION_ERROR
-AUTH_REQUIRED
-PERMISSION_DENIED
-VERSION_CONFLICT
-RATE_LIMIT_EXCEEDED
-STORAGE_QUOTA_EXCEEDED
-PROVIDER_UNAVAILABLE
-REQUEST_TIMEOUT
-NETWORK_OFFLINE
-INVALID_PROVIDER_RESPONSE
-DATA_CORRUPTION
-IMPORT_PARTIAL_FAILURE
-JOB_CANCELLED
-INTERNAL_ERROR
-```
-
-Mỗi lỗi cần có thông báo thân thiện, mã hỗ trợ, khả năng retry khi phù hợp và correlation ID để truy vết. Không hiển thị stack trace hoặc API key cho người dùng.
-
-## **11.3. Testing chưa đủ rộng**
-
-Playwright config hiện sử dụng Desktop Chrome, một worker và retry một lần trong CI. Đây là cấu hình hợp lý để giảm flaky test khi mới phát triển, nhưng chưa đủ coverage cho doanh nghiệp.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://github.com&sz=32)
-
-GitHub
-
-Testing strategy đề xuất:
-
-Testing pyramid đề xuất. Bổ sung security, accessibility, load và chaos testing xuyên suốt các tầng.
-
-| Nhóm kiểm thử       | Công cụ đề xuất                       |
-| ------------------- | ------------------------------------- |
-| Unit test           | Node test runner hiện tại hoặc Vitest |
-| Property-based      | fast-check                            |
-| Component           | React Testing Library                 |
-| Browser E2E         | Playwright                            |
-| Accessibility       | axe-core                              |
-| Visual regression   | Playwright screenshots                |
-| API contract        | Zod/OpenAPI contract tests            |
-| Integration         | Testcontainers                        |
-| Load testing        | k6                                    |
-| Security testing    | OWASP ZAP + manual review             |
-| Dependency analysis | Dependabot, npm audit, OSV            |
-| Bundle analysis     | Next.js bundle analyzer               |
-
-Không nhất thiết thay toàn bộ công cụ test đang dùng. Quan trọng nhất là tăng coverage theo nghiệp vụ và kiểm tra các bất biến của dữ liệu.
-
-# **PHẦN II. MARPILOT NEXT — MASTER UPGRADE PLAN & SPECIFICATION**
-
-## **12. Product Vision**
-
-Phát triển MarPilot thành một nền tảng **Business Intelligence, Growth Operations & Financial Decision Intelligence**, phục vụ:
-
-| Đối tượng            | Giá trị chính                                |
-| -------------------- | -------------------------------------------- |
-| Dropshipper          | Tìm sản phẩm, tính chi phí, test, scale      |
-| E-commerce seller    | Quản lý SKU, đối thủ, lợi nhuận              |
-| Performance marketer | Ads analytics, attribution, optimization     |
-| Affiliate marketer   | Offer, EPC, conversion, payout               |
-| Agency               | Multi-client workspace, báo cáo              |
-| Finance team         | Cash flow, ngân sách, đối soát               |
-| Business owner       | Tổng hợp dữ liệu để ra quyết định            |
-| Trader               | Theo dõi portfolio và risk ở workspace riêng |
-
-MarPilot không nên cố trở thành ERP, phần mềm kế toán, trading platform, crawler và marketing suite hoàn chỉnh cùng một lúc. Giá trị cốt lõi nên là kết nối dữ liệu, phân tích, lập kế hoạch và hỗ trợ quyết định.
-
-# **13. Target Production Architecture**
-
-Kiến trúc đích đề xuất: modular monolith kết hợp worker độc lập, thay vì microservices quá sớm.
-
-## **13.1. Technology Stack đề xuất**
-
-| Layer          | Công nghệ                           |
-| -------------- | ----------------------------------- |
-| Frontend       | Next.js, React, TypeScript hiện tại |
-| UI             | Tailwind + accessible UI primitives |
-| Server state   | TanStack Query hoặc tương đương     |
-| Client state   | React state, Zustand theo phạm vi   |
-| Forms          | React Hook Form + schema validation |
-| Table          | TanStack Table                      |
-| Virtualization | TanStack Virtual                    |
-| Backend        | Next.js API + domain services       |
-| Database       | PostgreSQL                          |
-| ORM/query      | Drizzle hoặc Prisma                 |
-| Authentication | Managed identity hoặc Auth.js       |
-| Cache          | Redis                               |
-| Queue          | BullMQ hoặc managed queue           |
-| File storage   | S3-compatible storage               |
-| Offline        | IndexedDB                           |
-| Observability  | OpenTelemetry + Sentry/Grafana      |
-| Testing        | Node test/Vitest + Playwright       |
-| Infrastructure | Docker + managed services           |
-| CI/CD          | GitHub Actions                      |
-
-Không cần cài đặt tất cả thư viện ngay. Lựa chọn cụ thể phải dựa trên deployment environment và khả năng bảo trì.
-
-# **14. Functional Specification — Module Architecture**
-
-## **14.1. Command Center 2.0**
-
-**Mục đích:** Một màn hình điều hành tập trung, trả lời được tình hình kinh doanh hiện tại và việc cần làm tiếp theo.
-
-| ID    | Yêu cầu                                       |
-| ----- | --------------------------------------------- |
-| CC-01 | Tổng hợp revenue, profit, spend, cash, orders |
-| CC-02 | So sánh theo kỳ trước                         |
-| CC-03 | Global filters đồng nhất                      |
-| CC-04 | Drill-down từ KPI đến dữ liệu gốc             |
-| CC-05 | Hiển thị data freshness                       |
-| CC-06 | Phân loại actual, estimate, forecast          |
-| CC-07 | Dashboard có thể resize/reorder               |
-| CC-08 | Saved layouts và saved views                  |
-| CC-09 | Action Center theo mức độ ưu tiên             |
-| CC-10 | Anomaly detection                             |
-| CC-11 | Data Health widget                            |
-| CC-12 | Daily/weekly business summary                 |
-
-**Acceptance criteria:** Khi người dùng đổi workspace, market hoặc date range, các KPI phải sử dụng đúng context. Tất cả số liệu tổng hợp phải truy xuất được nguồn.
-
-## **14.2. Product & Market Intelligence**
-
-| ID    | Yêu cầu                                       |
-| ----- | --------------------------------------------- |
-| PI-01 | Product catalog đa nền tảng                   |
-| PI-02 | Product variant management                    |
-| PI-03 | SKU mapping xuyên nền tảng                    |
-| PI-04 | Import sản phẩm bằng URL hoặc file            |
-| PI-05 | Product research bằng nguồn có quyền truy cập |
-| PI-06 | Price history                                 |
-| PI-07 | Competitor monitoring                         |
-| PI-08 | Review analysis                               |
-| PI-09 | Demand và seasonality                         |
-| PI-10 | Supplier comparison                           |
-| PI-11 | Landed cost engine                            |
-| PI-12 | Product comparison                            |
-| PI-13 | Product risk assessment                       |
-| PI-14 | Evidence management                           |
-| PI-15 | Duplicate detection                           |
-| PI-16 | Opportunity scoring                           |
-| PI-17 | Bulk edit                                     |
-| PI-18 | Product lifecycle pipeline                    |
-| PI-19 | Price change alerts                           |
-| PI-20 | Market expansion analysis                     |
-
-### **Product lifecycle**
-
-Ngoài các trạng thái trên, cần có `Rejected`, `Paused`, `Out of stock`, `Discontinued` và lý do chuyển trạng thái.
-
-## **14.3. E-commerce Integration Center**
-
-Tích hợp nên ưu tiên API chính thức hoặc nguồn dữ liệu mà người dùng có quyền truy cập.
-
-| Nền tảng     | Dữ liệu mong muốn                               |
-| ------------ | ----------------------------------------------- |
-| Shopify      | Products, orders, inventory, customers, payouts |
-| WooCommerce  | Products, orders, coupons                       |
-| Amazon       | Catalog, sales, fees, inventory theo quyền API  |
-| TikTok Shop  | Products, orders, performance                   |
-| Shopee       | Products, orders, logistics                     |
-| Lazada       | Product, order, finance                         |
-| AliExpress   | Product/supplier data theo quyền                |
-| Alibaba/1688 | Supplier và sourcing data theo nguồn được phép  |
-| Walmart      | Marketplace catalog và orders                   |
-| eBay         | Listings, orders, marketplace metrics           |
-
-Mỗi connector cần interface chung:
-
-```
-interface CommerceConnector {
-  authorize(): Promise<AuthResult>;
-  testConnection(): Promise<ConnectionHealth>;
-
-  syncProducts(cursor?: string): Promise<SyncResult>;
-  syncOrders(cursor?: string): Promise<SyncResult>;
-  syncInventory(cursor?: string): Promise<SyncResult>;
-  syncPayouts(cursor?: string): Promise<SyncResult>;
-
-  getCapabilities(): ConnectorCapabilities;
-  disconnect(): Promise<void>;
-}
-```
-
-Đây là interface đề xuất. Không phải mọi platform đều cung cấp hoặc cho phép đầy đủ các resource này. UI chỉ hiển thị chức năng mà connector và scope được cấp thực sự hỗ trợ.
-
-## **14.4. Marketing Intelligence**
-
-| ID    | Tính năng                          |
-| ----- | ---------------------------------- |
-| MK-01 | Meta Ads integration               |
-| MK-02 | Google Ads integration             |
-| MK-03 | TikTok Ads integration             |
-| MK-04 | GA4 integration                    |
-| MK-05 | Campaign/ad set/ad hierarchy       |
-| MK-06 | Creative performance library       |
-| MK-07 | Attribution window configuration   |
-| MK-08 | UTM management                     |
-| MK-09 | Funnel analysis                    |
-| MK-10 | ROAS, MER, CAC, CPA, CTR, CPC, CPM |
-| MK-11 | Break-even ROAS                    |
-| MK-12 | Budget pacing                      |
-| MK-13 | Creative fatigue detection         |
-| MK-14 | Campaign anomaly detection         |
-| MK-15 | Cohort analysis                    |
-| MK-16 | Customer lifetime value            |
-| MK-17 | A/B testing management             |
-| MK-18 | Marketing forecasting              |
-| MK-19 | AI creative assistant              |
-| MK-20 | Automated performance report       |
-
-Cần đặc biệt tránh cộng conversion từ nhiều nền tảng quảng cáo rồi gọi là tổng số đơn hàng thực tế. Dữ liệu attribution và dữ liệu đơn hàng là hai phạm vi khác nhau.
-
-## **14.5. Financial Intelligence 2.0**
-
-| ID    | Tính năng                   |
-| ----- | --------------------------- |
-| FI-01 | Multi-account cash ledger   |
-| FI-02 | Multi-currency              |
-| FI-03 | Income/expense categories   |
-| FI-04 | Transfer giữa tài khoản     |
-| FI-05 | Recurring expense           |
-| FI-06 | Accounts payable/receivable |
-| FI-07 | Bank statement import       |
-| FI-08 | Marketplace payout tracking |
-| FI-09 | Reconciliation              |
-| FI-10 | Realized/unrealized FX      |
-| FI-11 | Project profitability       |
-| FI-12 | Product profitability       |
-| FI-13 | P&L management report       |
-| FI-14 | Cash flow report            |
-| FI-15 | Budget vs actual            |
-| FI-16 | Financial approval workflow |
-| FI-17 | Financial period locking    |
-| FI-18 | Audit history               |
-| FI-19 | Expense evidence/receipts   |
-| FI-20 | Cash runway alerts          |
-
-Tiêu chí quan trọng: một giao dịch đã được đối soát hoặc thuộc kỳ đã khóa không được tùy tiện sửa/xóa. Phải có adjustment hoặc reversal được ghi nhận trong audit trail.
-
-## **14.6. Forecast & Scenario Engine**
-
-Bổ sung mô hình Base, Optimistic, Conservative và Stress Case, cho phép phân tích:
-
-| Biến đầu vào | Kịch bản                 |
-| ------------ | ------------------------ |
-| Revenue      | Tăng/giảm doanh thu      |
-| Advertising  | CPA tăng, ROAS giảm      |
-| COGS         | Supplier tăng giá        |
-| FX           | Tiền tệ biến động        |
-| Logistics    | Phí vận chuyển tăng      |
-| Returns      | Return rate tăng         |
-| Cash         | Payout chậm              |
-| Inventory    | Hết hàng hoặc dư tồn kho |
-| Tax          | Thay đổi giả định thuế   |
-| Fixed costs  | Tăng nhân sự/phần mềm    |
-
-### **Scenario Engine — mô phỏng tính năng đề xuất**
-
-Doanh thu tháng
-
-**$20,000**
-
-Biên đóng góp
-
-**20%**
-
-Chi phí cố định
-
-**$2,500**
-
-01,0002,0003,000↑ Operating profit (USD)StressConservativeBaseOptimistic
-
-| Scenario     | Revenue | Operating profit |
-| ------------ | ------- | ---------------- |
-| Stress       | $13,000 | $-940            |
-| Conservative | $17,000 | $390             |
-| Base         | $20,000 | $1,500           |
-| Optimistic   | $25,000 | $3,500           |
-
-Minh họa kịch bản giả định, không phải forecast được hiệu chỉnh từ dữ liệu thực tế.
-
-## **14.7. Automation & Workflow Engine**
-
-Hiện tại automation chạy thủ công chưa đủ để gọi là hệ thống tự động hóa doanh nghiệp.
-
-Cần xây dựng mô hình:
-
-**Trigger → Conditions → Actions → Approval → Execution → Audit**
-
-Ví dụ rule:
-
-```
-name: Low margin warning
-trigger:
-  type: product.metrics.updated
-
-conditions:
-  - field: contribution_margin
-    operator: lt
-    value: 15
-  - field: data_status
-    operator: eq
-    value: verified
-
-actions:
-  - type: create_alert
-    severity: warning
-  - type: create_review_task
-
-policy:
-  cooldown_minutes: 1440
-  deduplicate: true
-  max_executions_per_day: 100
-```
-
-Những trigger cần hỗ trợ gồm schedule, data updated, webhook, threshold crossed, manual trigger, job completed và integration disconnected.
-
-Mọi thao tác gây thay đổi ngân sách, giao dịch hoặc dữ liệu tài chính phải có approval policy phù hợp. Automation không tự động thực hiện hành động rủi ro cao chỉ dựa trên dự đoán AI.
-
-## **14.8. AI Copilot**
-
-AI nên trở thành trợ lý làm việc trên dữ liệu có kiểm chứng, không chỉ là công cụ sinh SKU và viết hook.
-
-| Tính năng             | Mục đích                      |
-| --------------------- | ----------------------------- |
-| Ask Your Data         | Hỏi đáp dữ liệu workspace     |
-| AI Product Research   | Phân tích ứng viên có nguồn   |
-| AI Marketing Analyst  | Phát hiện bất thường          |
-| AI Finance Analyst    | Giải thích biến động chi phí  |
-| AI Scenario Assistant | Xây dựng giả định             |
-| AI Creative Studio    | Hook, script, brief           |
-| AI Report Writer      | Tổng hợp báo cáo              |
-| AI Workflow Builder   | Tạo rule từ ngôn ngữ tự nhiên |
-| AI Data Quality       | Phát hiện thiếu và bất nhất   |
-| AI Action Suggestions | Đề xuất công việc tiếp theo   |
-
-Các phép tính tài chính phải thực hiện bằng deterministic calculation engine. AI có thể giải thích kết quả, không tự sinh con số thay cho engine.
-
-# **15. Database Specification**
-
-Đề xuất schema lõi:
-
-Conceptual data model, không phải ERD đầy đủ với toàn bộ khóa ngoại.
-
-| Domain       | Bảng dữ liệu                                         |
-| ------------ | ---------------------------------------------------- |
-| Identity     | users, sessions, organizations, memberships, roles   |
-| Workspace    | workspaces, projects, stores, preferences            |
-| Product      | products, variants, listings, product_observations   |
-| Research     | evidence, competitors, product_reviews, scoring_runs |
-| Marketing    | ad_accounts, campaigns, ad_sets, ads, daily_metrics  |
-| Commerce     | orders, order_items, refunds, payouts                |
-| Finance      | accounts, transactions, categories, reconciliations  |
-| Forecast     | scenarios, assumptions, forecast_runs                |
-| Automation   | workflows, triggers, executions, approvals           |
-| Integrations | connections, credentials, sync_runs, cursors         |
-| Reporting    | reports, exports, snapshots                          |
-| Governance   | audit_logs, data_versions, deletion_requests         |
-
-### **Database invariants**
-
-Mỗi dữ liệu nghiệp vụ cần `organization_id` hoặc `workspace_id` có ràng buộc rõ ràng. Dùng stable IDs, foreign keys, unique constraints, versioning và transaction phù hợp.
-
-Tiền tệ cần integer minor units hoặc decimal chính xác theo currency. Tỷ giá, percentage và unit cost dùng precision riêng. Không sử dụng floating-point không kiểm soát cho số dư kế toán.
-
-Đối với những dữ liệu nhập từ bên ngoài, cần unique constraint dạng:
-
-```
-organization_id
-+ connection_id
-+ resource_type
-+ external_id
-```
-
-Tránh trường hợp đồng bộ lại cùng một order tạo ra hai giao dịch.
-
-# **16. API Specification**
-
-Đề xuất API có versioning:
-
-| Method | Endpoint                       | Mục đích            |
-| ------ | ------------------------------ | ------------------- |
-| GET    | `/api/v1/workspaces`           | Danh sách workspace |
-| GET    | `/api/v1/products`             | Product search      |
-| POST   | `/api/v1/products`             | Tạo sản phẩm        |
-| PATCH  | `/api/v1/products/:id`         | Cập nhật            |
-| POST   | `/api/v1/imports`              | Khởi tạo import     |
-| GET    | `/api/v1/imports/:id`          | Kiểm tra tiến trình |
-| POST   | `/api/v1/imports/:id/commit`   | Commit dữ liệu      |
-| GET    | `/api/v1/metrics`              | KPI theo context    |
-| POST   | `/api/v1/analysis-runs`        | Tạo analysis job    |
-| POST   | `/api/v1/forecast-runs`        | Chạy forecast       |
-| GET    | `/api/v1/transactions`         | Danh sách giao dịch |
-| POST   | `/api/v1/transactions`         | Ghi giao dịch       |
-| POST   | `/api/v1/reconciliations`      | Đối soát            |
-| POST   | `/api/v1/connections/:id/sync` | Đồng bộ             |
-| GET    | `/api/v1/jobs/:id`             | Theo dõi job        |
-| POST   | `/api/v1/jobs/:id/cancel`      | Hủy job             |
-| POST   | `/api/v1/reports`              | Tạo báo cáo         |
-| GET    | `/api/v1/audit-logs`           | Lịch sử thay đổi    |
-
-Response thành công thống nhất:
-
-```
-{
-  "success": true,
-  "data": {},
-  "meta": {
-    "requestId": "req_example",
-    "schemaVersion": 1
-  }
-}
-```
-
-Response lỗi:
-
-```
-{
-  "success": false,
-  "error": {
-    "code": "VERSION_CONFLICT",
-    "message": "Dữ liệu đã được cập nhật.",
-    "retryable": false,
-    "requestId": "req_example"
-  }
-}
-```
-
-Các write API cần hỗ trợ idempotency key khi thích hợp. Update resource hỗ trợ optimistic concurrency bằng version hoặc ETag.
-
-# **17. Import / Export Specification**
-
-## **17.1. Import Wizard**
-
-1
-
-Upload
-
-2
-
-Mapping
-
-3
-
-Validate
-
-4
-
-Preview
-
-5
-
-Commit
-
-### **Kiểm tra dữ liệu — Ví dụ**
-
-Hợp lệ
-
-# **1.206**
-
-Cảnh báo
-
-# **27**
-
-Không hợp lệ
-
-# **15**
-
-Người dùng được xem lỗi theo dòng và trường dữ liệu trước khi xác nhận nhập.
-
-Cần hỗ trợ CSV, XLSX, JSON, API sync, paste bảng dữ liệu và reusable mapping templates.
-
-Tùy chọn duplicate policy gồm skip, update, merge, create new và manual review. Trước commit cần dry-run; sau commit cần import summary, error report, lịch sử và rollback khi có thể thực hiện an toàn.
-
-## **17.2. Export Center**
-
-Định dạng nên gồm CSV, XLSX, JSON, PDF và báo cáo theo lịch.
-
-Phải phân biệt rõ:
-
-| Export scope     | Dữ liệu                         |
-| ---------------- | ------------------------------- |
-| Current view     | Dữ liệu đang hiển thị           |
-| Selected rows    | Các bản ghi đã chọn             |
-| Filtered dataset | Tất cả bản ghi phù hợp bộ lọc   |
-| Full report      | Báo cáo hoàn chỉnh              |
-| Workspace backup | Toàn bộ dữ liệu có thể phục hồi |
-
-Đây là cải tiến quan trọng vì PDF hiện tại phản ánh phần giao diện đang tải, không tự tải các trang phân trang còn lại. Không nên dùng print view như cơ chế duy nhất để tạo báo cáo doanh nghiệp.
-
-# **18. Offline & Synchronization Specification**
-
-Đối với Business Workspace, kiến trúc local-first có thể tiếp tục được sử dụng làm cache và hàng đợi thao tác offline.
-
-\#chatgpt-mermaid-\_r_ll\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(13, 13, 13);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_ll\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_ll\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_ll\_ .error-icon{fill:rgb(243, 243, 243);}#chatgpt-mermaid-\_r_ll\_ .error-text{fill:rgb(13, 13, 13);stroke:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_ll\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_ll\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_ll\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_ll\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_ll\_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_ll\_ .marker.cross{stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_ll\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_ll\_ p{margin:0;}#chatgpt-mermaid-\_r_ll\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .cluster-label text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .cluster-label span{color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_ll\_ .label text,#chatgpt-mermaid-\_r_ll\_ span{fill:rgb(13, 13, 13);color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .node rect,#chatgpt-mermaid-\_r_ll\_ .node circle,#chatgpt-mermaid-\_r_ll\_ .node ellipse,#chatgpt-mermaid-\_r_ll\_ .node polygon,#chatgpt-mermaid-\_r_ll\_ .node path{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .rough-node .label text,#chatgpt-mermaid-\_r_ll\_ .node .label text,#chatgpt-mermaid-\_r_ll\_ .image-shape .label,#chatgpt-mermaid-\_r_ll\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_ll\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .rough-node .label,#chatgpt-mermaid-\_r_ll\_ .node .label,#chatgpt-mermaid-\_r_ll\_ .image-shape .label,#chatgpt-mermaid-\_r_ll\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_ll\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_ll\_ .root .anchor path{fill:rgb(143, 143, 143)!important;stroke-width:0;stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_ll\_ .arrowheadPath{fill:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_ll\_ .edgePath .path{stroke:rgb(143, 143, 143);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .flowchart-link{stroke:rgb(143, 143, 143);fill:none;}#chatgpt-mermaid-\_r_ll\_ .edgeLabel{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-\_r_ll\_ .edgeLabel p{background-color:rgb(252, 252, 252);}#chatgpt-mermaid-\_r_ll\_ .edgeLabel rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-\_r_ll\_ .labelBkg{background-color:rgba(252, 252, 252, 0.5);}#chatgpt-mermaid-\_r_ll\_ .cluster rect{fill:rgb(243, 243, 243);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .cluster text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ .cluster span{color:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(243, 243, 243);border:1px solid rgba(0, 0, 0, 0.1);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_ll\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(13, 13, 13);}#chatgpt-mermaid-\_r_ll\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_ll\_ .icon-shape,#chatgpt-mermaid-\_r_ll\_ .image-shape{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-\_r_ll\_ .icon-shape p,#chatgpt-mermaid-\_r_ll\_ .image-shape p{background-color:rgb(252, 252, 252);padding:2px;}#chatgpt-mermaid-\_r_ll\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_ll\_ .image-shape .label rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-\_r_ll\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_ll\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_ll\_ .node .neo-node{stroke:rgb(83, 154, 248);}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_ll\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_ll\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node .neo-line path{stroke:rgb(83, 154, 248);filter:none;}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_ll\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_ll\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_ll\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_ll\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_ll\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(0, 79, 153);}#chatgpt-mermaid-\_r_ll\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(0, 79, 153);}#chatgpt-mermaid-\_r_ll\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_ll\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_ll\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .node rect,#chatgpt-mermaid-\_r_ll\_ .node circle,#chatgpt-mermaid-\_r_ll\_ .node ellipse,#chatgpt-mermaid-\_r_ll\_ .node polygon,#chatgpt-mermaid-\_r_ll\_ .node path{fill:rgb(229, 243, 255);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_ll\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_ll\_ .mermaid-decision .label-container{fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_ll\_ .edgePaths .flowchart-link{stroke:rgb(143, 143, 143);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_ll\_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-\_r_ll\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}User mutationValidate locallyIndexedDB outboxOnline?Pending syncSend mutation to APIVersion conflict?Commit server transactionConflict resolutionUpdate local cacheMark syncedNoYesNoYes
-
-Mỗi thao tác cần mutation ID, resource ID, expected version và trạng thái đồng bộ.
-
-Không được tự động dùng last-write-wins với dữ liệu tài chính, quyền truy cập hoặc thông tin đã phê duyệt.
-
-Các trường hợp xung đột metadata có thể merge theo từng field nếu an toàn; trường hợp nhạy cảm cần người dùng xác nhận.
-
-# **19. Edge Cases — Ma trận kiểm thử bắt buộc**
-
-Đây là phần đặc biệt quan trọng nếu mục tiêu là vận hành ổn định. Không thể chỉ test happy path.
-
-## **19.1. Network & API**
-
-| ID     | Tình huống               | Kết quả yêu cầu                         |
-| ------ | ------------------------ | --------------------------------------- |
-| NET-01 | Mất mạng khi mở app      | Local mode hoặc lỗi có hướng phục hồi   |
-| NET-02 | Mất mạng khi đang save   | Pending/failed rõ ràng                  |
-| NET-03 | Timeout                  | Retry có giới hạn                       |
-| NET-04 | HTTP 429                 | Backoff                                 |
-| NET-05 | HTTP 401                 | Re-authentication                       |
-| NET-06 | HTTP 403                 | Không cho thao tác trái quyền           |
-| NET-07 | HTTP 500                 | Error boundary đúng phạm vi             |
-| NET-08 | Response JSON sai        | Reject có kiểm soát                     |
-| NET-09 | API trả dữ liệu rỗng     | Không ghi đè dữ liệu tốt                |
-| NET-10 | Response đến sai thứ tự  | Không overwrite context mới             |
-| NET-11 | Người dùng hủy request   | Dừng request và cập nhật UI             |
-| NET-12 | Provider mất kết nối lâu | Degraded mode                           |
-| NET-13 | Redis lỗi                | Kiểm soát quota theo chính sách an toàn |
-
-## **19.2. Data & Storage**
-
-| ID     | Tình huống                   | Kết quả yêu cầu                     |
-| ------ | ---------------------------- | ----------------------------------- |
-| DAT-01 | Dữ liệu null                 | Không crash                         |
-| DAT-02 | JSON bị hỏng                 | Giữ bản gốc                         |
-| DAT-03 | ID trùng                     | Reject/merge theo policy            |
-| DAT-04 | Import cùng file hai lần     | Không nhân đôi ngoài ý muốn         |
-| DAT-05 | File vượt dung lượng         | Reject trước xử lý nặng             |
-| DAT-06 | Storage quota exceeded       | Giữ dữ liệu trước đó                |
-| DAT-07 | Hai tab cập nhật cùng lúc    | Không mất update hợp lệ             |
-| DAT-08 | Hai thiết bị sửa cùng record | Detect conflict                     |
-| DAT-09 | Restore backup lỗi           | Atomic rollback                     |
-| DAT-10 | Backup phiên bản cũ          | Migration hoặc lỗi rõ ràng          |
-| DAT-11 | Browser bị đóng khi save     | Không có partial commit             |
-| DAT-12 | Tên chứa emoji/Unicode       | Hiển thị và lưu đúng                |
-| DAT-13 | CSV formula injection        | Không thực thi công thức khi export |
-| DAT-14 | Ngày quan sát tương lai      | Reject hoặc đánh dấu                |
-| DAT-15 | Dataset không có records     | Empty state                         |
-| DAT-16 | Backup từ workspace khác     | Validate tenant và quyền            |
-
-## **19.3. Financial Logic**
-
-| ID     | Tình huống              | Kết quả yêu cầu              |
-| ------ | ----------------------- | ---------------------------- |
-| FIN-01 | Doanh thu bằng 0        | Không chia cho 0             |
-| FIN-02 | Không có conversions    | CPA = N/A                    |
-| FIN-03 | Ads spend bằng 0        | ROAS không hiển thị sai      |
-| FIN-04 | Lợi nhuận âm            | Hiển thị đúng số âm          |
-| FIN-05 | 0,1 + 0,2               | Không sai số tiền            |
-| FIN-06 | Số tiền quá lớn         | Validate và không overflow   |
-| FIN-07 | Refund một phần         | Adjust đúng                  |
-| FIN-08 | Refund toàn phần        | Doanh thu ròng đúng          |
-| FIN-09 | Order và payout         | Không double count           |
-| FIN-10 | Đổi tiền tệ             | FX đúng chiều                |
-| FIN-11 | Tỷ giá cũ               | Gắn stale status             |
-| FIN-12 | Phí cố định và %        | Tính đúng thứ tự             |
-| FIN-13 | Payout trễ              | Dự báo cash flow chính xác   |
-| FIN-14 | Giao dịch khác múi giờ  | Đúng kỳ báo cáo              |
-| FIN-15 | Submit hai lần          | Chỉ tạo một giao dịch        |
-| FIN-16 | Chỉnh sửa kỳ đã khóa    | Từ chối hoặc tạo điều chỉnh  |
-| FIN-17 | Transfer giữa tài khoản | Không tăng giả tạo doanh thu |
-| FIN-18 | Chi phí chưa biết       | Không biến thành actual zero |
-
-## **19.4. UI/UX & Compatibility**
-
-| ID    | Tình huống                      | Kết quả yêu cầu                     |
-| ----- | ------------------------------- | ----------------------------------- |
-| UI-01 | Màn hình 320–375px              | Không vỡ layout chính               |
-| UI-02 | Màn hình ultrawide              | Tận dụng không gian                 |
-| UI-03 | Browser zoom 200%               | Không mất chức năng                 |
-| UI-04 | Keyboard-only                   | Thao tác đầy đủ                     |
-| UI-05 | Dark mode                       | Contrast phù hợp                    |
-| UI-06 | Reduced motion                  | Tôn trọng thiết lập                 |
-| UI-07 | Chuỗi văn bản rất dài           | Wrap/truncate đúng                  |
-| UI-08 | Modal chồng nhau                | Focus đúng                          |
-| UI-09 | Dropdown gần mép màn hình       | Không bị cắt                        |
-| UI-10 | Filter không có kết quả         | Có clear filter                     |
-| UI-11 | Loading rất chậm                | Có trạng thái và cancel nếu phù hợp |
-| UI-12 | Double-click submit             | Không tạo duplicate                 |
-| UI-13 | Reload trang                    | Khôi phục context phù hợp           |
-| UI-14 | Chuyển module khi đang chạy job | Không mất job                       |
-| UI-15 | PDF light/dark mode             | Không mất biểu đồ và chữ            |
-| UI-16 | Firefox/Safari                  | Không mất chức năng lõi             |
-| UI-17 | Screen reader                   | Label và semantics chính xác        |
-| UI-18 | Dữ liệu 100.000 records         | Không freeze UI                     |
-| UI-19 | Touch device                    | Không phụ thuộc hover               |
-
-Ngoài các case trên cần thực hiện combinatorial testing, ví dụ: vừa offline, vừa sửa record, vừa hết storage quota. Các lỗi phức tạp thường xuất hiện từ tổ hợp nhiều điều kiện chứ không phải một điều kiện đơn lẻ.
-
-# **20. Production Infrastructure & High Availability**
-
-## **20.1. Deployment Topology**
-
-Nên bắt đầu bằng managed database, Redis, object storage và worker service. Chỉ sử dụng Kubernetes hoặc microservices nếu quy mô thực tế chứng minh chúng cần thiết.
-
-## **20.2. Service Level Objectives**
-
-| Hạng mục                    | Production target đề xuất |
-| --------------------------- | ------------------------- |
-| Availability                | 99,9% mỗi tháng           |
-| RPO                         | ≤ 15 phút                 |
-| RTO                         | ≤ 60 phút                 |
-| Internal API error rate     | Dưới 0,5%                 |
-| Cross-tenant data leakage   | 0                         |
-| Silent data loss            | 0 trong các test bắt buộc |
-| Duplicate financial posting | 0                         |
-| Backup verification         | Định kỳ tự động           |
-| Restore drill               | Ít nhất hàng quý          |
-| Critical security findings  | 0 khi release             |
-| Job failure recovery        | Retry hoặc DLQ            |
-| Rollback capability         | Có và đã diễn tập         |
-
-99,9% availability tương đương ngân sách downtime khoảng 43 phút trong tháng 30 ngày. Đây là mục tiêu cần kiểm chứng bằng monitoring thực tế, không phải cam kết hiện tại.
-
-## **20.3. Resilience Patterns**
-
-Áp dụng timeout, exponential backoff, jitter, circuit breaker, request deduplication, bulkhead isolation, rate limiting, load shedding, idempotency, dead-letter queue và graceful degradation.
-
-Ví dụ, nếu AI provider bị downtime:
-
-| Module               | Hành vi                          |
-| -------------------- | -------------------------------- |
-| Product Explorer     | Vẫn hoạt động                    |
-| Financial Calculator | Vẫn hoạt động                    |
-| Historical Reports   | Vẫn hoạt động                    |
-| Import CSV           | Vẫn hoạt động                    |
-| AI Research          | Báo provider unavailable         |
-| AI Creative          | Cho phép retry hoặc đổi provider |
-
-Không để một integration bên ngoài khiến toàn bộ MarPilot không sử dụng được.
-
-# **21. CI/CD Specification**
-
-Hiện tại script `lint` chạy TypeScript type-check. Đề xuất tách lại thành các script có mục đích rõ ràng.
-
-```
-{
-  "scripts": {
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit --incremental false",
-    "format:check": "prettier --check .",
-    "test:unit": "tsx --test tests/*.test.ts",
-    "test:integration": "vitest run --project integration",
-    "test:e2e": "playwright test",
-    "build": "next build --webpack"
-  }
-}
-```
-
-Đây là ví dụ target scripts, cần cài đặt và cấu hình công cụ tương ứng trước khi sử dụng.
-
-Pipeline phát hành:
-
-1. Install dependencies bằng lockfile
-2. Formatting, lint, type-check
-3. Unit & property-based tests
-4. Integration & API contract tests
-5. Security scan, secret scan, SBOM
-6. Production build
-7. Cross-browser E2E tests
-8. Accessibility & visual regression
-9. Deploy preview/staging
-10. Smoke test và migration verification
-11. Approval / Release gate
-12. Production deploy và health verification
-
-Bổ sung branch protection, required status checks, CODEOWNERS, release notes, semantic versioning, dependency update policy và rollback procedure.
-
-Các file generated như `tsconfig.tsbuildinfo` nên được xem xét loại khỏi source control nếu không có lý do đặc biệt để theo dõi.
-
-# **22. Implementation Roadmap — Lộ trình nâng cấp**
-
-Đây là thứ tự triển khai tôi đề xuất để không làm project phức tạp hơn trong khi nền tảng còn chưa ổn định.
-
-### **MarPilot Production Roadmap**
-
-0
-
-Phase 0
-
-**Audit & Stabilization**
-
-CI, bug fixing, test coverage
-
-1
-
-Phase 1
-
-**Architecture & Data Integrity**
-
-Refactor, domain engine, validation
-
-2
-
-Phase 2
-
-**Business Core**
-
-Auth, PostgreSQL, RBAC, sync
-
-3
-
-Phase 3
-
-**UX & Performance**
-
-Workbench, design system, optimization
-
-4
-
-Phase 4
-
-**Real Data Integrations**
-
-Commerce, Ads, Finance
-
-5
-
-Phase 5
-
-**Automation & AI**
-
-Workers, scheduler, AI governance
-
-6
-
-Phase 6
-
-**Enterprise Hardening**
-
-Observability, DR, load, security
-
-7
-
-Phase 7
-
-**Controlled Production Release**
-
-Pilot, staging, SLO verification
-
-## **22.1. Detailed Engineering Backlog**
-
-| Ticket | Công việc                                  | Priority |
-| ------ | ------------------------------------------ | -------- |
-| MP-001 | Xác định nguyên nhân CI failure            | P0       |
-| MP-002 | Chạy lại toàn bộ build và test trên HEAD   | P0       |
-| MP-003 | Thiết lập ESLint và formatting             | P1       |
-| MP-004 | Dependency/security audit                  | P0       |
-| MP-005 | Feature inventory và button behavior audit | P1       |
-| MP-006 | Refactor CommandCenterClient               | P1       |
-| MP-007 | Shared validation schemas                  | P0       |
-| MP-008 | Canonical metric engine                    | P0       |
-| MP-009 | Chuẩn hóa money và FX precision            | P0       |
-| MP-010 | Data provenance theo từng field            | P1       |
-| MP-011 | Tách demo và production dataset            | P0       |
-| MP-012 | Authentication                             | P0       |
-| MP-013 | Organization/workspace model               | P0       |
-| MP-014 | Server-side RBAC                           | P0       |
-| MP-015 | PostgreSQL persistence                     | P0       |
-| MP-016 | Tenant isolation tests                     | P0       |
-| MP-017 | IndexedDB migration tool                   | P0       |
-| MP-018 | Local/cloud repository abstraction         | P1       |
-| MP-019 | Offline outbox và conflict resolution      | P1       |
-| MP-020 | Audit trail                                | P0       |
-| MP-021 | Import wizard                              | P1       |
-| MP-022 | Centralized Export Center                  | P1       |
-| MP-023 | Background report generation               | P2       |
-| MP-024 | Design system                              | P1       |
-| MP-025 | Responsive workbench                       | P1       |
-| MP-026 | Global context/filters                     | P1       |
-| MP-027 | Virtualized data grids                     | P2       |
-| MP-028 | Accessibility remediation                  | P1       |
-| MP-029 | Product lifecycle                          | P1       |
-| MP-030 | Evidence management                        | P1       |
-| MP-031 | Scoring engine cải tiến                    | P1       |
-| MP-032 | Shopify connector                          | P1       |
-| MP-033 | Ads connector architecture                 | P1       |
-| MP-034 | GA4 integration                            | P2       |
-| MP-035 | Order và refund synchronization            | P1       |
-| MP-036 | Payout reconciliation                      | P1       |
-| MP-037 | Multi-currency ledger                      | P1       |
-| MP-038 | Budget vs actual                           | P1       |
-| MP-039 | Forecast engine nâng cao                   | P1       |
-| MP-040 | Trading workspace tách riêng               | P2       |
-| MP-041 | Queue và worker architecture               | P1       |
-| MP-042 | Durable scheduler                          | P1       |
-| MP-043 | Automation rule engine                     | P1       |
-| MP-044 | AI Gateway                                 | P1       |
-| MP-045 | AI structured output validation            | P1       |
-| MP-046 | AI cost governance                         | P1       |
-| MP-047 | Alert/notification center                  | P1       |
-| MP-048 | Centralized error handling                 | P0       |
-| MP-049 | Request cancellation/deduplication         | P1       |
-| MP-050 | Health/readiness endpoints                 | P1       |
-| MP-051 | Structured logging                         | P1       |
-| MP-052 | Tracing & metrics                          | P1       |
-| MP-053 | Secret management                          | P0       |
-| MP-054 | CSP hardening                              | P0       |
-| MP-055 | Backup/PITR                                | P0       |
-| MP-056 | Disaster recovery drill                    | P0       |
-| MP-057 | Cross-browser E2E                          | P1       |
-| MP-058 | Load and stress testing                    | P1       |
-| MP-059 | Security testing                           | P0       |
-| MP-060 | Staging và production release gates        | P0       |
-
-## **22.2. Những việc chưa nên làm ngay**
-
-Không nên ưu tiên thêm 20–30 calculator mới, tạo thêm nhiều tab phân hệ, chuyển toàn bộ sang microservices, xây dựng hệ thống AI agent tự hành phức tạp, tích hợp giao dịch tài chính thật hoặc viết lại frontend chỉ để thay đổi thẩm mỹ.
-
-Các tính năng đó có thể làm project trông lớn hơn, nhưng không giải quyết nguyên nhân chính khiến hệ thống chưa đạt production readiness.
-
-# **23. UI Functionality Contract**
-
-Để tránh tình trạng nút có trên giao diện nhưng hoạt động không đúng, mọi feature phải có contract giữa UI, business logic và persistence.
-
-| UI Control     | Contract bắt buộc                               |
-| -------------- | ----------------------------------------------- |
-| Save           | Validate → persist → verify → success           |
-| Delete         | Confirm → authorize → delete/reverse → feedback |
-| Refresh        | Fetch actual data → update freshness            |
-| Recalculate    | Tính lại từ snapshot hiện tại                   |
-| AI Research    | Provider request → validate → store evidence    |
-| Import         | Parse → validate → preview → commit             |
-| Export         | Snapshot scope → generate → deliver             |
-| Connect        | Real provider authentication                    |
-| Disconnect     | Revoke hoặc remove connection                   |
-| Run automation | Create execution → status → audit               |
-| Cancel         | Dừng hoặc đánh dấu cancellation đúng thực tế    |
-| Retry          | Chỉ retry operation an toàn                     |
-| Filter         | Query context đồng nhất                         |
-| Compare        | Cùng đơn vị, kỳ và phạm vi                      |
-| Notification   | Phản ánh event thực                             |
-
-Một nút không được xem là hoàn thành nếu chỉ mở modal, chạy loading animation, hiển thị toast hoặc trả mock response.
-
-# **24. Definition of Done — Tiêu chuẩn hoàn thành mỗi tính năng**
-
-### **Feature completion checklist**
-
-0/15
-
-Business requirements và scope đã rõ ràng
-
-UI không có dead buttons hoặc placeholder giả chức năng
-
-Validation phía client và server phù hợp
-
-Permission và tenant isolation đã kiểm tra
-
-Có loading, empty, error và success states
-
-Có xử lý request trùng và race condition
-
-Dữ liệu chỉ báo lưu thành công sau commit
-
-Có unit test cho business logic
-
-Có integration/E2E test cho critical flow
-
-Responsive, keyboard và accessibility đạt yêu cầu
-
-Performance budget được kiểm tra
-
-Không có secret hoặc dữ liệu nhạy cảm trong log
-
-Documentation và changelog đã cập nhật
-
-Không làm hỏng dữ liệu hoặc feature cũ
-
-Có rollback hoặc recovery phù hợp
-
-&#x20;Sao chép checklist
-
-# **25. Production Release Gate — Tiêu chuẩn Go/No-Go**
-
-Release readiness checklist
-
-# **NO-GO**
-
-# **0/14**
-
-**CI/CD**
-
-Tất cả required checks pass trên commit phát hành
-
-**Data integrity**
-
-Không mất dữ liệu và không tạo duplicate trong critical flows
-
-**Business accuracy**
-
-Kết quả tính toán khớp golden test fixtures
-
-**Security**
-
-Không còn lỗ hổng critical/high chưa xử lý hoặc chưa được chấp nhận đúng quy trình
-
-**Tenant isolation**
-
-Không thể truy cập dữ liệu tổ chức khác
-
-**Reliability**
-
-Timeout, retry, recovery và degraded mode đạt test
-
-**Performance**
-
-Đạt performance budget trên quy mô mục tiêu
-
-**UI/UX**
-
-Critical flows hoạt động trên browser và viewport hỗ trợ
-
-**Backup**
-
-Khôi phục thành công và đạt RPO/RTO
-
-**Observability**
-
-Log, metrics, alerts và correlation ID hoạt động
-
-**Integrations**
-
-Connector thật được kiểm chứng với tài khoản có quyền
-
-**Deployment**
-
-Staging smoke test, migration và rollback đã được kiểm tra
-
-**User acceptance**
-
-Pilot/UAT được người phụ trách nghiệp vụ phê duyệt
-
-**Documentation**
-
-Có runbook, hướng dẫn vận hành và xử lý sự cố
-
-Checklist dùng để nghiệm thu khi triển khai nâng cấp. Việc chưa đánh dấu không đồng nghĩa hệ thống chắc chắn thất bại ở tiêu chí đó; cần bằng chứng xác minh. Sao chép release gate
-
-# **PHẦN III. MASTER PROMPT TRIỂN KHAI CHO CODING AGENT**
-
-Bạn có thể sử dụng specification phía trên làm tài liệu yêu cầu, kết hợp prompt sau cho coding agent làm việc trực tiếp trong repository.
-
-# MarPilot Next — Enterprise Production Upgrade
-
-## Role
-
-Act as a Principal Software Architect, Senior Full-stack Engineer, Security Engineer, QA Automation Engineer, DevOps Engineer, Business Intelligence Specialist, Financial Systems Engineer, and Senior UI/UX Designer.
-
-Your mission is to transform the existing MarPilot repository into a reliable, maintainable, scalable, secure, high-performance, production-grade business intelligence and operations platform.
-
-## Core directives
-
-Do not blindly rewrite the entire project. Audit the current repository, understand all existing business logic, preserve validated functionality, and perform incremental improvements.
-
-Prioritize correctness, data integrity, reliability, security, maintainability, accessibility, and usability before adding new features.
-
-Never implement placeholder functionality, fake live data, misleading metrics, simulated success states, decorative buttons without working behavior, or incomplete workflows presented as production-ready features.
-
-## Stage 1 — Repository audit
-
-Inspect all source files, dependencies, configuration, documentation, tests, routes, components, hooks, utility functions, schemas, persistence implementations, and deployment workflows.
-
-Identify:
-
-- Broken or incomplete functionality.
-- Dead code and unused dependencies.
-- Duplicate business logic.
-- Incorrect financial and marketing calculations.
-- Invalid assumptions.
-- Race conditions and stale closures.
-- Memory leaks and excessive rendering.
-- Security vulnerabilities.
-- Missing validation and authorization.
-- Inconsistent state and conflicting filters.
-- Misleading UI controls.
-- Accessibility and responsive issues.
-- Missing test cases and deployment blockers.
-
-Create a prioritized issue register with file paths, reproduction steps, evidence, root causes, severity, proposed fixes, regression tests, and acceptance criteria.
-
-Resolve the failing CI workflow before proceeding to major feature expansion.
-
-## Stage 2 — Core architecture
-
-Refactor the existing application into cohesive feature modules and domain services.
-
-Separate presentation, application logic, domain calculations, persistence, integrations, and infrastructure.
-
-Reduce the responsibilities of CommandCenterClient. Introduce shared context, deterministic calculation engines, repository abstractions, and consistent state management.
-
-Preserve local-first functionality while introducing an optional authenticated business workspace backed by PostgreSQL.
-
-Implement organization isolation, user membership, RBAC, audit trails, data versioning, optimistic concurrency, idempotency, and transactional persistence.
-
-## Stage 3 — Business logic
-
-Create canonical calculation engines for unit economics, marketing metrics, product scoring, multi-currency finance, cash flow, forecasting, and risk analysis.
-
-Separate actual data, estimated data, simulated data, AI-generated hypotheses, and forecasts.
-
-Never treat missing data as verified zero. Preserve provenance, source timestamps, currency, units, completeness, verification status, and calculation versions.
-
-Use exact monetary representations and deterministic rounding policies.
-
-Provide golden fixtures, property-based tests, boundary tests, and cross-module consistency tests.
-
-## Stage 4 — UI/UX
-
-Build a unified, responsive business workbench.
-
-Use compact navigation, consistent design tokens, accessible primitives, global context filters, resizable split panes, searchable data grids, contextual inspectors, saved views, keyboard shortcuts, and progressive disclosure.
-
-Keep related analytics and operational data visible together where useful, especially on wide desktop screens.
-
-Remove redundant text, duplicate controls, confusing navigation, unnecessary modal layers, fake progress animations, and unused actions.
-
-Provide consistent loading, empty, offline, pending, validation, warning, error, retry, and success states.
-
-Support desktop, tablet, mobile, keyboard navigation, screen readers, dark mode, high contrast, and reduced motion.
-
-## Stage 5 — Data integrations
-
-Build reusable connectors for commerce, advertising, analytics, finance, and AI providers.
-
-Use authorized official APIs where available.
-
-Implement capability discovery, OAuth scope validation, token refresh, incremental sync, pagination, webhook handling, request deduplication, rate limits, retries, reconciliation, error isolation, and data freshness indicators.
-
-Never advertise connector capabilities that the platform or granted permissions do not support.
-
-## Stage 6 — Automation and AI
-
-Implement a durable job queue, scheduler, background workers, workflow engine, notification center, execution history, cancellation, retry policies, dead-letter queues, and approval gates.
-
-Build an AI gateway with provider abstraction, structured output validation, prompt-injection defenses, secret handling, quota enforcement, cost accounting, data access policies, provenance, and human approval for high-impact operations.
-
-All financial calculations must be deterministic and independently testable.
-
-## Stage 7 — Production hardening
-
-Implement environment validation, structured logging, tracing, metrics, service health and readiness checks, secure headers, tenant isolation, secret management, security scans, automated backups, recovery procedures, and deployment rollback.
-
-Add cross-browser E2E testing, accessibility testing, integration testing, visual regression testing, load testing, failure injection, and restore verification.
-
-Do not claim production readiness without corresponding test and operational evidence.
-
-## Required deliverables
-
-Maintain the following repository documentation:
-
-- docs/AUDIT_REPORT.md
-- docs/ARCHITECTURE.md
-- docs/PRODUCT_SPEC.md
-- docs/DATA_MODEL.md
-- docs/API_SPEC.md
-- docs/METRIC_DEFINITIONS.md
-- docs/SECURITY_MODEL.md
-- docs/UX_GUIDELINES.md
-- docs/TEST_STRATEGY.md
-- docs/EDGE_CASE_MATRIX.md
-- docs/MIGRATION_PLAN.md
-- docs/DEPLOYMENT.md
-- docs/OPERATIONS_RUNBOOK.md
-- docs/DISASTER_RECOVERY.md
-- docs/PRODUCTION_READINESS.md
-- docs/CHANGELOG.md
-
-Maintain a prioritized engineering backlog and a traceability matrix linking requirements, implementations, tests, and release criteria.
-
-## Implementation protocol
-
-For every change:
-
-1. Understand the existing behavior.
-2. Identify affected dependencies and business rules.
-3. Write or update the relevant tests.
-4. Implement the smallest coherent change.
-5. Validate data integrity and permissions.
-6. Run lint, type checking, unit tests, integration tests, and relevant E2E tests.
-7. Fix regressions before continuing.
-8. Update documentation and the engineering backlog.
-9. Record any unresolved blockers honestly.
-
-Do not delete working functionality merely to simplify implementation. Do not introduce unnecessary dependencies or architectural complexity.
-
-Production release is permitted only after all mandatory release gates have been verified.
-
-# **26. Nguồn mã và bằng chứng audit**
-
-Các tài liệu, file và cấu hình quan trọng mà tôi đã truy cập:
-
-| Nguồn                                                                                                                                          | Nội dung                               |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| [Repository & README](https://github.com/thuongtruong109/marpilot?utm_source=chatgpt.com)                                                      | Kiến trúc, chức năng, giới hạn         |
-| [package.json](https://github.com/thuongtruong109/marpilot/blob/main/package.json?utm_source=chatgpt.com)                                      | Dependencies, scripts                  |
-| [CommandCenterClient.tsx](https://github.com/thuongtruong109/marpilot/blob/main/src/components/CommandCenterClient.tsx?utm_source=chatgpt.com) | State, filtering, navigation, analysis |
-| [workspace-db.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/workspace-db.ts?utm_source=chatgpt.com)                        | Local persistence                      |
-| [workspace-storage.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/workspace-storage.ts?utm_source=chatgpt.com)              | Backup/restore module                  |
-| [data-import.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/data-import.ts?utm_source=chatgpt.com)                          | Import và provenance                   |
-| [economics.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/economics.ts?utm_source=chatgpt.com)                              | Unit economics                         |
-| [finance.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/finance.ts?utm_source=chatgpt.com)                                  | Cash ledger và trading calculator      |
-| [intelligence.ts](https://github.com/thuongtruong109/marpilot/blob/main/src/lib/intelligence.ts?utm_source=chatgpt.com)                        | Score, review, alert rules             |
-| [next.config.ts](https://github.com/thuongtruong109/marpilot/blob/main/next.config.ts?utm_source=chatgpt.com)                                  | Build/security configuration           |
-| [playwright.config.ts](https://github.com/thuongtruong109/marpilot/blob/main/playwright.config.ts?utm_source=chatgpt.com)                      | Browser testing                        |
-| [GitHub Actions](https://github.com/thuongtruong109/marpilot/actions?utm_source=chatgpt.com)                                                   | CI status                              |
-
-Để audit sâu hơn ở cấp độ từng dòng code, toàn bộ test suite và log CI, bạn có thể kết nối GitHub với ChatGPT hoặc cung cấp repository dưới dạng ZIP. Trong lần đánh giá này, tôi chưa thể clone, build hay chạy project trực tiếp, nên không thể chứng nhận rằng từng button, modal, tính toán và luồng xử lý đã hoạt động đúng.
-
-# **27. Kết luận cuối cùng**
-
-| Câu hỏi                                    | Đánh giá                                  |
-| ------------------------------------------ | ----------------------------------------- |
-| Project đã hoàn thiện chưa?                | Chưa                                      |
-| Đã vượt qua giai đoạn demo chưa?           | Có, xét về phạm vi và kiến trúc           |
-| Có thể dùng cá nhân không?                 | Phù hợp về mục đích, cần xác minh runtime |
-| Có thể dùng nội bộ doanh nghiệp nhỏ không? | Có thể pilot có kiểm soát                 |
-| Đã Enterprise-ready chưa?                  | Chưa                                      |
-| Đã tối ưu toàn diện chưa?                  | Chưa có bằng chứng                        |
-| UI/UX đã linh hoạt hoàn toàn chưa?         | Có nền tảng tốt, cần cải tiến workflow    |
-| Có thể còn lỗi phát sinh không?            | Có, nhiều edge case chưa được xác minh    |
-| Business logic đã đầy đủ chưa?             | Chưa                                      |
-| Có cần thêm tính năng không?               | Có, ưu tiên tính năng nền tảng            |
-| Có nên rewrite toàn bộ không?              | Không                                     |
-| Có tiềm năng phát triển thành SaaS không?  | Có                                        |
-
-**Điều quan trọng nhất với MarPilot lúc này không phải là có thêm thật nhiều tính năng. Mà là biến những tính năng hiện có thành một hệ thống thống nhất, có dữ liệu đáng tin cậy, có khả năng tự phục hồi, có thể kiểm thử, có thể mở rộng và thực sự giải quyết được toàn bộ quy trình làm việc của người dùng.**
-
-Tôi sẽ ưu tiên hướng phát triển:
-
-**Advanced Local Workspace → Reliable Business Workspace → Multi-user Intelligence Platform → Production SaaS.**
-
-Giữ lại những điểm mạnh đang có, đặc biệt là data provenance, IndexedDB, backup/restore, các calculation engine và kiến trúc module. Sau đó xử lý các release blocker, chuẩn hóa business logic, tái cấu trúc UI/UX, xây dựng nền tảng dữ liệu doanh nghiệp rồi mới mở rộng integration và automation. Đây là con đường giúp MarPilot trưởng thành thành một sản phẩm thực sự thay vì chỉ trở thành một ứng dụng có ngày càng nhiều chức năng.
+| Hạng mục                | Điểm /10 | Nhận xét ngắn                                                  |
+| ----------------------- | -------- | -------------------------------------------------------------- |
+| Độ hoàn thiện tính năng | 5        | Nhiều màn hình, nhưng một phần là số tĩnh hoặc khung chưa chạy |
+| Độ đúng của số liệu     | 4        | Lỗi nhập số, dự báo tiền mặt, thị trường                       |
+| Bảo mật và phân quyền   | 3        | Nền băm mật khẩu tốt, luật nghiệp vụ hở                        |
+| Ổn định                 | 5        | Build và 72 unit test đạt; test trình duyệt còn đỏ             |
+| UI/UX                   | 6        | Gọn, nhất quán; điều hướng và mobile còn nặng                  |
+| Vận hành                | 3        | Chưa có Docker, migration, backup máy chủ tự động              |
+
+Điểm số là đánh giá chủ quan của người rà soát, dùng để xếp ưu tiên.
+
+**Điểm mạnh nên giữ:** giao dịch IndexedDB an toàn giữa nhiều tab, có điểm phục hồi; chặn SSRF cho endpoint AI tùy chỉnh; API key cá nhân chỉ nằm trong bộ nhớ; mật khẩu băm scrypt, token phiên chỉ lưu dạng băm; SQL dùng tham số và lọc theo tổ chức; giao diện ghi rõ dữ liệu mô phỏng; `npm audit` 0 lỗ hổng.
+
+## Phạm vi và cách kiểm tra
+
+Bản được đánh giá là commit 5fd71b9 ("complete AUD-01 to AUD-25", đẩy ngày 09/12/2026). Đợt rà soát đầu đọc bản trước đó (a61d552); các lỗi chưa kiểm lại trên bản mới được ghi rõ.
+
+| Kiểm tra                                                              | Kết quả                             |
+| --------------------------------------------------------------------- | ----------------------------------- |
+| `npm run lint` (script kiểm tĩnh + TypeScript)                        | Đạt                                 |
+| `npm test`                                                            | 72/72 đạt                           |
+| `npm run build`                                                       | Đạt                                 |
+| `npm audit`                                                           | 0 lỗ hổng                           |
+| Playwright e2e                                                        | 18/22 đạt, 4 trượt                  |
+| [GitHub Actions](https://github.com/thuongtruong109/marpilot/actions) | Cả 2 lần chạy gần nhất đều thất bại |
+
+Tài liệu `docs/PRODUCTION_READINESS.md` trong repo đánh dấu e2e đạt 22/22. Kết quả này không khớp với lần chạy của tôi và trạng thái CI.
+
+Môi trường thử: Node 22.23.5 (CI dùng 24.15.0), Chromium có sẵn (khác bản Playwright ghim). Nhãn bằng chứng dùng trong tài liệu:
+
+- **Chạy**: đã tái hiện trên app hoặc API chạy cục bộ với dữ liệu giả.
+- **Mã**: xác định bằng đọc mã.
+- **Mã (bản cũ)**: đọc trên a61d552, chưa kiểm lại.
+
+Chưa kiểm tra: gọi AI provider thật, Redis thật, tỷ giá trực tiếp, Safari/Firefox, tải đồng thời lớn, tính đúng pháp lý của quy tắc thuế.
+
+## Kiến trúc và bản đồ tính năng
+
+Ứng dụng vẫn là "local-first": người dùng làm việc trên trình duyệt, còn Business Workspace trên máy chủ là một bản sao đẩy lên bằng tay. Đây là gốc của nhiều xung đột bên dưới.
+
+&#91;embedded content: kiến trúc hiện tại ở commit 5fd71b9\]
+
+| Nhóm                 | Phân hệ                                        | Tình trạng thực tế                                                 |
+| -------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
+| Nghiên cứu           | Command Center, Thị trường, Kho SKU, DA/BA Lab | Chạy; danh mục 45 SKU và nhiều biểu đồ là mô phỏng hoặc số cố định |
+| Marketing            | Phễu, break-even, phân bổ ngân sách            | Nhập Ads chạy; benchmark là số tĩnh                                |
+| Tài chính            | Sổ thu chi, Dự báo, MMO Lab                    | Chạy; có lỗi số dư dự báo và khóa sổ                               |
+| Chuỗi cung ứng, Thuế | 3PL, MOQ, đánh giá lô hàng                     | Chủ yếu là máy tính giả định                                       |
+| Dữ liệu              | Import thường, Import Wizard, backup           | Hai đường nhập song song                                           |
+| Doanh nghiệp         | Đăng nhập, thành viên, audit, đồng bộ          | Mới thêm; chưa dùng được cho nhóm thật                             |
+| Mở rộng              | Connectors, Jobs                               | Connectors chỉ là danh mục mô tả; Jobs không thực thi việc gì      |
+
+## Lỗi nghiêm trọng: bảo mật, dữ liệu, ổn định
+
+P0 là chặn phát hành, P1 phải sửa trước khi có khách thật. Đường dẫn tính từ `src/`.
+
+### Bảo mật và phân quyền
+
+| ID    | Mức | Lỗi và hậu quả                                                                                                                                                                    | Vị trí                                                         | Bằng chứng |
+| ----- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------- |
+| SEC-1 | P0  | Lỗi 503 của bộ giới hạn bị nuốt, nên production không Redis (hoặc Redis hỏng) không giới hạn đăng nhập, đăng ký. Dò mật khẩu tự do; `scryptSync` chặn event loop, dễ bị làm nghẽn | `app/api/v1/auth/route.ts`                                     | Chạy       |
+| SEC-2 | P0  | Admin gửi email của Owner với role `viewer` là Owner bị hạ quyền. Không có luật "luôn còn ít nhất 1 Owner"                                                                        | `server/services/workspace-service.ts` `addOrganizationMember` | Chạy       |
+| SEC-3 | P1  | Ai truy cập được máy chủ cũng tự đăng ký tổ chức mới; không có công tắc tắt                                                                                                       | `api/v1/auth` mode `register`                                  | Chạy       |
+| SEC-4 | P1  | Khi có Redis, hạn mức đăng nhập dùng chung một bộ đếm 10 lần/phút cho mọi người. Một người có thể khóa tất cả                                                                     | `lib/server/ai-quota.ts` `consumeLoginAttempt`                 | Mã         |
+| SEC-5 | P1  | Thêm được tài khoản của tổ chức khác vào tổ chức mình mà họ không đồng ý. Không có mời, xóa thành viên, đổi hay đặt lại mật khẩu, thu hồi mọi phiên                               | `workspace-service.ts`, `server/auth/rbac.ts`                  | Mã         |
+| SEC-6 | P2  | Viewer đọc được sổ tài chính, danh sách thành viên và audit log (có email). `/api/health/dependencies` công khai cấu hình hạ tầng                                                 | `workspace-service.ts`, `api/health/dependencies`              | Mã         |
+| SEC-7 | P2  | CSP còn `'unsafe-inline'` cho script                                                                                                                                              | `next.config.ts`                                               | Chạy       |
+
+### Tài chính và đồng bộ
+
+| ID    | Mức | Lỗi và hậu quả                                                                                                                                                                 | Vị trí                                                                  | Bằng chứng          |
+| ----- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------- |
+| FIN-1 | P0  | Khóa sổ đặt trên giao diện chỉ nằm trong `ledger`. Đẩy lên, cột khóa của máy chủ vẫn `null` và API vẫn nhận giao dịch vào kỳ đã khóa                                           | `features/workspace/BusinessWorkspacePanel.tsx`, `workspace-service.ts` | Chạy                |
+| FIN-2 | P0  | Hai sổ lệch nhau: đồng bộ snapshot xóa sạch ledger trong khi bảng `transactions` vẫn còn dòng                                                                                  | `syncBusinessWorkspaceSnapshot`                                         | Chạy                |
+| FIN-3 | P1  | Đang khóa kỳ vẫn đổi được số dư mở sổ; vai trò có `finance:approve` tự mở khóa, không cần lý do hay người thứ hai                                                              | `assertLockedPeriodRespected`                                           | Chạy                |
+| FIN-4 | P1  | `reversalOfId` trỏ tới giao dịch không tồn tại vẫn được nhận. `refund` luôn tính là chi, `adjustment` luôn là thu. Quá 10.000 dòng thì giao dịch không vào ledger mà không báo | `createBusinessTransaction`                                             | Chạy (reversal), Mã |
+| FIN-5 | P1  | Máy chủ quy đổi ngoại tệ bằng tỷ giá cố định trong mã, hoặc tỷ giá client tự gửi                                                                                               | `createBusinessTransaction`                                             | Mã                  |
+| SYN-1 | P0  | Giao diện đẩy cả snapshot, nên Analyst bị 403 `finance:write`, Finance bị 403 `marketing:write`. Chỉ Owner/Admin đồng bộ được                                                  | `BusinessWorkspacePanel.handlePushLocalToServer`                        | Chạy                |
+| SYN-2 | P1  | Báo "tự gửi lại khi có mạng" nhưng không có listener `online`. Mục `failed` đứng đầu hàng đợi chặn các mục sau, UI chỉ cho xóa mục xung đột                                    | `infrastructure/persistence/outbox.ts`                                  | Mã                  |
+| SYN-3 | P1  | "Kéo về" ghi đè dữ liệu cục bộ ngay, không hỏi, không xem trước khác biệt                                                                                                      | `handlePullServerToLocal`                                               | Mã                  |
+
+### Độ đúng dữ liệu và ổn định
+
+| ID    | Mức | Lỗi và hậu quả                                                                                                                                                | Vị trí                                               | Bằng chứng          |
+| ----- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------- |
+| DAT-1 | P0  | Wizard bỏ mọi dấu phẩy: "12,50" EUR thành 1.388,89 USD; "1.234" EUR thành 1,37 USD. Chỉ cảnh báo chung, vẫn cho nhập                                          | `domain/products/import-wizard.ts`                   | Chạy                |
+| DAT-2 | P0  | Import thường đọc "1.234" (kiểu Việt = 1234) thành 1,234                                                                                                      | `lib/data-import.ts` `number()`                      | Chạy                |
+| STB-1 | P0  | Thao tác trước khi IndexedDB nạp xong bị bỏ: ô khóa sổ trở về trống và giao dịch kỳ đó vẫn được lưu                                                           | `hooks/useLocalWorkspace.ts`, `FinanceWorkspace.tsx` | Chạy                |
+| STB-2 | P1  | Nạp file Ads ngay sau khi mở trang thỉnh thoảng báo "Không lưu được báo cáo quảng cáo" (3/8 lần chạy test, tính cả hai commit). Nhiều khả năng cùng gốc STB-1 | `handleImportedData`                                 | Chạy                |
+| DAT-3 | P0  | Chọn file backup JSON là thay toàn bộ workspace ngay, không xác nhận                                                                                          | `CommandCenterClient.tsx`                            | Mã                  |
+| DAT-4 | P0  | Thẻ "Tiền mặt cuối kỳ (T12)" bỏ tiền đầu kỳ: mặc định hiện 126.743 USD thay vì 136.743 USD                                                                    | `components/ForecastTab.tsx` `endCash`               | Chạy (hàm tính), Mã |
+| DAT-5 | P1  | `observed_at` là ngày hôm nay bị từ chối từ 00:00 đến 07:00 giờ Việt Nam                                                                                      | `lib/data-import.ts`                                 | Chạy                |
+| DAT-6 | P1  | CSV phân cách `;` hoặc tab (Excel tiếng Việt) không nhập được                                                                                                 | `lib/csv.ts`                                         | Mã                  |
+| DAT-7 | P1  | Header Ads Manager thật như "Amount spent (USD)" không nhận; dòng Total bị cộng đôi; "Results" bị coi là đơn mua                                              | `lib/data-import.ts`                                 | Mã (bản cũ)         |
+| DAT-8 | P1  | Nhập lại file SKU do chính app xuất làm nhân đôi 45 SKU gốc và mất một số trường                                                                              | `data-import.ts`, `calculations.ts`                  | Mã (bản cũ)         |
+
+## Chức năng chưa đúng, dư thừa, xung đột
+
+### Giao diện nói một đằng, hệ thống làm một nẻo
+
+| ID     | Hiện tượng                                                                                                                                             | Bằng chứng  |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| UIX-1  | Đổi thị trường US/EU/UK/CA/AU không đổi biên: cả 5 đều 27,9% và +9,34 USD/đơn. Dự báo cũng không dùng `region` (chỉ điểm nhu cầu có cộng riêng cho AU) | Chạy        |
+| UIX-2  | Không có chỗ nào chọn tệp giá đang áp dụng, dù có nút "Mức giá (6)" và logic `activeTier`                                                              | Mã          |
+| UIX-3  | Sửa mức giá lưu ngay từng phím; xóa ô là ghi 0 vào toàn dashboard; không có Hủy                                                                        | Chạy        |
+| UIX-4  | SKU thiếu hoặc bằng 0 tăng trưởng hiển thị "+20%" (`trendYoY \|\| 20`) ở 4 chỗ                                                                         | Mã          |
+| UIX-5  | Công tắc Free ship ghi "+18% AOV" nhưng tính 1,15                                                                                                      | Mã          |
+| UIX-6  | "Ngách mặc định khi AI Research" được lưu nhưng không nơi nào khác dùng                                                                                | Mã          |
+| UIX-7  | Số cố định trông như phân tích trực tiếp: "84.4% Traffic", tỷ lệ hoàn 19.3%, "+10.4% YoY" của Mỹ hiện cho mọi thị trường                               | Mã          |
+| UIX-8  | Thanh MOQ chỉ làm nổi thẻ gần nhất, không tính cho đúng số lượng đã chọn                                                                               | Mã          |
+| UIX-9  | Dự báo dùng phí sàn 14% và hoàn trả 4,5% nhưng không có ô sửa                                                                                          | Mã          |
+| UIX-10 | "Phân tích lại" chế độ tức thì chỉ làm mới tỷ giá và ghi snapshot, nhưng thông báo như đã chấm điểm lại                                                | Mã (bản cũ) |
+| UIX-11 | API Jobs (`analysis`, `forecast`, …) trả `completed` chỉ với vài số đếm; job hoãn nằm `queued` mãi                                                     | Chạy        |
+| UIX-12 | Connectors Shopify, TikTok Shop chỉ là mô tả và interface, chưa có triển khai                                                                          | Mã          |
+
+### Xung đột
+
+- **Hai sổ tài chính** (snapshot ledger và bảng transactions), không đối soát.
+- **Hai khái niệm khóa sổ** (trong ledger và cột máy chủ), không đồng bộ.
+- **Hai đường nhập liệu** (import thường và Wizard) với luật đọc số khác nhau: cùng một file cho hai kết quả.
+- **Hai hệ đăng nhập** (Business Workspace và mật khẩu AI máy chủ), người dùng khó phân biệt.
+- **Hai bộ phân quyền theo vai trò**: "góc nhìn vai trò" trên header không liên quan RBAC.
+- Phím Esc khi đang mở dropdown trong hộp Cài đặt đóng luôn cả hộp thoại (Chạy).
+
+### Dư thừa hoặc nên gộp
+
+| Thành phần                                                                                                         | Đề xuất                                       |
+| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `AiStatusModal` được khai báo nhưng không dùng                                                                     | Xóa                                           |
+| `ref/` (4 file HTML khoảng 13.000 dòng) và một bản sao trong `public/assets/aistudio/` đang được phục vụ công khai | Xóa khỏi repo, hoặc chuyển ra ngoài `public/` |
+| `tsconfig.tsbuildinfo` vẫn nằm trong git dù đã có trong .gitignore                                                 | `Gỡ khỏi git`                                 |
+| `metadata.json` còn tên cũ "NexusCommerce 2026"                                                                    | Cập nhật hoặc xóa                             |
+| 16 file `docs/` và `audit.md` mô tả trạng thái đạt hơn thực tế                                                     | Rút gọn, sinh trạng thái từ CI                |
+| Hai ô tìm kiếm trên trang chủ; hai bộ chọn thị trường                                                              | Giữ một                                       |
+| Máy tính position size (giao dịch tài chính) nằm trong sổ thu chi (bản cũ)                                         | Chuyển sang MMO Lab hoặc bỏ                   |
+| Nhiều máy tính unit economics với công thức khác nhau (bản cũ)                                                     | Một hàm chuẩn duy nhất                        |
+
+## UI/UX và luồng sử dụng
+
+Giao diện gọn và nhất quán, không tràn ngang ở màn 390 px, không có lỗi console khi duyệt các phân hệ. Chưa mượt ở ba điểm: khó tìm đường, quá dày thông tin, thiếu an toàn khi thao tác.
+
+| Bước người dùng         | Vướng mắc                                                                                                                     | Cần làm                                                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Vào lần đầu             | Không có onboarding. Header, thanh tìm kiếm, cảnh báo, banner, bộ lọc thứ hai đẩy sản phẩm đầu tiên xuống gần cuối màn 900 px | Onboarding 3 bước; gộp tìm kiếm và lọc; thu gọn banner                   |
+| Điều hướng              | 14 phân hệ nằm trong một dropdown. Bảng lệnh chỉ mở bằng Ctrl/⌘ K, điện thoại không dùng được                                 | Sidebar chia nhóm trên desktop, thanh dưới trên mobile, nút mở bảng lệnh |
+| Nạp dữ liệu             | Hai đường nhập; không xem trước ở đường thường; lỗi khó hiểu                                                                  | Một wizard duy nhất, có chọn định dạng số và xem trước                   |
+| Quản lý SKU             | Không thấy chức năng sửa hay xóa từng SKU tự nhập                                                                             | Sửa, xóa, hoàn tác, thao tác hàng loạt                                   |
+| Lọc, xem                | Trang không reset khi đổi bộ lọc; nút "Đặt lại" đổi cả thị trường về US (bản cũ)                                              | Reset trang; reset đúng phạm vi                                          |
+| Thao tác xóa, khôi phục | Nhiều nơi không xác nhận, không hoàn tác                                                                                      | Hộp xác nhận kèm tóm tắt thay đổi                                        |
+| Phản hồi                | Thông báo nằm đầu trang, không tự ẩn, dễ bị che (bản cũ)                                                                      | Toast cố định, `aria-live`, phân loại lỗi và thành công                  |
+| Đồng bộ nhóm            | Nằm sâu trong tab Data & AI; phải tự đẩy và kéo; không biết đang xem bản nào                                                  | Chỉ báo trạng thái đồng bộ trên header; tự đồng bộ                       |
+| Mobile                  | Trang Kho SKU cao khoảng 19.000 px; 140 nút thấp hơn 32 px                                                                    | Danh sách ảo hóa, thẻ thu gọn, vùng chạm tối thiểu 44 px                 |
+| Đọc số liệu             | 225 đoạn chữ dưới 11 px ở Kho SKU, 99 ở trang chủ                                                                             | Cỡ tối thiểu 12 px                                                       |
+
+Về trợ năng, nên bổ sung: tìm kiếm có vai trò combobox và phím mũi tên, nhãn cho ô nhập trong bảng mức giá, trạng thái `aria-pressed`, vòng focus cho slider (Mã, bản cũ). Chế độ tối nên áp trước khi hydrate để tránh nháy sáng, và màu biểu đồ cần theo theme (bản cũ).
+
+## Hiệu năng, kiểm thử, vận hành
+
+**Chưa tối ưu, nhưng đây chưa phải nút thắt chính.** Ưu tiên độ đúng trước.
+
+### Hiệu năng
+
+- `CommandCenterClient.tsx` đã giảm từ 2.567 còn 1.790 dòng nhưng vẫn giữ gần hết state; gõ một phím có thể render lại cả cây.
+- Hàm so sánh khi sắp xếp tính lại metrics và điểm ở mỗi lần so.
+- `ChartCanvas` hủy và tạo lại biểu đồ mỗi lần config đổi.
+- Tổng JS chunk khoảng 1,5 MB chưa nén (tất cả phân hệ, không phải tải lần đầu). Chưa đo Core Web Vitals.
+- Máy chủ dùng SQLite và scrypt đồng bộ, chặn event loop khi tải cao. Mỗi workspace là một khối JSON, càng lớn đọc ghi càng chậm.
+
+### Kiểm thử
+
+- 4 test e2e trượt: khóa sổ (3/3 lần, do STB-1), nạp Ads (chập chờn, STB-2), hai test PDF so ảnh biểu đồ (nguyên nhân chưa xác định, nghi do animation).
+- Test khóa sổ chỉ chờ giao diện hiện ra, không chờ dữ liệu sẵn sàng. Test đang bắt đúng một lỗi thật, không nên chỉ thêm `waitForTimeout`.
+- Chưa có test cho: giới hạn đăng nhập, bảo vệ Owner, đồng bộ theo từng vai trò, khóa sổ qua đồng bộ, định dạng số Việt Nam.
+- `lint` là script tự viết cộng TypeScript; chưa có ESLint (hooks, a11y).
+
+### Vận hành
+
+| Hạng mục       | Hiện trạng                                                                             | Cần                                   |
+| -------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
+| Triển khai     | Không thấy Dockerfile; SQLite trên đĩa cục bộ không hợp serverless hoặc nhiều instance | Docker + volume, hoặc chuyển Postgres |
+| Database       | `node:sqlite` còn báo thử nghiệm trên Node 22; `package.json` không có `engines`       | Ghim Node, cân nhắc driver ổn định    |
+| Schema         | `CREATE TABLE IF NOT EXISTS`, không có phiên bản                                       | Migration có đánh số                  |
+| Backup máy chủ | Chỉ là mục việc người vận hành tự làm                                                  | Backup tự động và diễn tập khôi phục  |
+| Giám sát       | Metrics trong bộ nhớ, log console                                                      | Theo dõi lỗi, cảnh báo, uptime        |
+| Phát hành      | CI đỏ vẫn đẩy thẳng `main`                                                             | Bảo vệ nhánh, bắt buộc CI xanh        |
+
+## Tính năng nên thêm
+
+Chỉ thêm sau khi xong Giai đoạn 0 và 1 của plan.
+
+| Ưu tiên | Tính năng                                                                             | Giá trị cho doanh nghiệp            |
+| ------- | ------------------------------------------------------------------------------------- | ----------------------------------- |
+| 1       | Giả định theo thị trường (VAT/GST, thuế NK, phí sàn, ship), có nguồn và ngày hiệu lực | Con số theo thị trường mới có nghĩa |
+| 1       | Quản lý SKU đầy đủ: sửa, xóa, lịch sử giá vốn, báo giá nhà cung cấp cập nhật COGS     | Dữ liệu thật thay dữ liệu mẫu       |
+| 1       | Mời thành viên qua email, đổi và đặt lại mật khẩu, 2FA, quản lý phiên                 | Dùng được cho nhóm                  |
+| 2       | Một connector thật trước (Shopify: sản phẩm, đơn, payout)                             | Hết nhập tay                        |
+| 2       | Nhập chi tiêu quảng cáo theo ngày, chiến dịch, SKU; lãi lỗ thực theo SKU              | Quyết định scale hay tắt            |
+| 2       | Nhập sao kê, payout và đối soát với sổ                                                | Số liệu tài chính tin được          |
+| 2       | Tự đồng bộ, hợp nhất theo từng bản ghi                                                | Nhiều người cùng làm                |
+| 3       | Job chạy nền thật, cảnh báo qua email, Telegram                                       | Quy tắc tự chạy                     |
+| 3       | Tồn kho, điểm đặt hàng lại, lịch công nợ trong dự báo                                 | Dự báo dòng tiền sát thực tế        |
+| 3       | Báo cáo định kỳ cho lãnh đạo (PDF/Excel đầy đủ, không chỉ trang đang xem)             | Chia sẻ nhanh                       |
+| 3       | Song ngữ Việt/Anh, tiền tệ báo cáo VND                                                | Mở rộng người dùng                  |
+
+**Nên chưa làm:** thêm tab mới, thêm biểu đồ mô phỏng, thêm nhà cung cấp AI. Ứng dụng đang rộng hơn mức đã làm chắc.
+
+## Plan Spec nâng cấp
+
+Mục tiêu: một nhóm 5–20 người dùng chung, số liệu tài chính đúng và truy vết được. Thứ tự bắt buộc: chặn lỗi → một nguồn dữ liệu → trải nghiệm → tính năng. Ước lượng tính theo ngày công của 1 lập trình viên quen Next.js, chưa kiểm chứng.
+
+| Giai đoạn | Nội dung                               | Ước lượng | Cổng ra          |
+| --------- | -------------------------------------- | --------- | ---------------- |
+| GĐ0       | Vá lỗi chặn phát hành                  | 5–7 ngày  | Hết P0, CI xanh  |
+| GĐ1       | Một nguồn dữ liệu, tài khoản, vận hành | 4–5 tuần  | Pilot nội bộ     |
+| GĐ2       | Độ đúng nghiệp vụ và UX                | 4 tuần    | Pilot khách thật |
+| GĐ3       | Tích hợp và tự động hóa                | 6–8 tuần  | Phát hành        |
+
+Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nếu đã đưa lên, hãy đặt nó sau VPN hoặc lớp xác thực ở reverse proxy.
+
+### Quy tắc chung cho mọi việc
+
+- Mỗi lỗi: viết test tái hiện trước, rồi mới sửa.
+- Một PR một việc; CI xanh mới được merge vào `main`.
+- Số tiền lưu bằng số nguyên đơn vị nhỏ nhất; công thức chỉ nằm ở `src/domain/`.
+- Mọi số hiển thị có một trong ba nhãn: dữ liệu của bạn, giả định, tham chiếu (nguồn + ngày). Không có số thì hiện "N/A", không gán mặc định.
+
+### GĐ0: vá lỗi chặn phát hành
+
+| Việc                                  | Đặc tả                                                                                                                                                                                                                                                             | Nghiệm thu                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| 0.1 Giới hạn đăng nhập (SEC-1, SEC-4) | Bộ đếm theo IP và theo email: 5 lần/15 phút, tăng dần thời gian chờ. Không có Redis thì dùng bộ đếm trong SQLite. Lỗi bộ đếm thì từ chối. Chỉ tin `X-Forwarded-For` từ proxy khai báo. Đổi `scryptSync` sang bản bất đồng bộ; luôn băm giả khi email không tồn tại | Lần sai thứ 6 trả 429 kèm `Retry-After`; người dùng khác vẫn đăng nhập được |
+| 0.2 Đăng ký (SEC-3)                   | Biến `ALLOW_SIGNUP`, mặc định `false` ở production; tổ chức đầu tiên tạo bằng mã khởi tạo                                                                                                                                                                          | Tắt thì `register` trả 403                                                  |
+| 0.3 Bảo vệ vai trò (SEC-2, SEC-5)     | Admin không sửa được Owner; không tự đổi vai trò mình; luôn còn ít nhất 1 Owner; không âm thầm thêm tài khoản đã tồn tại ở tổ chức khác                                                                                                                            | Test ma trận 5 vai trò × 5 vai trò                                          |
+| 0.4 Khóa sổ (FIN-1, FIN-3)            | Một nguồn duy nhất là cột máy chủ; endpoint riêng `POST /workspaces/:id/period-lock` cần lý do; mở khóa chỉ Owner; khóa cả số dư mở sổ                                                                                                                             | Mọi đường ghi vào kỳ khóa trả 403                                           |
+| 0.5 Hai sổ (FIN-2, FIN-4)             | Tạm thời: từ chối snapshot làm mất hoặc sửa dòng có trong `transactions`; kiểm tra `reversalOfId` tồn tại, cùng workspace, chưa bị đảo                                                                                                                             | Test xóa qua sync trả 409                                                   |
+| 0.6 Đồng bộ theo vai trò (SYN-1)      | Client chỉ gửi phần đã đổi và được phép ghi; máy chủ trả danh sách phần bị từ chối                                                                                                                                                                                 | Analyst và Finance đẩy thành công phần của mình                             |
+| 0.7 Sẵn sàng dữ liệu (STB-1, STB-2)   | Khóa mọi điều khiển ghi và hiện skeleton đến khi `ready`; hoặc xếp hàng thao tác rồi áp sau khi nạp                                                                                                                                                                | 4 test e2e xanh 20 lần liên tiếp                                            |
+| 0.8 Đọc số (DAT-1, DAT-2, DAT-6)      | Một bộ đọc dùng chung; người dùng chọn locale `vi-VN` hoặc `en-US`; giá trị mơ hồ thì chặn dòng; tự nhận `,` `;` tab                                                                                                                                               | Bảng test: "12,50", "1.234", "1.234,56", "1,234.56", "₫25.000"              |
+| 0.9 Ghi đè dữ liệu (DAT-3, SYN-3)     | Hộp xác nhận hiện số bản ghi thêm, sửa, mất; tự tải backup trước khi ghi                                                                                                                                                                                           | Không có đường ghi đè một chạm                                              |
+| 0.10 Số dư và ngày (DAT-4, DAT-5)     | Thẻ T12 dùng `closingCash`, thêm cột vào CSV; so ngày theo lịch địa phương                                                                                                                                                                                         | Test mặc định ra 136.743; test giờ UTC+7                                    |
+
+### GĐ1: một nguồn dữ liệu, tài khoản, vận hành
+
+**1.1 Quyết định chế độ.** Local (cá nhân, IndexedDB) và Business (máy chủ là nguồn đúng, IndexedDB chỉ là cache). Header luôn hiện đang ở chế độ nào.
+
+**1.2 Mô hình dữ liệu** thay cho `snapshot_json`:
+
+| Bảng                | Trường chính                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `products`          | org_id, workspace_id, sku, tên, giá (minor), tiền tệ, provenance, version, deleted_at                           |
+| `product_costs`     | product_id, thị trường, COGS, ship, hiệu lực từ ngày                                                            |
+| `ledger_entries`    | account_id, ngày, loại, số tiền (minor), tiền tệ, tỷ giá + nguồn, reversal_of, external_id; chỉ thêm, không xóa |
+| `period_locks`      | tháng, người khóa, lý do, thời điểm                                                                             |
+| `ad_daily`          | ngày, kênh, chiến dịch, spend, click, đơn, doanh thu                                                            |
+| `settings`          | mức giá, quy tắc, góc nhìn, dự báo; có version riêng                                                            |
+| `schema_migrations` | số phiên bản                                                                                                    |
+
+**1.3 API.** CRUD theo tài nguyên, phân trang cursor, `If-Match` theo bản ghi, `Idempotency-Key` gắn với băm nội dung và ghi cùng transaction. Gộp `/api/session` vào đăng nhập chung; quyền dùng AI máy chủ là một permission.
+
+**1.4 Chuyển đổi.** Script đưa snapshot và bảng `transactions` sang bảng mới, có báo cáo dòng lệch để người dùng duyệt; giữ bản gốc 30 ngày.
+
+**1.5 Tài khoản.** Mời bằng link có hạn, xóa thành viên, đổi và đặt lại mật khẩu, xem và thu hồi phiên, 2FA TOTP cho Owner/Admin, chọn tổ chức.
+
+**1.6 Hạ tầng.** Chọn Postgres nếu chạy nhiều instance, SQLite + volume nếu một máy. Dockerfile, healthcheck, backup hằng ngày, diễn tập khôi phục, theo dõi lỗi, CSP dùng nonce, bảo vệ nhánh `main`.
+
+**Nghiệm thu GĐ1:** hai người khác vai trò sửa đồng thời không mất dữ liệu; khôi phục từ backup đạt trong 30 phút; tổng sổ trước và sau chuyển đổi khớp đến cent.
+
+### GĐ2: độ đúng nghiệp vụ và UX
+
+| Việc                         | Đặc tả                                                                                                               | Nghiệm thu                                                   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| 2.1 Giả định theo thị trường | `MarketProfile` {thuế NK, VAT/GST, phí sàn theo nền tảng, ship theo kg, nguồn, ngày}; sửa được; quá hạn thì cảnh báo | Đổi thị trường thì số đổi và xem được vì sao                 |
+| 2.2 Một công thức            | Mọi màn gọi `domain/economics`; xóa công thức riêng ở Analytics, Marketing, Supply                                   | Cùng đầu vào ra cùng kết quả ở mọi màn                       |
+| 2.3 Mức giá                  | Có bộ chọn tệp giá; sửa trên bản nháp, bấm Áp dụng mới lưu, có Hủy                                                   | e2e chọn, sửa, hủy                                           |
+| 2.4 Số giả                   | Bỏ `\|\| 20`, sửa Free ship, MOQ tính thật, thêm ô phí sàn và hoàn trả; gắn nguồn cho benchmark hoặc bỏ              | Không còn số không rõ gốc                                    |
+| 2.5 Quản lý SKU              | Sửa, xóa mềm, hoàn tác, hàng loạt; xuất rồi nhập lại không đổi dữ liệu                                               | Test round-trip                                              |
+| 2.6 Một wizard nhập          | Upload → nhận định dạng → ánh xạ → xem trước → xung đột → ghi; có mẫu Meta, TikTok, Google Ads; bỏ dòng Total        | Nhập được file thật của 3 nền tảng                           |
+| 2.7 Điều hướng               | Sidebar 5 nhóm: Tổng quan, Sản phẩm, Marketing, Tài chính, Dữ liệu & Cài đặt; breadcrumb; nút bảng lệnh              | Đến mọi phân hệ trong tối đa 2 lần bấm                       |
+| 2.8 Tương tác                | Toast chuẩn, xác nhận và hoàn tác, Esc chỉ đóng lớp trên cùng, trạng thái rỗng, lỗi, đang tải                        | Test bàn phím                                                |
+| 2.9 Mobile và a11y           | Vùng chạm 44 px, chữ ≥ 12 px, danh sách ảo hóa, WCAG 2.1 AA                                                          | axe không còn lỗi nghiêm trọng                               |
+| 2.10 Hiệu năng               | Tách state theo phân hệ, `useDeferredValue`, tính metrics một lần, cập nhật chart tại chỗ, lazy modal                | 10.000 SKU: gõ tìm kiếm phản hồi dưới 200 ms; LCP dưới 2,5 s |
+
+### GĐ3: tích hợp và tự động hóa
+
+1. Hàng đợi job thật có retry, hủy, nhật ký; bỏ trạng thái `completed` giả.
+2. Connector Shopify: OAuth, token mã hóa, đồng bộ tăng dần, webhook, đối soát đơn và payout.
+3. Connector quảng cáo đầu tiên (Meta hoặc TikTok, theo khách pilot).
+4. Quy tắc chạy theo lịch, cảnh báo email và Telegram, chống gửi trùng.
+5. Dự báo có tồn kho và công nợ; báo cáo định kỳ.
+
+**Nghiệm thu GĐ3:** 7 ngày đồng bộ liên tục, số đơn và payout khớp nguồn; job lỗi được thử lại và có cảnh báo.
+
+### Ma trận kiểm thử bắt buộc
+
+| Nhóm        | Trường hợp                                                                            |
+| ----------- | ------------------------------------------------------------------------------------- |
+| Dữ liệu vào | File rỗng, 10.000 dòng, BOM, UTF-16, số kiểu Việt/Mỹ, trùng mã, ngày biên, đa tiền tệ |
+| Đồng thời   | Hai tab, hai người, offline rồi online, gửi lặp, xung đột version                     |
+| Quyền       | Mỗi endpoint × 5 vai trò × tổ chức khác                                               |
+| Lỗi ngoài   | Redis, AI, tỷ giá hỏng hoặc chậm; đĩa đầy; IndexedDB bị chặn                          |
+| Phiên       | Hết hạn giữa chừng, đổi vai trò khi đang đăng nhập, đăng xuất mọi thiết bị            |
+| Trình duyệt | Chrome, Safari iOS, Firefox; màn 360 px đến 1920 px                                   |
+
+### Định nghĩa "sẵn sàng production"
+
+- [ ] Không còn lỗi P0, P1 đang mở
+- [ ] CI xanh trên `main`, bắt buộc trước khi merge
+- [ ] Một nguồn dữ liệu cho tài chính, đối soát khớp
+- [ ] Rà soát bảo mật độc lập
+- [ ] Diễn tập khôi phục backup thành công
+- [ ] Có theo dõi lỗi, cảnh báo và quy trình xử lý sự cố
+- [ ] Pilot 2–4 tuần với người dùng thật
+- [ ] Điều khoản, chính sách dữ liệu; chuyên gia xác nhận quy tắc thuế

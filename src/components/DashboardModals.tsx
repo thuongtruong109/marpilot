@@ -5,7 +5,7 @@ import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { unitEconomics } from '@/lib/economics';
 
 import { useEffect, useState } from 'react';
-import { Moon, Play, Settings, Sun, Zap } from 'lucide-react';
+import { Moon, Play, Settings, Sun } from 'lucide-react';
 import { CompetitionBadge } from '@/components/ui/CompetitionBadge';
 import {
   CustomSelect,
@@ -202,47 +202,108 @@ export function ReanalyzeModal({
 interface PriceTierModalProps {
   open: boolean;
   priceTiers: PriceTier[];
-  onClose: () => void;
-  onUpdateTier: (
-    index: number,
-    field: keyof PriceTier,
-    value: string | number
-  ) => void;
-  onDeleteTier: (index: number) => void;
-  onAddTier: (tier: Omit<PriceTier, 'id'>) => void;
+  activeTierId: string;
+  onSelectActiveTier: (tierId: string) => void;
+  onApplyTiers: (nextTiers: PriceTier[], nextActiveTierId: string) => void;
   onResetTiers: () => void;
-  onSaveAndClose: () => void;
+  onClose: () => void;
 }
 
 export function PriceTierModal({
   open,
   priceTiers,
-  onClose,
-  onUpdateTier,
-  onDeleteTier,
-  onAddTier,
+  activeTierId,
+  onSelectActiveTier,
+  onApplyTiers,
   onResetTiers,
-  onSaveAndClose,
+  onClose,
 }: PriceTierModalProps) {
+  const [draftTiers, setDraftTiers] = useState<PriceTier[]>(priceTiers);
+  const [draftActiveId, setDraftActiveId] = useState<string>(activeTierId);
   const [newPrice, setNewPrice] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [newCogs, setNewCogs] = useState('18');
   const [newFulfill, setNewFulfill] = useState('9.50');
+  const [draftError, setDraftError] = useState('');
+
+  useEffect(() => {
+    if (open) {
+      setDraftTiers(priceTiers.map((t) => ({ ...t })));
+      setDraftActiveId(activeTierId);
+      setDraftError('');
+    }
+  }, [open, priceTiers, activeTierId]);
 
   if (!open) return null;
 
+  function updateDraft(
+    index: number,
+    field: keyof PriceTier,
+    value: string | number
+  ) {
+    setDraftError('');
+    setDraftTiers((prev) =>
+      prev.map((t, i) => (i === index ? { ...t, [field]: value } : t))
+    );
+  }
+
+  function deleteDraft(index: number) {
+    if (draftTiers.length <= 2) return;
+    const removed = draftTiers[index];
+    setDraftTiers((prev) => prev.filter((_, i) => i !== index));
+    if (removed && draftActiveId === removed.id) {
+      setDraftActiveId('native');
+    }
+  }
+
   function handleAdd() {
     const p = parseFloat(newPrice);
-    if (!p || p < 5) return;
-    onAddTier({
-      price: Number(p.toFixed(2)),
-      label: newLabel.trim() || `Tệp $${p.toFixed(2)}`,
-      cogsPct: parseFloat(newCogs) || 18,
-      fulfill: parseFloat(newFulfill) || 9.5,
-      adsPct: p >= 100 ? 13 : 16,
-    });
+    if (!Number.isFinite(p) || p < 5) {
+      setDraftError('Giá bán mức mới phải từ $5.00 trở lên.');
+      return;
+    }
+    setDraftError('');
+    setDraftTiers((prev) => [
+      ...prev,
+      {
+        id: `t_${Date.now()}`,
+        price: Number(p.toFixed(2)),
+        label: newLabel.trim() || `Tệp $${p.toFixed(2)}`,
+        cogsPct: Number.isFinite(parseFloat(newCogs)) ? parseFloat(newCogs) : 18,
+        fulfill: Number.isFinite(parseFloat(newFulfill))
+          ? parseFloat(newFulfill)
+          : 9.5,
+        adsPct: p >= 100 ? 13 : 16,
+      },
+    ]);
     setNewPrice('');
     setNewLabel('');
+  }
+
+  function handleApply() {
+    const invalid = draftTiers.find(
+      (t) =>
+        !Number.isFinite(t.price) ||
+        t.price <= 0 ||
+        !t.label.trim() ||
+        !Number.isFinite(t.cogsPct) ||
+        t.cogsPct < 0 ||
+        t.cogsPct > 100 ||
+        !Number.isFinite(t.fulfill) ||
+        t.fulfill < 0 ||
+        !Number.isFinite(t.adsPct) ||
+        t.adsPct < 0 ||
+        t.adsPct > 100
+    );
+    if (invalid) {
+      setDraftError(
+        'Kiểm tra lại các ô nhập: Giá bán phải > 0, tên không trống, và tỷ lệ % trong khoảng 0–100.'
+      );
+      return;
+    }
+    onSelectActiveTier(draftActiveId);
+    onApplyTiers(draftTiers, draftActiveId);
+    onClose();
   }
 
   return (
@@ -267,11 +328,11 @@ export function PriceTierModal({
               id="tier-modal-title"
               className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
             >
-              Quản lý &amp; Tùy chỉnh Mức giá theo Tệp Khách hàng
+              Quản lý &amp; Chọn Mức giá theo Tệp Khách hàng
             </SectionTitle>
             <p className="text-xs text-slate-500 mt-0.5">
-              Mặc định: $19.99, $49.99, $79.99, $99.99, $119.99, $149.99+ — Bạn
-              có thể chỉnh sửa trực tiếp hoặc thêm mức giá lớn hơn nữa.
+              Chỉnh sửa trên bản nháp và bấm &ldquo;Áp dụng thay đổi&rdquo; để
+              lưu; chọn tệp giá áp dụng cho mô phỏng Unit Economics.
             </p>
           </div>
           <button
@@ -282,6 +343,25 @@ export function PriceTierModal({
           >
             ✕
           </button>
+        </div>
+
+        <div className="rounded-xl bg-teal-50/70 border border-teal-200 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-teal-900">
+            Tệp giá đang áp dụng trên Dashboard:
+          </span>
+          <CustomSelect
+            size="sm"
+            ariaLabel="Chọn tệp giá đang áp dụng"
+            value={draftActiveId}
+            onChange={setDraftActiveId}
+            options={[
+              { value: 'native', label: 'Giá gốc của từng SKU (Mặc định)' },
+              ...draftTiers.map((t) => ({
+                value: t.id,
+                label: `$${t.price.toFixed(2)} · ${t.label}`,
+              })),
+            ]}
+          />
         </div>
 
         <div className="overflow-x-auto">
@@ -297,19 +377,20 @@ export function PriceTierModal({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {priceTiers.map((t, idx) => (
+              {draftTiers.map((t, idx) => (
                 <tr key={t.id}>
                   <td className="py-2 pr-2">
                     <input
                       type="number"
-                      value={t.price}
+                      aria-label={`Giá bán mức ${idx + 1}`}
+                      value={Number.isFinite(t.price) ? t.price : ''}
                       step={0.01}
-                      min={5}
+                      min={1}
                       onChange={(e) =>
-                        onUpdateTier(
+                        updateDraft(
                           idx,
                           'price',
-                          parseFloat(e.target.value) || 0
+                          e.target.value === '' ? NaN : parseFloat(e.target.value)
                         )
                       }
                       className="w-24 border border-slate-300 rounded-lg px-2 py-1 mono font-bold"
@@ -318,24 +399,24 @@ export function PriceTierModal({
                   <td className="py-2 pr-2">
                     <input
                       type="text"
+                      aria-label={`Tên tệp mức ${idx + 1}`}
                       value={t.label}
-                      onChange={(e) =>
-                        onUpdateTier(idx, 'label', e.target.value)
-                      }
+                      onChange={(e) => updateDraft(idx, 'label', e.target.value)}
                       className="w-full min-w-[140px] border border-slate-300 rounded-lg px-2 py-1"
                     />
                   </td>
                   <td className="py-2 pr-2">
                     <input
                       type="number"
-                      value={t.cogsPct}
-                      min={5}
-                      max={60}
+                      aria-label={`COGS phần trăm mức ${idx + 1}`}
+                      value={Number.isFinite(t.cogsPct) ? t.cogsPct : ''}
+                      min={0}
+                      max={100}
                       onChange={(e) =>
-                        onUpdateTier(
+                        updateDraft(
                           idx,
                           'cogsPct',
-                          parseFloat(e.target.value) || 0
+                          e.target.value === '' ? NaN : parseFloat(e.target.value)
                         )
                       }
                       className="w-16 border border-slate-300 rounded-lg px-2 py-1 mono"
@@ -344,14 +425,15 @@ export function PriceTierModal({
                   <td className="py-2 pr-2">
                     <input
                       type="number"
-                      value={t.fulfill}
+                      aria-label={`Phí Ship 3PL mức ${idx + 1}`}
+                      value={Number.isFinite(t.fulfill) ? t.fulfill : ''}
                       step={0.5}
                       min={0}
                       onChange={(e) =>
-                        onUpdateTier(
+                        updateDraft(
                           idx,
                           'fulfill',
-                          parseFloat(e.target.value) || 0
+                          e.target.value === '' ? NaN : parseFloat(e.target.value)
                         )
                       }
                       className="w-20 border border-slate-300 rounded-lg px-2 py-1 mono"
@@ -360,14 +442,15 @@ export function PriceTierModal({
                   <td className="py-2 pr-2">
                     <input
                       type="number"
-                      value={t.adsPct}
+                      aria-label={`Chi phí Ads phần trăm mức ${idx + 1}`}
+                      value={Number.isFinite(t.adsPct) ? t.adsPct : ''}
                       min={0}
-                      max={45}
+                      max={100}
                       onChange={(e) =>
-                        onUpdateTier(
+                        updateDraft(
                           idx,
                           'adsPct',
-                          parseFloat(e.target.value) || 0
+                          e.target.value === '' ? NaN : parseFloat(e.target.value)
                         )
                       }
                       className="w-16 border border-slate-300 rounded-lg px-2 py-1 mono"
@@ -376,8 +459,9 @@ export function PriceTierModal({
                   <td className="py-2 text-right">
                     <button
                       type="button"
-                      disabled={priceTiers.length <= 2}
-                      onClick={() => onDeleteTier(idx)}
+                      disabled={draftTiers.length <= 2}
+                      onClick={() => deleteDraft(idx)}
+                      aria-label={`Xóa mức giá ${t.label}`}
                       className="text-rose-600 hover:text-rose-800 disabled:opacity-40 font-bold px-2 py-1 rounded hover:bg-rose-50 cursor-pointer"
                     >
                       ✕
@@ -388,6 +472,12 @@ export function PriceTierModal({
             </tbody>
           </table>
         </div>
+
+        {draftError && (
+          <p role="alert" className="text-xs font-semibold text-rose-700">
+            {draftError}
+          </p>
+        )}
 
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
           <div className="text-xs font-bold text-slate-900">
@@ -474,49 +564,33 @@ export function PriceTierModal({
           </div>
         </div>
 
-        {/* AI Default Niche Focus */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs">
-          <label
-            htmlFor="price-modal-ai-focus"
-            className="block font-bold text-slate-800 mb-1"
-          >
-            Ngách mặc định khi AI Research
-          </label>
-          <input
-            id="price-modal-ai-focus"
-            type="text"
-            defaultValue={
-              typeof window !== 'undefined'
-                ? localStorage.getItem('mmo_ai_default_focus') ||
-                  'Đồ gia dụng thông minh <1kg'
-                : 'Đồ gia dụng thông minh <1kg'
-            }
-            onChange={(e) => {
-              try {
-                localStorage.setItem('mmo_ai_default_focus', e.target.value);
-              } catch {
-                // ignore
-              }
-            }}
-            className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900"
-          />
-        </div>
-
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
           <button
             type="button"
-            onClick={onResetTiers}
+            onClick={() => {
+              onResetTiers();
+              onClose();
+            }}
             className="text-xs font-semibold text-slate-600 hover:text-rose-700 transition cursor-pointer"
           >
             Khôi phục 6 mức giá mặc định
           </button>
-          <button
-            type="button"
-            onClick={onSaveAndClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
-          >
-            Áp dụng &amp; Đóng
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              onClick={handleApply}
+              className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
+            >
+              Áp dụng &amp; Đóng
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1129,7 +1203,7 @@ export function CompareModal({
                     key={String(s.id)}
                     className="py-2.5 px-3 mono text-indigo-700"
                   >
-                    +{s.trendYoY || 20}%
+                    {s.trendYoY ? `${s.trendYoY > 0 ? '+' : ''}${s.trendYoY}%` : 'N/A'}
                   </td>
                 ))}
               </tr>
@@ -1185,153 +1259,6 @@ export function CompareModal({
               </tr>
             </tbody>
           </table>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ========================================================= */
-/* MODAL 5: SERVER-SIDE AI ENGINE STATUS & DIAGNOSTIC TEST   */
-/* ========================================================= */
-interface AiStatusModalProps {
-  open: boolean;
-  aiConfigured: boolean;
-  onClose: () => void;
-}
-
-export function AiStatusModal({
-  open,
-  aiConfigured,
-  onClose,
-}: AiStatusModalProps) {
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(
-    null
-  );
-
-  if (!open) return null;
-
-  async function runConnectionTest() {
-    setTesting(true);
-    setResult(null);
-    try {
-      const res = await fetchAi({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'test' }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `HTTP ${res.status}`);
-      }
-      setResult({
-        ok: true,
-        message: `Kết nối thành công tới Server-Side AI (${data.model || 'gemini-4-hydrogen'})! Phản hồi: ${data.text}`,
-      });
-    } catch (err) {
-      setResult({
-        ok: false,
-        message: `Chưa kết nối được: ${err instanceof Error ? err.message : 'Lỗi máy chủ.'}`,
-      });
-    } finally {
-      setTesting(false);
-    }
-  }
-
-  return (
-    <div
-      className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="ai-setup-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto space-y-4">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-3">
-          <div>
-            <span className="text-[11px] font-bold text-indigo-700 mono uppercase">
-              SERVER-SIDE AI ENGINE
-            </span>
-            <SectionTitle
-              as="h3"
-              icon="settings"
-              id="ai-setup-title"
-              className="text-base sm:text-lg font-bold text-slate-900 mt-0.5"
-            >
-              Trạng thái Kết nối AI phía Máy chủ
-            </SectionTitle>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Toàn bộ yêu cầu <strong>Phân tích lại</strong>,{' '}
-              <strong>AI Lấy SKU mới</strong> và{' '}
-              <strong>Viết 3 Hook Ads</strong> được xử lý trực tiếp qua Next.js
-              Server API (<span className="mono">/api/ai</span>).
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-700 p-1 rounded-lg text-lg font-bold leading-none cursor-pointer"
-            aria-label="Đóng"
-          >
-            ✕
-          </button>
-        </div>
-
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-600">
-              Kiến trúc thực thi
-            </span>
-            <span className="mono font-bold text-indigo-700">
-              Next.js App Router API (/api/ai)
-            </span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="font-semibold text-slate-600">
-              Trạng thái dịch vụ
-            </span>
-            <span
-              className={`font-bold ${aiConfigured ? 'text-emerald-700' : 'text-amber-700'}`}
-            >
-              {aiConfigured
-                ? 'Đã kết nối sẵn sàng'
-                : 'Chưa kích hoạt Secret máy chủ'}
-            </span>
-          </div>
-        </div>
-
-        {result && (
-          <div
-            className={`rounded-xl p-3 text-xs font-medium border ${
-              result.ok
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-rose-50 border-rose-200 text-rose-800'
-            }`}
-          >
-            {result.message}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-200">
-          <button
-            type="button"
-            disabled={testing}
-            onClick={runConnectionTest}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 hover:bg-indigo-100 disabled:opacity-60 transition cursor-pointer"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            {testing ? 'Đang kiểm tra...' : 'Test kết nối AI'}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-teal-700 transition cursor-pointer"
-          >
-            Đóng
-          </button>
         </div>
       </div>
     </div>

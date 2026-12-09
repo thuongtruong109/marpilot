@@ -23,7 +23,14 @@ import {
 } from '@/domain/accounting/money';
 import { boundedText, isCalendarDate } from '@/lib/validation';
 import type { CashEntry, CashLedger } from '@/lib/finance';
-import { DEFAULT_FX_RATES } from '@/lib/market-data';
+import { BASE_SKUS, DEFAULT_FX_RATES } from '@/lib/market-data';
+import {
+  buildTwelveMonthForecast,
+  getEffectiveSkuMetrics,
+  getSkuScore,
+} from '@/lib/calculations';
+import { DEFAULT_FORECAST, type ForecastSettings } from '@/lib/simulation-settings';
+import type { RegionCode, SkuItem } from '@/types/mmo';
 
 export interface WorkspaceSummary {
   id: string;
@@ -289,6 +296,18 @@ function assertLockedPeriodRespected(
   nextLedger: CashLedger | undefined
 ) {
   if (!lockedThroughMonth || !previousLedger || !nextLedger) return;
+
+  // FIN-3: Opening balance cannot be changed while any period is locked
+  const prevOpeningCents = Math.round((previousLedger.openingBalance ?? 0) * 100);
+  const nextOpeningCents = Math.round((nextLedger.openingBalance ?? 0) * 100);
+  if (prevOpeningCents !== nextOpeningCents) {
+    throw new AppError({
+      code: 'PERMISSION_DENIED',
+      message: `Không thể thay đổi số dư mở sổ khi đang khóa kỳ tài chính đến ${lockedThroughMonth}.`,
+      status: 403,
+    });
+  }
+
   const isLockedDate = (date: string) => date.slice(0, 7) <= lockedThroughMonth;
   const prevLocked = previousLedger.entries.filter((e) => isLockedDate(e.date));
   const nextLocked = nextLedger.entries.filter((e) => isLockedDate(e.date));
@@ -315,6 +334,137 @@ function assertLockedPeriodRespected(
       status: 403,
     });
   }
+}
+
+export function setWorkspacePeriodLock(
+  actor: AuthenticatedActor,
+  workspaceId: string,
+  input: {
+    lockedThroughMonth: string | null;
+    reason: string;
+  },
+  requestId: string
+): WorkspaceDetail {
+  requirePermission(actor, 'finance:approve');
+  const reason = (input.reason ?? '').trim();
+  if (reason.length < 3 || reason.length > 300) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Thay đổi khóa sổ kế toán yêu cầu lý do rõ ràng (3–300 ký tự).',
+    });
+  }
+  if (
+    input.lockedThroughMonth !== null &&
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.lockedThroughMonth)
+  ) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Kỳ khóa sổ phải có định dạng YYYY-MM hoặc null để mở khóa.',
+    });
+  }
+
+  const db = getBusinessDb();
+  const now = new Date().toISOString();
+
+  withImmediateTransaction(db, () => {
+    const row = db
+      .prepare(
+        `SELECT id, version, snapshot_json, locked_through_month
+         FROM workspaces
+         WHERE id = ? AND organization_id = ?`
+      )
+      .get(workspaceId, actor.organizationId) as
+      | {
+          id: string;
+          version: number;
+          snapshot_json: string;
+          locked_through_month: string | null;
+        }
+      | undefined;
+
+    if (!row) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Workspace không tồn tại hoặc không thuộc tổ chức của bạn.',
+        status: 404,
+      });
+    }
+
+    const isUnlockOrLower =
+      row.locked_through_month !== null &&
+      (input.lockedThroughMonth === null ||
+        input.lockedThroughMonth < row.locked_through_month);
+
+    if (isUnlockOrLower && actor.role !== 'owner') {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message:
+          'Chỉ Owner mới được phép mở khóa hoặc lùi kỳ khóa sổ tài chính.',
+        status: 403,
+      });
+    }
+
+    const snapshot = JSON.parse(row.snapshot_json) as Record<string, unknown>;
+    const currentLedger = (snapshot.ledger as CashLedger | undefined) ?? {
+      openingBalance: 0,
+      entries: [],
+    };
+    snapshot.ledger = {
+      ...currentLedger,
+      lockedThroughMonth: input.lockedThroughMonth ?? undefined,
+    };
+
+    const nextVersion = row.version + 1;
+    db.prepare(
+      `UPDATE workspaces
+       SET locked_through_month = ?, snapshot_json = ?, version = ?, updated_by = ?, updated_at = ?
+       WHERE id = ? AND organization_id = ?`
+    ).run(
+      input.lockedThroughMonth,
+      JSON.stringify(snapshot),
+      nextVersion,
+      actor.userId,
+      now,
+      workspaceId,
+      actor.organizationId
+    );
+
+    db.prepare(
+      `INSERT INTO period_lock_history
+       (id, organization_id, workspace_id, previous_locked_month, next_locked_month, reason, actor_user_id, actor_email, actor_role, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      `plk_${randomUUID()}`,
+      actor.organizationId,
+      workspaceId,
+      row.locked_through_month,
+      input.lockedThroughMonth,
+      reason,
+      actor.userId,
+      actor.email,
+      actor.role,
+      now
+    );
+
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'workspace.period_lock_updated', 'workspace', ?, ?, ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      workspaceId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      workspaceId,
+      `Khóa sổ: ${row.locked_through_month ?? 'không'} → ${input.lockedThroughMonth ?? 'mở khóa'} (Lý do: ${reason})`,
+      requestId,
+      now
+    );
+  });
+
+  return getBusinessWorkspace(actor, workspaceId);
 }
 
 export function syncBusinessWorkspaceSnapshot(
@@ -460,17 +610,86 @@ export function syncBusinessWorkspaceSnapshot(
       currentSnapshot
     );
 
-    const effectiveLock =
+    // FIN-1 & FIN-3: Single source of truth for period lock; only Owner can unlock/lower
+    const nextLedgerObj = mergedSnapshot.ledger as CashLedger | undefined;
+    const requestedLock =
       input.lockedThroughMonth !== undefined
         ? input.lockedThroughMonth
+        : touchedKeys.includes('ledger') && nextLedgerObj?.lockedThroughMonth
+          ? nextLedgerObj.lockedThroughMonth
+          : row.locked_through_month;
+
+    const isUnlockOrLower =
+      row.locked_through_month !== null &&
+      (requestedLock === null || requestedLock < row.locked_through_month);
+    if (isUnlockOrLower && actor.role !== 'owner') {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Chỉ Owner mới được phép mở khóa hoặc lùi kỳ khóa sổ tài chính.',
+        status: 403,
+      });
+    }
+
+    // If a non-approver sends a ledger with a NEW lock month, keep server lock unless they have finance:approve
+    const effectiveLock =
+      requestedLock !== row.locked_through_month
+        ? (requirePermission(actor, 'finance:approve'), requestedLock)
         : row.locked_through_month;
 
     if (touchedKeys.includes('ledger')) {
       assertLockedPeriodRespected(
         row.locked_through_month,
         currentSnapshot.ledger as CashLedger | undefined,
-        mergedSnapshot.ledger as CashLedger | undefined
+        nextLedgerObj
       );
+
+      // FIN-2: Prevent snapshot sync from deleting or altering entries recorded in server `transactions` table
+      const serverTxs = db
+        .prepare(
+          `SELECT id, date, amount_usd_cents, type
+           FROM transactions
+           WHERE organization_id = ? AND workspace_id = ? AND type != 'transfer'`
+        )
+        .all(actor.organizationId, workspaceId) as {
+        id: string;
+        date: string;
+        amount_usd_cents: number;
+        type: string;
+      }[];
+      if (serverTxs.length > 0) {
+        const incomingById = new Map(
+          (nextLedgerObj?.entries ?? []).map((e) => [e.id, e])
+        );
+        for (const tx of serverTxs) {
+          const matched = incomingById.get(tx.id);
+          if (!matched) {
+            throw new AppError({
+              code: 'VERSION_CONFLICT',
+              message: `Snapshot làm mất bút toán máy chủ (${tx.id}). Không được xóa giao dịch đã ghi nhận; hãy tạo bút toán đảo chiều (reversal).`,
+              status: 409,
+              details: { missingTransactionId: tx.id },
+            });
+          }
+          if (
+            matched.date !== tx.date ||
+            Math.round(matched.amount * 100) !== tx.amount_usd_cents
+          ) {
+            throw new AppError({
+              code: 'VERSION_CONFLICT',
+              message: `Snapshot sửa đổi bút toán máy chủ (${tx.id}). Không được sửa giao dịch đã ghi nhận; hãy dùng bút toán điều chỉnh.`,
+              status: 409,
+              details: { modifiedTransactionId: tx.id },
+            });
+          }
+        }
+      }
+
+      if (nextLedgerObj) {
+        mergedSnapshot.ledger = {
+          ...nextLedgerObj,
+          lockedThroughMonth: effectiveLock ?? undefined,
+        };
+      }
     }
 
     const nextVersion = row.version + 1;
@@ -519,6 +738,7 @@ export interface CreateTransactionInput {
   category?: string;
   description: string;
   type: 'income' | 'expense' | 'transfer' | 'refund' | 'adjustment';
+  direction?: 'income' | 'expense';
   amount: number;
   currency?: SupportedCurrency;
   fxRatePerUsd?: number;
@@ -584,6 +804,22 @@ export function createBusinessTransaction(
     }
   }
 
+  // FIN-5: Validate FX rate override bounds against server reference rate
+  if (currency !== 'USD' && input.fxRatePerUsd !== undefined) {
+    const refRate = DEFAULT_FX_RATES[currency as keyof typeof DEFAULT_FX_RATES];
+    if (
+      !Number.isFinite(input.fxRatePerUsd) ||
+      input.fxRatePerUsd <= 0 ||
+      (refRate &&
+        (input.fxRatePerUsd < refRate * 0.5 || input.fxRatePerUsd > refRate * 1.5))
+    ) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: `Tỷ giá ${currency}/USD (${input.fxRatePerUsd}) vượt ngoài biên độ hợp lệ ±50% so với tỷ giá tham chiếu máy chủ (${refRate}).`,
+      });
+    }
+  }
+
   const originalMinor = toMinorUnits(input.amount, currency);
   const converted = convertToUsd({
     amount: input.amount,
@@ -635,6 +871,41 @@ export function createBusinessTransaction(
         message: `Kỳ ${input.date.slice(0, 7)} đã khóa sổ (khóa đến ${ws.locked_through_month}). Hãy ghi bút toán điều chỉnh vào kỳ đang mở.`,
         status: 403,
       });
+    }
+
+    // FIN-4: Validate reversalOfId exists, belongs to same workspace, and is not already reversed
+    let reversedOriginalType: string | null = null;
+    if (input.reversalOfId) {
+      const targetTx = db
+        .prepare(
+          `SELECT id, type FROM transactions
+           WHERE id = ? AND organization_id = ? AND workspace_id = ?`
+        )
+        .get(input.reversalOfId, actor.organizationId, input.workspaceId) as
+        | { id: string; type: string }
+        | undefined;
+      if (!targetTx) {
+        throw new AppError({
+          code: 'VALIDATION_ERROR',
+          message: `Không tìm thấy giao dịch gốc (${input.reversalOfId}) trong workspace này để đảo chiều.`,
+        });
+      }
+      const alreadyReversed = db
+        .prepare(
+          `SELECT id FROM transactions
+           WHERE reversal_of_id = ? AND organization_id = ? AND workspace_id = ?`
+        )
+        .get(input.reversalOfId, actor.organizationId, input.workspaceId) as
+        | { id: string }
+        | undefined;
+      if (alreadyReversed) {
+        throw new AppError({
+          code: 'VERSION_CONFLICT',
+          message: `Giao dịch (${input.reversalOfId}) đã được đảo chiều trước đó (${alreadyReversed.id}).`,
+          status: 409,
+        });
+      }
+      reversedOriginalType = targetTx.type;
     }
 
     if (input.externalSource && input.externalId) {
@@ -693,31 +964,46 @@ export function createBusinessTransaction(
         openingBalance: 0,
         entries: [],
       };
-      if (ledger.entries.length < 10000) {
-        const mappedType: 'income' | 'expense' =
-          input.type === 'income' || input.type === 'adjustment'
-            ? 'income'
-            : 'expense';
-        const ledgerEntry: CashEntry = {
-          id: txId,
-          date: input.date,
-          project,
-          description:
-            currency === 'USD'
-              ? description
-              : `${description} [${input.amount} ${currency} @ ${converted.ratePerUsd}]`,
-          type: mappedType,
-          amount: fromMinorUnits(converted.amountUsdCents, 'USD'),
-          reconciled: false,
-        };
-        snapshot.ledger = {
-          ...ledger,
-          entries: [ledgerEntry, ...ledger.entries],
-        };
-        db.prepare(
-          'UPDATE workspaces SET snapshot_json = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?'
-        ).run(JSON.stringify(snapshot), actor.userId, now, input.workspaceId);
+      if (ledger.entries.length >= 10000) {
+        throw new AppError({
+          code: 'VALIDATION_ERROR',
+          message:
+            'Sổ thu chi đã đạt giới hạn 10.000 dòng. Hãy lưu trữ kỳ cũ trước khi ghi thêm giao dịch mới.',
+          status: 409,
+        });
       }
+      let mappedType: 'income' | 'expense';
+      if (input.direction === 'income' || input.direction === 'expense') {
+        mappedType = input.direction;
+      } else if (reversedOriginalType === 'income') {
+        mappedType = 'expense';
+      } else if (reversedOriginalType === 'expense') {
+        mappedType = 'income';
+      } else if (input.type === 'income' || input.type === 'adjustment') {
+        mappedType = 'income';
+      } else {
+        mappedType = 'expense';
+      }
+      const ledgerEntry: CashEntry = {
+        id: txId,
+        date: input.date,
+        project,
+        description:
+          currency === 'USD'
+            ? description
+            : `${description} [${input.amount} ${currency} @ ${converted.ratePerUsd}]`,
+        type: mappedType,
+        amount: fromMinorUnits(converted.amountUsdCents, 'USD'),
+        reconciled: false,
+      };
+      snapshot.ledger = {
+        ...ledger,
+        lockedThroughMonth: ws.locked_through_month ?? undefined,
+        entries: [ledgerEntry, ...ledger.entries],
+      };
+      db.prepare(
+        'UPDATE workspaces SET snapshot_json = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ?'
+      ).run(JSON.stringify(snapshot), actor.userId, now, input.workspaceId);
     }
 
     db.prepare(
@@ -763,7 +1049,7 @@ export function listBusinessTransactions(
   workspaceId: string,
   filters: { month?: string; project?: string; limit?: number } = {}
 ) {
-  requirePermission(actor, 'workspace:read');
+  requirePermission(actor, 'finance:read');
   getBusinessWorkspace(actor, workspaceId);
   const db = getBusinessDb();
   const limit = Math.min(500, Math.max(1, filters.limit ?? 100));
@@ -828,7 +1114,7 @@ export function listBusinessTransactions(
 }
 
 export function listOrganizationMembers(actor: AuthenticatedActor) {
-  requirePermission(actor, 'workspace:read');
+  requirePermission(actor, 'members:read');
   const db = getBusinessDb();
   return db
     .prepare(
@@ -874,6 +1160,7 @@ export function addOrganizationMember(
     throw new AppError({
       code: 'PERMISSION_DENIED',
       message: 'Chỉ Owner mới có thể gán quyền Owner.',
+      status: 403,
     });
   }
 
@@ -886,6 +1173,14 @@ export function addOrganizationMember(
       .get(email) as
       | { id: string; email: string; display_name: string }
       | undefined;
+
+    if (user && user.id === actor.userId) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Không thể tự thay đổi vai trò của chính mình.',
+        status: 403,
+      });
+    }
 
     if (!user) {
       if (
@@ -907,15 +1202,54 @@ export function addOrganizationMember(
 
     const existingMembership = db
       .prepare(
-        'SELECT id FROM memberships WHERE organization_id = ? AND user_id = ?'
+        'SELECT id, role FROM memberships WHERE organization_id = ? AND user_id = ?'
       )
-      .get(actor.organizationId, user.id) as { id: string } | undefined;
+      .get(actor.organizationId, user.id) as
+      | { id: string; role: WorkspaceRole }
+      | undefined;
 
     if (existingMembership) {
+      // SEC-2: Admin cannot demote/modify Owner
+      if (existingMembership.role === 'owner' && actor.role !== 'owner') {
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message: 'Admin không có quyền thay đổi vai trò của Owner.',
+          status: 403,
+        });
+      }
+      // SEC-2: Must always retain at least 1 Owner in the organization
+      if (existingMembership.role === 'owner' && input.role !== 'owner') {
+        const ownerCountRow = db
+          .prepare(
+            "SELECT COUNT(*) AS c FROM memberships WHERE organization_id = ? AND role = 'owner'"
+          )
+          .get(actor.organizationId) as { c: number };
+        if (ownerCountRow.c <= 1) {
+          throw new AppError({
+            code: 'PERMISSION_DENIED',
+            message: 'Tổ chức phải luôn có ít nhất 1 Owner.',
+            status: 409,
+          });
+        }
+      }
       db.prepare(
         'UPDATE memberships SET role = ? WHERE id = ? AND organization_id = ?'
       ).run(input.role, existingMembership.id, actor.organizationId);
     } else {
+      // SEC-5: Never silently attach an existing user from another organization without consent
+      const otherOrgMembership = db
+        .prepare(
+          'SELECT organization_id FROM memberships WHERE user_id = ? AND organization_id != ? LIMIT 1'
+        )
+        .get(user.id, actor.organizationId) as { organization_id: string } | undefined;
+      if (otherOrgMembership) {
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message:
+            'Tài khoản này đã thuộc một tổ chức khác. Không thể tự động thêm khi chưa có lời mời được người dùng chấp nhận.',
+          status: 409,
+        });
+      }
       db.prepare(
         'INSERT INTO memberships (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)'
       ).run(
@@ -952,12 +1286,97 @@ export function addOrganizationMember(
   });
 }
 
+export function removeOrganizationMember(
+  actor: AuthenticatedActor,
+  targetUserId: string,
+  requestId: string
+): { removedUserId: string } {
+  requirePermission(actor, 'members:manage');
+  if (targetUserId === actor.userId) {
+    throw new AppError({
+      code: 'PERMISSION_DENIED',
+      message: 'Không thể tự xóa chính mình khỏi tổ chức.',
+      status: 403,
+    });
+  }
+  const db = getBusinessDb();
+  const now = new Date().toISOString();
+
+  return withImmediateTransaction(db, () => {
+    const target = db
+      .prepare(
+        `SELECT m.id, m.role, u.email
+         FROM memberships m
+         JOIN users u ON u.id = m.user_id
+         WHERE m.organization_id = ? AND m.user_id = ?`
+      )
+      .get(actor.organizationId, targetUserId) as
+      | { id: string; role: WorkspaceRole; email: string }
+      | undefined;
+
+    if (!target) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Thành viên không tồn tại trong tổ chức này.',
+        status: 404,
+      });
+    }
+    if (target.role === 'owner' && actor.role !== 'owner') {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Admin không thể xóa Owner khỏi tổ chức.',
+        status: 403,
+      });
+    }
+    if (target.role === 'owner') {
+      const ownerCountRow = db
+        .prepare(
+          "SELECT COUNT(*) AS c FROM memberships WHERE organization_id = ? AND role = 'owner'"
+        )
+        .get(actor.organizationId) as { c: number };
+      if (ownerCountRow.c <= 1) {
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message: 'Tổ chức phải luôn có ít nhất 1 Owner.',
+          status: 409,
+        });
+      }
+    }
+
+    db.prepare('DELETE FROM memberships WHERE id = ? AND organization_id = ?').run(
+      target.id,
+      actor.organizationId
+    );
+    db.prepare(
+      'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND organization_id = ? AND revoked_at IS NULL'
+    ).run(now, targetUserId, actor.organizationId);
+
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'member.removed', 'membership', ?, ?, ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      targetUserId,
+      `Đã xóa thành viên ${target.email} (${target.role}) và thu hồi phiên đăng nhập.`,
+      requestId,
+      now
+    );
+
+    return { removedUserId: targetUserId };
+  });
+}
+
 export function listOrganizationAuditLogs(
   actor: AuthenticatedActor,
   workspaceId?: string,
   limit = 50
 ) {
-  requirePermission(actor, 'workspace:read');
+  requirePermission(actor, 'audit:read');
   const db = getBusinessDb();
   const safeLimit = Math.min(200, Math.max(1, limit));
   return db
@@ -1086,7 +1505,7 @@ export function createBusinessJob(
 
   if (!input.deferExecution) {
     const customSkus = Array.isArray(workspace.snapshot.customSkus)
-      ? workspace.snapshot.customSkus
+      ? (workspace.snapshot.customSkus as SkuItem[])
       : [];
     const rules = Array.isArray(workspace.snapshot.rules)
       ? workspace.snapshot.rules
@@ -1095,6 +1514,80 @@ export function createBusinessJob(
       openingBalance: 0,
       entries: [],
     };
+    const region = (
+      typeof safePayload.region === 'string' &&
+      ['US', 'EU', 'UK', 'CA', 'AU'].includes(safePayload.region)
+        ? safePayload.region
+        : workspace.defaultRegion
+    ) as RegionCode;
+
+    let computedOutput: Record<string, unknown> = {};
+    if (input.type === 'analysis') {
+      const pool = customSkus.length > 0 ? customSkus : BASE_SKUS;
+      const scored = pool.map((sku) => {
+        const m = getEffectiveSkuMetrics(sku, region, null);
+        const s = getSkuScore(sku, region, 'all', 'Q4', 10);
+        return { id: sku.id, name: sku.name, marginPct: Number(m.marginPct.toFixed(2)), profitUsd: Number(m.profit.toFixed(2)), score: s };
+      });
+      scored.sort((a, b) => b.score - a.score);
+      const avgMarginPct =
+        scored.length > 0
+          ? Number(
+              (
+                scored.reduce((acc, item) => acc + item.marginPct, 0) /
+                scored.length
+              ).toFixed(2)
+            )
+          : 0;
+      computedOutput = {
+        evaluatedSkus: scored.length,
+        usedFallbackCatalog: customSkus.length === 0,
+        avgMarginPct,
+        topSkus: scored.slice(0, 5),
+      };
+    } else if (input.type === 'forecast') {
+      const fs = {
+        ...DEFAULT_FORECAST,
+        ...((workspace.snapshot.forecastSettings as Partial<ForecastSettings>) ?? {}),
+        region,
+      };
+      const rows = buildTwelveMonthForecast(fs);
+      const revenue12m = rows.reduce((a, r) => a + r.grossRevenue, 0);
+      const ebitda12m = rows.reduce((a, r) => a + r.operatingProfit, 0);
+      const closingCashM12 = rows.at(-1)?.closingCash ?? fs.initialCash;
+      const minimumCash = Math.min(fs.initialCash, ...rows.map((r) => r.closingCash));
+      computedOutput = {
+        months: rows.length,
+        revenue12m: Number(revenue12m.toFixed(2)),
+        ebitda12m: Number(ebitda12m.toFixed(2)),
+        closingCashM12: Number(closingCashM12.toFixed(2)),
+        minimumCash: Number(minimumCash.toFixed(2)),
+      };
+    } else if (input.type === 'automation_eval') {
+      computedOutput = {
+        evaluatedRules: rules.length,
+        activeRules: rules.filter(
+          (r) => r && typeof r === 'object' && (r as { enabled?: boolean }).enabled !== false
+        ).length,
+      };
+    } else if (input.type === 'export_audit') {
+      const txCountRow = db
+        .prepare(
+          'SELECT COUNT(*) AS c, COALESCE(SUM(amount_usd_cents), 0) AS sumCents FROM transactions WHERE organization_id = ? AND workspace_id = ?'
+        )
+        .get(actor.organizationId, input.workspaceId) as { c: number; sumCents: number };
+      const auditCountRow = db
+        .prepare(
+          'SELECT COUNT(*) AS c FROM audit_logs WHERE organization_id = ? AND (workspace_id = ? OR workspace_id IS NULL)'
+        )
+        .get(actor.organizationId, input.workspaceId) as { c: number };
+      computedOutput = {
+        transactionCount: txCountRow.c,
+        auditLogCount: auditCountRow.c,
+        lockedThroughMonth: workspace.lockedThroughMonth,
+      };
+    }
+
     const elapsedMs =
       Math.round((performance.now() - startedAt) * 100) / 100;
 
@@ -1104,13 +1597,11 @@ export function createBusinessJob(
         typeof safePayload.datasetMode === 'string'
           ? safePayload.datasetMode
           : workspace.datasetMode,
-      regionPinned:
-        typeof safePayload.region === 'string'
-          ? safePayload.region
-          : workspace.defaultRegion,
+      regionPinned: region,
       customSkuCount: customSkus.length,
       ruleCount: rules.length,
       ledgerEntryCount: ledger.entries.length,
+      output: computedOutput,
       durationMs: elapsedMs,
       completedAt: now,
     };

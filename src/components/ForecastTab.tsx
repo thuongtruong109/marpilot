@@ -246,7 +246,8 @@ export function ForecastTab({
     const ads = rows.reduce((a, r) => a + r.adSpend, 0);
     const orders = rows.reduce((a, r) => a + r.orders, 0);
     const peakWorkingCap = Math.max(...rows.map((r) => r.workingCapitalNeeded));
-    const endCash = rows[rows.length - 1]?.cumulativeCashflow || 0;
+    // DAT-4: Ending cash at M12 includes initialCash (closingCash), not just cumulative net cashflow
+    const endCash = rows[rows.length - 1]?.closingCash ?? initialCash;
     const netMarginPct = rev > 0 ? (ebitda / rev) * 100 : 0;
     const blendedMer = ads > 0 ? rev / ads : 0;
     return {
@@ -259,7 +260,7 @@ export function ForecastTab({
       netMarginPct,
       blendedMer,
     };
-  }, [rows]);
+  }, [rows, initialCash]);
 
   const minimumCash = Math.min(
     initialCash,
@@ -364,6 +365,7 @@ export function ForecastTab({
       'OperatingProfit_USD',
       'NetCashflow_USD',
       'CumulativeCashflow_USD',
+      'ClosingCash_USD',
       'WorkingCapitalPeak_USD',
     ];
     const lines = [
@@ -379,6 +381,7 @@ export function ForecastTab({
           r.operatingProfit.toFixed(2),
           r.netCashflow.toFixed(2),
           r.cumulativeCashflow.toFixed(2),
+          r.closingCash.toFixed(2),
           r.workingCapitalNeeded.toFixed(2),
         ].join(',')
       ),
@@ -626,6 +629,27 @@ export function ForecastTab({
               displayValue={`$${fulfillPerOrder.toFixed(2)}`}
               onChange={setFulfillPerOrder}
             />
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <CustomSlider
+                label="Phí sàn (%)"
+                value={platformFeePct}
+                min={0}
+                max={30}
+                step={0.5}
+                displayValue={`${platformFeePct}%`}
+                onChange={setPlatformFeePct}
+              />
+              <CustomSlider
+                label="Tỷ lệ hoàn trả (%)"
+                value={returnPct}
+                min={0}
+                max={30}
+                step={0.5}
+                displayValue={`${returnPct}%`}
+                onChange={setReturnPct}
+                accent="rose"
+              />
+            </div>
             <div className="grid grid-cols-2 gap-3 pt-1">
               <CustomSlider
                 label="Rolling Reserve (%)"

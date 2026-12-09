@@ -35,5 +35,8 @@
     "tsx": "^4.21.0",
     "typescript": "^7.0.2"
   },
-  "packageManager": "npm@11.12.1"
+  "packageManager": "npm@11.12.1",
+  "engines": {
+    "node": ">=22.14.0"
+  }
 }

@@ -4,6 +4,7 @@ import { requireActor, type WorkspaceRole } from '@/server/auth/rbac';
 import {
   addOrganizationMember,
   listOrganizationMembers,
+  removeOrganizationMember,
   withIdempotency,
 } from '@/server/services/workspace-service';
 import { boundedJson, RequestError, sameOrigin } from '@/lib/server/request-json';
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
   const requestId = `req_${randomUUID()}`;
   const started = performance.now();
   try {
-    const actor = requireActor(request, 'workspace:read');
+    const actor = requireActor(request, 'members:read');
     const members = listOrganizationMembers(actor);
     const res = apiSuccess({ members }, { requestId });
     recordApiTelemetry({
@@ -101,6 +102,47 @@ export async function POST(request: NextRequest) {
     const res = apiFailure(err, requestId);
     recordApiTelemetry({
       route: 'POST /api/v1/members',
+      status: res.status,
+      durationMs: performance.now() - started,
+      errorCode: err instanceof AppError ? err.code : 'INTERNAL_ERROR',
+      requestId,
+    });
+    return res;
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const requestId = `req_${randomUUID()}`;
+  const started = performance.now();
+  try {
+    if (!sameOrigin(request)) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Nguồn yêu cầu (Origin) không hợp lệ.',
+        status: 403,
+      });
+    }
+    const actor = requireActor(request, 'members:manage');
+    const userId = request.nextUrl.searchParams.get('userId')?.trim() ?? '';
+    if (!userId) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: 'Thiếu tham số userId cần xóa.',
+      });
+    }
+    const result = removeOrganizationMember(actor, userId, requestId);
+    const res = apiSuccess(result, { requestId });
+    recordApiTelemetry({
+      route: 'DELETE /api/v1/members',
+      status: 200,
+      durationMs: performance.now() - started,
+      requestId,
+    });
+    return res;
+  } catch (err) {
+    const res = apiFailure(err, requestId);
+    recordApiTelemetry({
+      route: 'DELETE /api/v1/members',
       status: res.status,
       durationMs: performance.now() - started,
       errorCode: err instanceof AppError ? err.code : 'INTERNAL_ERROR',

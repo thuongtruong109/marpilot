@@ -37,33 +37,42 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
     return RISK_MATRIX_ITEMS.filter((r) => r.severity === riskFilter);
   }, [riskFilter]);
 
-  const moqTiers = useMemo(() => {
+  const computeBatch = (qty: number) => {
     const reg = REGION_INFO[region] || REGION_INFO.US;
     const dutyPct = reg.defaultDuty / 100;
     const ratePerKg = freightMode === 'sea' ? 3.5 : 9.6;
     const pickPack = freightMode === 'sea' ? 3.65 : 1.4;
+    const discount =
+      qty >= 5000 ? 0.82 : qty >= 1000 ? 0.88 : qty >= 500 ? 0.93 : 1.0;
+    const exw = unitExwUsd * discount;
+    const freight = unitWeightKg * ratePerKg;
+    const duty = exw * dutyPct;
+    const landedPerUnit = exw + freight + duty + pickPack;
+    const totalBatchUsd = landedPerUnit * qty;
+    return {
+      qty,
+      discountPct: Math.round((1 - discount) * 100),
+      exw,
+      freight,
+      duty,
+      pickPack,
+      landedPerUnit,
+      totalBatchUsd,
+      totalBatchVnd: totalBatchUsd * fxRates.VND,
+    };
+  };
 
-    return [100, 500, 1000, 5000].map((qty) => {
-      const discount =
-        qty >= 5000 ? 0.82 : qty >= 1000 ? 0.88 : qty >= 500 ? 0.93 : 1.0;
-      const exw = unitExwUsd * discount;
-      const freight = unitWeightKg * ratePerKg;
-      const duty = exw * dutyPct;
-      const landedPerUnit = exw + freight + duty + pickPack;
-      const totalBatchUsd = landedPerUnit * qty;
-      return {
-        qty,
-        discountPct: Math.round((1 - discount) * 100),
-        exw,
-        freight,
-        duty,
-        pickPack,
-        landedPerUnit,
-        totalBatchUsd,
-        totalBatchVnd: totalBatchUsd * fxRates.VND,
-      };
-    });
-  }, [region, freightMode, unitExwUsd, unitWeightKg, fxRates.VND]);
+  const selectedBatch = useMemo(
+    () => computeBatch(moq),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [moq, region, freightMode, unitExwUsd, unitWeightKg, fxRates.VND]
+  );
+
+  const moqTiers = useMemo(
+    () => [100, 500, 1000, 5000].map(computeBatch),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [region, freightMode, unitExwUsd, unitWeightKg, fxRates.VND]
+  );
 
   return (
     <div className="space-y-4">
@@ -140,19 +149,38 @@ export function SupplyChainTab({ region, fxRates }: SupplyChainTabProps) {
             />
           </div>
 
-          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 space-y-1.5">
             <div className="font-bold text-slate-800 flex items-center gap-1.5">
               <PackageCheck className="w-4 h-4 text-teal-600" />
-              Dự toán lô {moq.toLocaleString()} sản phẩm (
+              Dự toán chính xác lô {moq.toLocaleString()} sản phẩm (
               {freightMode === 'sea' ? 'Sea DDP + 3PL' : 'Air Express'})
             </div>
+            <div className="grid grid-cols-3 gap-2 pt-1 mono">
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <div className="text-[10px] text-slate-500 font-sans">Landed/sp</div>
+                <div className="font-bold text-teal-700">
+                  ${selectedBatch.landedPerUnit.toFixed(2)}
+                </div>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <div className="text-[10px] text-slate-500 font-sans">Tổng lô USD</div>
+                <div className="font-bold text-slate-900">
+                  ${Math.round(selectedBatch.totalBatchUsd).toLocaleString()}
+                </div>
+              </div>
+              <div className="rounded-lg bg-white border border-slate-200 p-2">
+                <div className="text-[10px] text-slate-500 font-sans">Quy đổi VND</div>
+                <div className="font-bold text-indigo-700">
+                  {Math.round(selectedBatch.totalBatchVnd / 1_000_000).toLocaleString()}M ₫
+                </div>
+              </div>
+            </div>
             <p>
-              Thuế nhập khẩu áp dụng cho <strong>{region}</strong>:{' '}
+              Chiết khấu áp dụng: <strong className="mono">{selectedBatch.discountPct}%</strong> · Thuế NK giả định <strong>{region}</strong>:{' '}
               <strong className="mono">
                 {REGION_INFO[region].defaultDuty}%
               </strong>
-              . Chiết khấu xưởng tự động tính theo bậc MOQ (7% ở 500 sp, 12% ở
-              1,000 sp, 18% ở 5,000 sp).
+              .
             </p>
           </div>
         </div>

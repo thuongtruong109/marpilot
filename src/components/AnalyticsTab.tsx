@@ -347,7 +347,7 @@ export function AnalyticsTab({
               <CustomSwitch
                 checked={useFreeShip}
                 onChange={setUseFreeShip}
-                label="Ngưỡng Free Ship (+18% AOV)"
+                label="Ngưỡng Free Ship (+15% AOV)"
               />
               <span className="mono text-xs font-semibold text-teal-700">
                 +15% AOV

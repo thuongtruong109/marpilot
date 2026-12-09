@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const requestId = `req_${randomUUID()}`;
   const started = performance.now();
   try {
-    const actor = requireActor(request, 'workspace:read');
+    const actor = requireActor(request, 'audit:read');
     const workspaceId = request.nextUrl.searchParams.get('workspaceId') ?? '';
     if (workspaceId) {
       getBusinessWorkspace(actor, workspaceId);

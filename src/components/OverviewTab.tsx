@@ -327,11 +327,15 @@ export function OverviewTab({
                   0
                 ) / skus.length
               : 0;
-            const avgTrend = skus.length
+            const trendSkus = skus.filter(
+              (s) => typeof s.trendYoY === 'number' && s.trendYoY !== 0
+            );
+            const avgTrend = trendSkus.length
               ? Math.round(
-                  skus.reduce((a, s) => a + (s.trendYoY || 20), 0) / skus.length
+                  trendSkus.reduce((a, s) => a + (s.trendYoY ?? 0), 0) /
+                    trendSkus.length
                 )
-              : 0;
+              : null;
             const active = vertical === v.id;
 
             return (
@@ -376,7 +380,9 @@ export function OverviewTab({
                     {avgMargin.toFixed(1)}% ròng
                   </span>
                   <span className="font-semibold text-indigo-700">
-                    +{avgTrend}% YoY
+                    {avgTrend !== null
+                      ? `${avgTrend > 0 ? '+' : ''}${avgTrend}% YoY`
+                      : 'N/A'}
                   </span>
                 </div>
               </button>
@@ -581,7 +587,7 @@ export function OverviewTab({
               Quy mô &amp; Tăng trưởng TMĐT Mỹ theo Quý (2025–2026)
             </h2>
             <span className="text-[11px] font-semibold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full mono">
-              +10.4% YoY
+              Tham chiếu US: +10.4% YoY (Q3/2026)
             </span>
           </div>
           <p className="text-xs text-slate-500 mb-3">

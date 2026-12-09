@@ -56,6 +56,12 @@ function initializeSchema(db: DatabaseSync, enableWal: boolean) {
   }
 
   db.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      applied_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -176,6 +182,93 @@ function initializeSchema(db: DatabaseSync, enableWal: boolean) {
     CREATE INDEX IF NOT EXISTS idx_audit_org_created ON audit_logs(organization_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_jobs_org_ws ON jobs(organization_id, workspace_id, created_at DESC);
   `);
+
+  runSchemaMigrations(db);
+}
+
+interface SchemaMigration {
+  version: number;
+  name: string;
+  up: (db: DatabaseSync) => void;
+}
+
+const SCHEMA_MIGRATIONS: SchemaMigration[] = [
+  {
+    version: 1,
+    name: 'baseline_business_tables',
+    up: () => {
+      // Baseline tables created above via IF NOT EXISTS
+    },
+  },
+  {
+    version: 2,
+    name: 'rate_limits_and_period_lock_history',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS rate_limits (
+          scope_key TEXT PRIMARY KEY,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          window_start_ms INTEGER NOT NULL,
+          locked_until_ms INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS period_lock_history (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+          previous_locked_month TEXT,
+          next_locked_month TEXT,
+          reason TEXT NOT NULL,
+          actor_user_id TEXT NOT NULL,
+          actor_email TEXT NOT NULL,
+          actor_role TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS org_invites (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          email TEXT NOT NULL,
+          role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'analyst', 'finance', 'viewer')),
+          token_hash TEXT NOT NULL UNIQUE,
+          invited_by TEXT NOT NULL REFERENCES users(id),
+          expires_at TEXT NOT NULL,
+          accepted_at TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_period_lock_ws ON period_lock_history(organization_id, workspace_id, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_org_invites_org_email ON org_invites(organization_id, email);
+      `);
+    },
+  },
+];
+
+function runSchemaMigrations(db: DatabaseSync) {
+  const appliedRows = db
+    .prepare('SELECT version FROM schema_migrations')
+    .all() as { version: number }[];
+  const applied = new Set(appliedRows.map((r) => r.version));
+  const now = new Date().toISOString();
+
+  for (const migration of SCHEMA_MIGRATIONS) {
+    if (applied.has(migration.version)) continue;
+    withImmediateTransaction(db, () => {
+      migration.up(db);
+      db.prepare(
+        'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)'
+      ).run(migration.version, migration.name, now);
+    });
+  }
+}
+
+export function getAppliedSchemaVersion(): number {
+  const db = getBusinessDb();
+  const row = db
+    .prepare('SELECT MAX(version) AS v FROM schema_migrations')
+    .get() as { v: number | null } | undefined;
+  return row?.v ?? 0;
 }
 
 export function withImmediateTransaction<T>(

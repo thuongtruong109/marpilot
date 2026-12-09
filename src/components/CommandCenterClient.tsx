@@ -310,7 +310,14 @@ export function CommandCenterClient({
     return false;
   }
 
-  const allSkus = useMemo(() => [...customSkus, ...BASE_SKUS], [customSkus]);
+  // DAT-8: Deduplicate BASE_SKUS when a re-imported custom SKU matches a base SKU
+  const allSkus = useMemo(() => {
+    const norm = (s: SkuItem) =>
+      `${s.name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ')}|${[...new Set(s.platforms)].sort().join(';').toLowerCase()}`;
+    const customKeys = new Set(customSkus.map(norm));
+    const uniqueBase = BASE_SKUS.filter((b) => !customKeys.has(norm(b)));
+    return [...customSkus, ...uniqueBase];
+  }, [customSkus]);
 
   const datasetScopedSkus = useMemo(
     () => filterSkusByDatasetMode(allSkus, datasetMode),
@@ -682,6 +689,36 @@ export function CommandCenterClient({
     return stats;
   }
 
+  const [pendingBackupRestore, setPendingBackupRestore] = useState<{
+    fileName: string;
+    parsed: unknown;
+    skuCount: number;
+    ledgerCount: number;
+  } | null>(null);
+
+  async function handleConfirmBackupRestore(downloadCurrentFirst: boolean) {
+    if (!pendingBackupRestore) return;
+    try {
+      if (downloadCurrentFirst) {
+        downloadTextFile(
+          `marpilot-backup-before-restore-${new Date().toISOString().slice(0, 10)}.json`,
+          JSON.stringify(await exportWorkspaceBackup(), null, 2)
+        );
+      }
+      await importWorkspaceBackup(pendingBackupRestore.parsed);
+      setPendingBackupRestore(null);
+      handleSwitchTab('sync');
+      showToast(
+        'Đã khôi phục toàn bộ snapshot. Điểm phục hồi trước thao tác được lưu trên thiết bị.'
+      );
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Khôi phục tệp sao lưu thất bại.',
+        'error'
+      );
+    }
+  }
+
   function processUploadedFile(file: File) {
     const json = /\.json$/i.test(file.name);
     if (!/\.(csv|json)$/i.test(file.name)) {
@@ -703,11 +740,26 @@ export function CommandCenterClient({
         if (json) {
           const parsed = JSON.parse(text);
           if (parsed?.schemaVersion === 2 || parsed?.schemaVersion === 3) {
-            await importWorkspaceBackup(parsed);
-            handleSwitchTab('sync');
-            showToast(
-              'Đã khôi phục toàn bộ snapshot. Điểm phục hồi trước thao tác được lưu trên thiết bị.'
-            );
+            // DAT-3: Require explicit confirmation with summary before overwriting workspace
+            const snap = (parsed?.snapshot ?? parsed?.data ?? {}) as Record<
+              string,
+              unknown
+            >;
+            const skuCount = Array.isArray(snap.customSkus)
+              ? snap.customSkus.length
+              : 0;
+            const ledgerCount =
+              snap.ledger &&
+              typeof snap.ledger === 'object' &&
+              Array.isArray((snap.ledger as { entries?: unknown[] }).entries)
+                ? (snap.ledger as { entries: unknown[] }).entries.length
+                : 0;
+            setPendingBackupRestore({
+              fileName: file.name,
+              parsed,
+              skuCount,
+              ledgerCount,
+            });
           } else {
             if (file.size > MAX_IMPORT_BYTES)
               throw new Error('Tệp dữ liệu sản phẩm vượt giới hạn 5 MB.');
@@ -728,7 +780,6 @@ export function CommandCenterClient({
   }
 
   function handleResetFilters() {
-    handleChangeRegion('US');
     setDatasetMode('all');
     setTimeMode('all');
     setVertical('all');
@@ -1724,25 +1775,13 @@ export function CommandCenterClient({
       <PriceTierModal
         open={tierModalOpen}
         priceTiers={priceTiers}
-        onClose={() => setTierModalOpen(false)}
-        onUpdateTier={(idx, field, val) => {
-          const next = priceTiers.map((t, i) =>
-            i === idx ? { ...t, [field]: val } : t
-          );
-          persistTiers(next);
-        }}
-        onDeleteTier={(idx) => {
-          if (priceTiers.length <= 2) return;
-          const removed = priceTiers[idx];
-          const next = priceTiers.filter((_, i) => i !== idx);
-          if (removed && activeTierId === removed.id) setActiveTierId('native');
-          persistTiers(next);
-        }}
-        onAddTier={(tier) => {
-          const next = [...priceTiers, { ...tier, id: `t_${Date.now()}` }];
-          persistTiers(next);
+        activeTierId={activeTierId}
+        onSelectActiveTier={setActiveTierId}
+        onApplyTiers={(nextTiers, nextActiveId) => {
+          persistTiers(nextTiers);
+          setActiveTierId(nextActiveId);
           showToast(
-            `Đã thêm mức giá mới $${tier.price.toFixed(2)} (${tier.label})!`
+            `Đã áp dụng ${nextTiers.length} mức giá phân khúc khách hàng trên toàn Dashboard!`
           );
         }}
         onResetTiers={() => {
@@ -1750,14 +1789,66 @@ export function CommandCenterClient({
           setActiveTierId('native');
           showToast('Đã khôi phục 6 mức giá mặc định ($19.99 → $149.99+).');
         }}
-        onSaveAndClose={() => {
-          persistTiers(priceTiers);
-          setTierModalOpen(false);
-          showToast(
-            `Đã áp dụng ${priceTiers.length} mức giá phân khúc khách hàng trên toàn Dashboard!`
-          );
-        }}
+        onClose={() => setTierModalOpen(false)}
       />
+
+      {pendingBackupRestore && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="backup-restore-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPendingBackupRestore(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4 text-xs">
+            <h3
+              id="backup-restore-title"
+              className="text-base font-bold text-slate-900"
+            >
+              Xác nhận khôi phục bản sao lưu Workspace
+            </h3>
+            <p className="text-slate-600 leading-relaxed">
+              Tệp <strong>{pendingBackupRestore.fileName}</strong> sẽ thay thế
+              dữ liệu hiện tại trên thiết bị:
+            </p>
+            <ul className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1 text-slate-700">
+              <li>
+                SKU tùy chỉnh: hiện tại ({customSkus.length}) → bản sao lưu (
+                {pendingBackupRestore.skuCount})
+              </li>
+              <li>
+                Dòng sổ thu chi trong bản sao lưu:{' '}
+                {pendingBackupRestore.ledgerCount}
+              </li>
+            </ul>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setPendingBackupRestore(null)}
+                className="px-3 py-2 rounded-xl font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmBackupRestore(false)}
+                className="px-3 py-2 rounded-xl font-semibold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50 cursor-pointer"
+              >
+                Khôi phục ngay
+              </button>
+              <button
+                type="button"
+                onClick={() => handleConfirmBackupRestore(true)}
+                className="px-3.5 py-2 rounded-xl font-bold bg-teal-700 text-white hover:bg-teal-800 cursor-pointer"
+              >
+                Tải backup hiện tại &amp; Khôi phục
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <UnitEconomicsModal
         sku={calcSku}

@@ -26,6 +26,7 @@ export function useLocalWorkspace<T>(
   const [saving, setSaving] = useState(false);
   const mounted = useRef(false);
   const loaded = useRef(false);
+  const initialLoadPromise = useRef<Promise<void> | null>(null);
   const pending = useRef(0);
   const sequence = useRef(0);
   const mutation = useRef(0);
@@ -67,7 +68,7 @@ export function useLocalWorkspace<T>(
     const unwatch = watchWorkspace(key, () => {
       void refresh();
     });
-    void refresh();
+    initialLoadPromise.current = refresh();
     return () => {
       mounted.current = false;
       sequence.current++;
@@ -79,6 +80,25 @@ export function useLocalWorkspace<T>(
       action: SetStateAction<T>,
       options: { optimistic?: boolean } = {}
     ): Promise<boolean> => {
+      // Apply optimistic update synchronously when possible so immediate subsequent reads see latest state
+      if (options.optimistic !== false && loaded.current) {
+        try {
+          const optimistic =
+            typeof action === 'function'
+              ? (action as (current: T) => T)(structuredClone(draft.current))
+              : action;
+          if (validate(optimistic)) {
+            draft.current = optimistic;
+            setValue(optimistic);
+          }
+        } catch {
+          // Will be validated below
+        }
+      }
+      // STB-1 & STB-2: Wait for initial IndexedDB hydration instead of dropping early user mutations
+      if (!loaded.current && initialLoadPromise.current) {
+        await initialLoadPromise.current;
+      }
       if (!loaded.current) {
         setError(
           'Dữ liệu chưa sẵn sàng hoặc cần phục hồi. Thay đổi chưa được lưu.'

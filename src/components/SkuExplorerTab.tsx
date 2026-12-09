@@ -197,7 +197,7 @@ export function SkuExplorerTab({
                           Trend / Nặng
                         </div>
                         <div className="mono text-xs font-bold text-indigo-700">
-                          +{sku.trendYoY || 20}% · {sku.weightKg || 0.5}kg
+                          {sku.trendYoY ? `${sku.trendYoY > 0 ? '+' : ''}${sku.trendYoY}%` : 'N/A'} · {sku.weightKg || 0.5}kg
                         </div>
                       </div>
                     </div>
@@ -323,7 +323,7 @@ export function SkuExplorerTab({
                         {m.marginPct.toFixed(1)}%
                       </td>
                       <td className="py-2 pr-2 mono text-indigo-700">
-                        +{sku.trendYoY || 20}%
+                        {sku.trendYoY ? `${sku.trendYoY > 0 ? '+' : ''}${sku.trendYoY}%` : 'N/A'}
                       </td>
                       <td className="py-2 pr-2 mono">
                         {(sku.ltvMult || 1.5).toFixed(1)}x
