@@ -1260,6 +1260,10 @@ export function CompareModal({
             </tbody>
           </table>
         </div>
+        <p className="text-[11px] text-slate-500 border-t border-slate-100 pt-2">
+          Lưu ý đọc số liệu: Chỉ so cùng biến thể, thị trường, tiền tệ và điểm
+          giao. Link công khai không xác nhận doanh số thật, ROAS hay RPM.
+        </p>
       </div>
     </div>
   );

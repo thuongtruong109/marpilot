@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SectionTitle } from '@/components/ui/SectionTitle';
 import { CustomSelect } from '@/components/ui/CustomControls';
+import { ConnectorsPanel } from '@/features/workspace/ConnectorsPanel';
 import {
   downloadFile,
   exportWorkspaceBackup,
@@ -1083,6 +1084,14 @@ export function BusinessWorkspacePanel({
               </div>
             </div>
           </div>
+
+          {activeWorkspace && (
+            <ConnectorsPanel
+              workspaceId={activeWorkspace.id}
+              canManage={canManageMembers}
+              onToast={notify}
+            />
+          )}
         </div>
       )}
 

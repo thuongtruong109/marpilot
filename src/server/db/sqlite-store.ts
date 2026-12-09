@@ -243,6 +243,90 @@ const SCHEMA_MIGRATIONS: SchemaMigration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'real_commerce_and_ads_connectors',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS connector_connections (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+          provider TEXT NOT NULL CHECK (provider IN ('shopify_admin', 'meta_ads', 'tiktok_ads', 'tiktok_shop_partner', 'amazon_sp_api')),
+          auth_mode TEXT NOT NULL CHECK (auth_mode IN ('oauth2', 'api_token')),
+          account_external_id TEXT NOT NULL,
+          account_name TEXT NOT NULL,
+          shop_domain TEXT,
+          region TEXT,
+          scopes_json TEXT NOT NULL DEFAULT '[]',
+          token_ciphertext TEXT NOT NULL,
+          token_iv TEXT NOT NULL,
+          token_tag TEXT NOT NULL,
+          refresh_ciphertext TEXT,
+          refresh_iv TEXT,
+          refresh_tag TEXT,
+          expires_at TEXT,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'expired', 'error', 'revoked')),
+          last_synced_at TEXT,
+          last_error TEXT,
+          created_by TEXT NOT NULL REFERENCES users(id),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (organization_id, workspace_id, provider, account_external_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS connector_sync_cursors (
+          connection_id TEXT NOT NULL REFERENCES connector_connections(id) ON DELETE CASCADE,
+          resource TEXT NOT NULL CHECK (resource IN ('products', 'orders', 'inventory', 'payouts', 'campaigns')),
+          cursor TEXT,
+          last_success_at TEXT,
+          last_error TEXT,
+          records_synced INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL,
+          PRIMARY KEY (connection_id, resource)
+        );
+
+        CREATE TABLE IF NOT EXISTS webhook_events (
+          id TEXT PRIMARY KEY,
+          provider TEXT NOT NULL,
+          external_event_id TEXT NOT NULL,
+          organization_id TEXT,
+          workspace_id TEXT,
+          topic TEXT NOT NULL,
+          payload_hash TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'received' CHECK (status IN ('received', 'processed', 'ignored', 'failed')),
+          error_message TEXT,
+          received_at TEXT NOT NULL,
+          processed_at TEXT,
+          UNIQUE (provider, external_event_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS ad_daily (
+          id TEXT PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+          workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+          connection_id TEXT REFERENCES connector_connections(id) ON DELETE SET NULL,
+          date TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          campaign_id TEXT NOT NULL,
+          campaign_name TEXT NOT NULL,
+          sku_hint TEXT,
+          currency TEXT NOT NULL DEFAULT 'USD',
+          spend_usd_cents INTEGER NOT NULL DEFAULT 0,
+          impressions INTEGER NOT NULL DEFAULT 0,
+          clicks INTEGER NOT NULL DEFAULT 0,
+          purchases INTEGER NOT NULL DEFAULT 0,
+          revenue_usd_cents INTEGER NOT NULL DEFAULT 0,
+          synced_at TEXT NOT NULL,
+          UNIQUE (organization_id, workspace_id, provider, date, campaign_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_connectors_org_ws ON connector_connections(organization_id, workspace_id);
+        CREATE INDEX IF NOT EXISTS idx_ad_daily_ws_date ON ad_daily(organization_id, workspace_id, date DESC);
+        CREATE INDEX IF NOT EXISTS idx_webhook_provider_status ON webhook_events(provider, status, received_at DESC);
+      `);
+    },
+  },
 ];
 
 function runSchemaMigrations(db: DatabaseSync) {

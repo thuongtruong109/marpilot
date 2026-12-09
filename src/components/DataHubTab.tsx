@@ -6,6 +6,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle';
 import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { RecoveryActions } from '@/components/workspace/StorageStatus';
 import { BusinessWorkspacePanel } from '@/features/workspace/BusinessWorkspacePanel';
+import { ProductRadarPanel } from '@/features/workspace/ProductRadarPanel';
 import {
   ImportWizardPanel,
   type applyImportDuplicatePolicy,
@@ -159,6 +160,7 @@ export function DataHubTab({
       </section>
 
       <BusinessWorkspacePanel onToast={onToast} />
+      <ProductRadarPanel />
 
       <RecoveryActions />
       <AiAccessPanel />
