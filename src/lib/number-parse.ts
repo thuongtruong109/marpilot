@@ -61,3 +61,56 @@ export function parseLocalizedNumber(
   }
   return n;
 }
+
+/**
+ * DAT-10: Detects ambiguous values like "1.234" when locale is en-US for EU/VN currencies
+ * (could mean 1,234 in vi-VN/EU rather than 1.234 in en-US).
+ */
+export function isAmbiguousThousandsValue(
+  raw: unknown,
+  locale: NumberLocale,
+  currency?: string
+): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const cur = (currency ?? '').trim().toUpperCase();
+  const stripped = trimmed
+    .replace(/^(?:USD|EUR|GBP|CAD|AUD|VND|\$|€|£|₫)\s*/i, '')
+    .replace(/\s*(?:USD|EUR|GBP|CAD|AUD|VND|\$|€|£|₫)$/i, '')
+    .replace(/\u00a0/g, ' ')
+    .trim();
+  const hasEuVnCurrency =
+    cur === 'EUR' || cur === 'VND' || /[€₫]/.test(trimmed);
+
+  if (locale === 'en-US' && hasEuVnCurrency) {
+    // e.g. "1.234" or "12.500" in EUR/VND is ambiguous under en-US
+    return /^-?\d{1,3}\.\d{3}$/.test(stripped);
+  }
+  return false;
+}
+
+/**
+ * Suggests vi-VN vs en-US locale by inspecting sample rows for comma-decimals or EU/VN currency markers.
+ */
+export function detectSuggestedLocale(
+  rows: Record<string, unknown>[]
+): NumberLocale {
+  const sample = rows.slice(0, 30);
+  let viSignals = 0;
+  let usSignals = 0;
+  for (const row of sample) {
+    for (const val of Object.values(row)) {
+      if (typeof val !== 'string') continue;
+      const s = val.trim();
+      if (/^-?\d{1,3}(?:\.\d{3})+,\d{1,4}$/.test(s) || /^-?\d+,\d{1,2}$/.test(s)) {
+        viSignals += 2;
+      } else if (/[₫€]/.test(s)) {
+        viSignals += 1;
+      } else if (/^-?\d{1,3}(?:,\d{3})+\.\d{1,4}$/.test(s) || /^\$\d+\.\d{1,2}$/.test(s)) {
+        usSignals += 2;
+      }
+    }
+  }
+  return viSignals > usSignals ? 'vi-VN' : 'en-US';
+}

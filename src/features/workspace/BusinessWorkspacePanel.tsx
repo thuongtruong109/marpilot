@@ -139,38 +139,57 @@ export function BusinessWorkspacePanel({
     [onToast]
   );
 
-  const refreshWorkspaceMeta = useCallback(async (wsIdHint?: string) => {
-    try {
-      const [wsRes, memRes, audRes] = await Promise.all([
-        fetch('/api/v1/workspaces', { cache: 'no-store' }),
-        fetch('/api/v1/members', { cache: 'no-store' }),
-        fetch('/api/v1/audit-logs?limit=8', { cache: 'no-store' }),
-      ]);
-      if (wsRes.ok) {
-        const wsJson = await wsRes.json();
-        const list = (wsJson?.data?.workspaces ?? []) as WorkspaceSummaryItem[];
-        setWorkspaces(list);
-        const activeId = wsIdHint || list[0]?.id || '';
-        setSelectedWsId((prev) =>
-          list.some((w) => w.id === prev) ? prev : activeId
-        );
-        if (activeId) {
-          const queued = await listOutboxMutations(activeId).catch(() => []);
-          setOutboxItems(queued);
+  const refreshWorkspaceMeta = useCallback(
+    async (wsIdHint?: string, roleHint?: ActorInfo['role']) => {
+      try {
+        const effectiveRole = roleHint ?? actor?.role;
+        const canReadMembers =
+          effectiveRole === 'owner' || effectiveRole === 'admin';
+        const canReadAudit =
+          effectiveRole === 'owner' ||
+          effectiveRole === 'admin' ||
+          effectiveRole === 'finance';
+
+        const [wsRes, memRes, audRes] = await Promise.all([
+          fetch('/api/v1/workspaces', { cache: 'no-store' }),
+          canReadMembers
+            ? fetch('/api/v1/members', { cache: 'no-store' })
+            : Promise.resolve(null),
+          canReadAudit
+            ? fetch('/api/v1/audit-logs?limit=8', { cache: 'no-store' })
+            : Promise.resolve(null),
+        ]);
+        if (wsRes.ok) {
+          const wsJson = await wsRes.json();
+          const list = (wsJson?.data?.workspaces ?? []) as WorkspaceSummaryItem[];
+          setWorkspaces(list);
+          const activeId = wsIdHint || list[0]?.id || '';
+          setSelectedWsId((prev) =>
+            list.some((w) => w.id === prev) ? prev : activeId
+          );
+          if (activeId) {
+            const queued = await listOutboxMutations(activeId).catch(() => []);
+            setOutboxItems(queued);
+          }
         }
+        if (memRes?.ok) {
+          const memJson = await memRes.json();
+          setMembers((memJson?.data?.members ?? []) as MemberItem[]);
+        } else if (!canReadMembers) {
+          setMembers([]);
+        }
+        if (audRes?.ok) {
+          const audJson = await audRes.json();
+          setAuditLogs((audJson?.data?.logs ?? []) as AuditLogItem[]);
+        } else if (!canReadAudit) {
+          setAuditLogs([]);
+        }
+      } catch {
+        // Offline mode degrades gracefully to local IndexedDB
       }
-      if (memRes.ok) {
-        const memJson = await memRes.json();
-        setMembers((memJson?.data?.members ?? []) as MemberItem[]);
-      }
-      if (audRes.ok) {
-        const audJson = await audRes.json();
-        setAuditLogs((audJson?.data?.logs ?? []) as AuditLogItem[]);
-      }
-    } catch {
-      // Offline mode degrades gracefully to local IndexedDB
-    }
-  }, []);
+    },
+    [actor?.role]
+  );
 
   useEffect(() => {
     let active = true;
@@ -181,7 +200,7 @@ export function BusinessWorkspacePanel({
         const currentActor = (json?.data?.actor ?? null) as ActorInfo | null;
         setActor(currentActor);
         if (currentActor) {
-          void refreshWorkspaceMeta();
+          void refreshWorkspaceMeta(undefined, currentActor.role);
         }
       })
       .catch(() => {})
@@ -249,7 +268,7 @@ export function BusinessWorkspacePanel({
       const nextActor = json.data.actor as ActorInfo;
       setActor(nextActor);
       setPassword('');
-      await refreshWorkspaceMeta(json.data.defaultWorkspaceId);
+      await refreshWorkspaceMeta(json.data.defaultWorkspaceId, nextActor.role);
       notify(
         authMode === 'register'
           ? `Đã tạo tổ chức "${nextActor.organizationName}" và đăng nhập với quyền Owner.`

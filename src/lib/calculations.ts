@@ -36,7 +36,7 @@ export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
     vatGstPct: 0,
     shippingSurchargeUsd: 0,
     platformFeeDeltaPct: 0,
-    source: 'US CBP / Amazon FBA 2026 baseline',
+    source: 'Giả định tham chiếu (US CBP HTSUS / Amazon FBA — cần xác nhận theo mã HS)',
     effectiveDate: '2026-01-01',
   },
   EU: {
@@ -45,7 +45,7 @@ export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
     vatGstPct: 19,
     shippingSurchargeUsd: 1.8,
     platformFeeDeltaPct: 0.5,
-    source: 'EU IOSS / VAT 2026 reference',
+    source: 'Giả định tham chiếu (EU VAT Directive / IOSS — cần xác nhận theo mã HS & quốc gia)',
     effectiveDate: '2026-01-01',
   },
   UK: {
@@ -54,7 +54,7 @@ export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
     vatGstPct: 20,
     shippingSurchargeUsd: 1.4,
     platformFeeDeltaPct: 0.5,
-    source: 'UK HMRC VAT 2026 reference',
+    source: 'Giả định tham chiếu (UK HMRC Standard VAT 20% — cần xác nhận theo mã HS)',
     effectiveDate: '2026-01-01',
   },
   CA: {
@@ -63,7 +63,7 @@ export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
     vatGstPct: 5,
     shippingSurchargeUsd: 1.2,
     platformFeeDeltaPct: 0,
-    source: 'CBSA / GST 2026 reference',
+    source: 'Giả định tham chiếu (CBSA / CRA Federal GST 5% — chưa gồm PST/HST từng bang)',
     effectiveDate: '2026-01-01',
   },
   AU: {
@@ -72,7 +72,7 @@ export const MARKET_PROFILES: Record<RegionCode, MarketProfile> = {
     vatGstPct: 10,
     shippingSurchargeUsd: 2.1,
     platformFeeDeltaPct: 0,
-    source: 'ABF / ATO GST 2026 reference',
+    source: 'Giả định tham chiếu (ABF / ATO GST 10% — cần xác nhận theo mã HS)',
     effectiveDate: '2026-01-01',
   },
 };

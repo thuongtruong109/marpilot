@@ -327,6 +327,34 @@ const SCHEMA_MIGRATIONS: SchemaMigration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'password_resets_and_totp_mfa',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS password_resets (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at TEXT NOT NULL,
+          used_at TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS user_totp (
+          user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          secret_ciphertext TEXT NOT NULL,
+          secret_iv TEXT NOT NULL,
+          secret_tag TEXT NOT NULL,
+          enabled INTEGER NOT NULL DEFAULT 0,
+          enabled_at TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, created_at DESC);
+      `);
+    },
+  },
 ];
 
 function runSchemaMigrations(db: DatabaseSync) {

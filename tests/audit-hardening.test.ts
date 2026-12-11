@@ -8,31 +8,50 @@ import {
   resetBusinessDbForTests,
 } from '../src/server/db/sqlite-store';
 import {
+  beginTotpSetup,
   changeBusinessPassword,
+  confirmPasswordResetAsync,
+  confirmTotpSetup,
+  disableTotpAsync,
+  getTotpStatus,
   isSignupAllowed,
   loginBusinessUser,
   loginBusinessUserAsync,
   registerOrganizationOwner,
+  requestPasswordReset,
   revokeAllUserSessions,
 } from '../src/server/auth/rbac';
+import { computeTotpCode } from '../src/server/auth/totp';
 import {
+  assertAuthRateLimit,
+  clearAuthRateLimit,
   clearEmailAuthRateLimit,
   enforceAuthRateLimit,
+  recordAuthFailure,
 } from '../src/server/auth/rate-limit';
 import {
+  acceptOrganizationInviteAsync,
   addOrganizationMember,
   createBusinessJob,
   createBusinessTransaction,
+  createOrganizationInvite,
   getBusinessWorkspace,
   listBusinessTransactions,
   listOrganizationAuditLogs,
+  listOrganizationInvites,
   listOrganizationMembers,
+  processQueuedBusinessJobs,
+  reconcileWorkspaceLedger,
   removeOrganizationMember,
   setWorkspacePeriodLock,
   syncBusinessWorkspaceSnapshot,
 } from '../src/server/services/workspace-service';
+import { resolveConnectorEncryptionKey } from '../src/server/connectors/crypto';
 import { AppError } from '../src/shared/errors/error-codes';
-import { parseLocalizedNumber } from '../src/lib/number-parse';
+import {
+  detectSuggestedLocale,
+  parseLocalizedNumber,
+} from '../src/lib/number-parse';
 import { parseCSV } from '../src/lib/csv';
 import {
   importAds,
@@ -669,4 +688,337 @@ test('UIX-1 & UIX-11: Market selection changes SKU margin; Business Jobs compute
   const fOut = forecastJob.result?.output as Record<string, unknown>;
   assert.equal(fOut.months, 12);
   assert.ok(Number(fOut.revenue12m) > 0);
+});
+
+test('SEC-8: composite IP+email rate limit prevents remote DoS and shared-NAT company lockout', async () => {
+  resetBusinessDbForTests(':memory:');
+  const now = Date.now();
+
+  // Attacker from IP A fails 5 times against owner@company.com
+  for (let i = 0; i < 5; i++) {
+    await recordAuthFailure({
+      ip: '203.0.113.99',
+      email: 'owner@company.com',
+      action: 'login',
+      now,
+    });
+  }
+  // Attacker on IP A is now locked for owner@company.com
+  await assert.rejects(
+    () =>
+      assertAuthRateLimit({
+        ip: '203.0.113.99',
+        email: 'owner@company.com',
+        action: 'login',
+        now,
+      }),
+    (err: unknown) => err instanceof AppError && err.status === 429
+  );
+  // Real Owner on IP B is NOT locked out!
+  await assertAuthRateLimit({
+    ip: '198.51.100.7',
+    email: 'owner@company.com',
+    action: 'login',
+    now,
+  });
+
+  // When TRUST_PROXY is unset (ip='direct'), User 1 failing 5 times does NOT lock out User 2
+  for (let i = 0; i < 5; i++) {
+    await recordAuthFailure({
+      ip: 'direct',
+      email: 'user1@company.com',
+      action: 'login',
+      now,
+    });
+  }
+  await assert.rejects(
+    () =>
+      assertAuthRateLimit({
+        ip: 'direct',
+        email: 'user1@company.com',
+        action: 'login',
+        now,
+      }),
+    (err: unknown) => err instanceof AppError && err.status === 429
+  );
+  await assertAuthRateLimit({
+    ip: 'direct',
+    email: 'user2@company.com',
+    action: 'login',
+    now,
+  });
+
+  // Owner unlock / successful login clears the pair lock
+  clearAuthRateLimit({ ip: 'direct', email: 'user1@company.com' });
+  await assertAuthRateLimit({
+    ip: 'direct',
+    email: 'user1@company.com',
+    action: 'login',
+    now,
+  });
+});
+
+test('SEC-9: getBusinessWorkspace redacts financial ledger for Viewer and Analyst roles', () => {
+  const { actor: owner, defaultWorkspaceId } = setupOrg('sec9');
+  createBusinessTransaction(
+    owner,
+    {
+      workspaceId: defaultWorkspaceId,
+      date: '2026-06-10',
+      project: 'Secret Project',
+      description: 'Confidential revenue',
+      type: 'income',
+      amount: 5000,
+    },
+    'r_sec9_tx'
+  );
+  addOrganizationMember(
+    owner,
+    {
+      email: 'viewer-sec9@example.com',
+      displayName: 'Viewer',
+      password: 'viewer-password-1234',
+      role: 'viewer',
+    },
+    'r_sec9_v'
+  );
+  addOrganizationMember(
+    owner,
+    {
+      email: 'finance-sec9@example.com',
+      displayName: 'Finance',
+      password: 'finance-password-1234',
+      role: 'finance',
+    },
+    'r_sec9_f'
+  );
+
+  const viewerActor = loginBusinessUser({
+    email: 'viewer-sec9@example.com',
+    password: 'viewer-password-1234',
+    requestId: 'r_sec9_lv',
+  }).actor;
+  const financeActor = loginBusinessUser({
+    email: 'finance-sec9@example.com',
+    password: 'finance-password-1234',
+    requestId: 'r_sec9_lf',
+  }).actor;
+
+  const viewerWs = getBusinessWorkspace(viewerActor, defaultWorkspaceId);
+  assert.equal(viewerWs.snapshot.ledger, undefined);
+
+  const financeWs = getBusinessWorkspace(financeActor, defaultWorkspaceId);
+  const ledger = financeWs.snapshot.ledger as { entries: unknown[] };
+  assert.equal(ledger.entries.length, 1);
+});
+
+test('DAT-9: observed_at accepts UTC+7 local today between 00:00 and 07:00 and midnight-UTC stamps', () => {
+  // 2026-12-08T18:30:00Z is 2026-12-09 01:30+07:00
+  const utcNight = new Date('2026-12-08T18:30:00.000Z');
+  assert.equal(isFutureObservedDate('2026-12-09', utcNight), false);
+  assert.equal(
+    isFutureObservedDate('2026-12-09T00:00:00.000Z', utcNight),
+    false
+  );
+  assert.equal(isFutureObservedDate('2026-12-11', utcNight), true);
+});
+
+test('DAT-10: Wizard blocks ambiguous "1.234" EUR under en-US and parses cleanly under vi-VN', () => {
+  const rows = [
+    { name: 'EU Espresso Grinder', price: '1.234', currency: 'EUR', cogs: '300' },
+  ];
+  const enPreview = previewImportWizard({
+    rows,
+    sourceName: 'eu.csv',
+    headers: ['name', 'price', 'currency', 'cogs'],
+    allowFxConversion: true,
+    fxRates: DEFAULT_FX_RATES,
+    numberLocale: 'en-US',
+  });
+  assert.equal(enPreview.validSkus.length, 0);
+  assert.equal(enPreview.invalidCount, 1);
+  assert.ok(enPreview.issues[0].message.includes('mơ hồ'));
+
+  const viPreview = previewImportWizard({
+    rows,
+    sourceName: 'eu.csv',
+    headers: ['name', 'price', 'currency', 'cogs'],
+    allowFxConversion: true,
+    fxRates: DEFAULT_FX_RATES,
+    numberLocale: 'vi-VN',
+  });
+  assert.equal(viPreview.validSkus.length, 1);
+  assert.ok(viPreview.validSkus[0].price > 1000);
+
+  assert.equal(
+    detectSuggestedLocale([{ price: '12,50', currency: 'EUR' }]),
+    'vi-VN'
+  );
+  assert.equal(
+    detectSuggestedLocale([{ price: '$1,234.56', currency: 'USD' }]),
+    'en-US'
+  );
+});
+
+test('OPS-1: Organization invites, password reset, TOTP 2FA, and queued job runner work end-to-end', async () => {
+  const { actor: owner, defaultWorkspaceId } = setupOrg('ops1');
+
+  // 1. Invites
+  const { invite, inviteToken } = createOrganizationInvite(
+    owner,
+    { email: 'invited-analyst@example.com', role: 'analyst', expiresInHours: 48 },
+    'r_inv1'
+  );
+  assert.equal(listOrganizationInvites(owner).length, 1);
+  assert.equal(invite.role, 'analyst');
+
+  const accepted = await acceptOrganizationInviteAsync({
+    token: inviteToken,
+    displayName: 'Invited Analyst',
+    password: 'invited-password-1234',
+    requestId: 'r_inv_acc',
+  });
+  assert.equal(accepted.actor.role, 'analyst');
+  assert.equal(accepted.actor.organizationId, owner.organizationId);
+
+  // Reusing invite token must fail
+  await assert.rejects(() =>
+    acceptOrganizationInviteAsync({
+      token: inviteToken,
+      displayName: 'Replay',
+      password: 'replay-password-1234',
+      requestId: 'r_inv_replay',
+    })
+  );
+
+  // 2. Password reset
+  const issued = requestPasswordReset(accepted.actor.email, 'r_pwr1');
+  assert.ok(issued?.resetToken);
+  const resetRes = await confirmPasswordResetAsync({
+    token: issued.resetToken,
+    newPassword: 'new-reset-password-5678',
+    requestId: 'r_pwr2',
+  });
+  assert.equal(resetRes.reset, true);
+  assert.ok(resetRes.revokedSessions >= 1);
+
+  const relogin = await loginBusinessUserAsync({
+    email: accepted.actor.email,
+    password: 'new-reset-password-5678',
+    requestId: 'r_pwr_login',
+  });
+  assert.equal(relogin.actor.email, accepted.actor.email);
+
+  // 3. TOTP 2FA
+  const setup = beginTotpSetup(owner);
+  assert.ok(setup.otpAuthUri.startsWith('otpauth://totp/MarPilot:'));
+  const validCode = computeTotpCode(setup.secret);
+  confirmTotpSetup(owner, validCode, 'r_totp_on');
+  assert.equal(getTotpStatus(owner.userId).enabled, true);
+
+  // Login without TOTP code must fail with mfaRequired
+  await assert.rejects(
+    () =>
+      loginBusinessUserAsync({
+        email: owner.email,
+        password: 'owner-password-1234',
+        requestId: 'r_totp_fail',
+      }),
+    (err: unknown) =>
+      err instanceof AppError &&
+      err.status === 401 &&
+      err.details?.mfaRequired === true
+  );
+
+  // Login with valid TOTP code succeeds
+  const mfaOk = await loginBusinessUserAsync({
+    email: owner.email,
+    password: 'owner-password-1234',
+    totpCode: computeTotpCode(setup.secret),
+    requestId: 'r_totp_ok',
+  });
+  assert.equal(mfaOk.actor.userId, owner.userId);
+
+  // Disable TOTP cleanly
+  await disableTotpAsync(
+    owner,
+    'owner-password-1234',
+    computeTotpCode(setup.secret),
+    'r_totp_off'
+  );
+  assert.equal(getTotpStatus(owner.userId).enabled, false);
+
+  // 4. Queued deferred job runner
+  const queued = createBusinessJob(
+    owner,
+    {
+      workspaceId: defaultWorkspaceId,
+      type: 'forecast',
+      deferExecution: true,
+    },
+    'r_job_q'
+  );
+  assert.equal(queued.status, 'queued');
+  const { processed } = processQueuedBusinessJobs(
+    owner,
+    defaultWorkspaceId,
+    'r_job_proc'
+  );
+  assert.equal(processed.length, 1);
+  assert.equal(processed[0].status, 'completed');
+  assert.ok(processed[0].result?.output);
+});
+
+test('ARC-1: reconcileWorkspaceLedger detects legacy snapshot variance and backfills atomically', () => {
+  const { actor: owner, defaultWorkspaceId } = setupOrg('arc1');
+  const ws = getBusinessWorkspace(owner, defaultWorkspaceId);
+  syncBusinessWorkspaceSnapshot(
+    owner,
+    defaultWorkspaceId,
+    {
+      expectedVersion: ws.version,
+      snapshot: {
+        ledger: {
+          openingBalance: 1000,
+          entries: [
+            {
+              id: 'legacy_entry_1',
+              date: '2026-05-01',
+              project: 'Alpha',
+              description: 'Legacy income',
+              type: 'income',
+              amount: 250.5,
+              reconciled: true,
+            },
+          ],
+        },
+      },
+    },
+    'r_arc1_sync'
+  );
+
+  const before = reconcileWorkspaceLedger(owner, defaultWorkspaceId);
+  assert.equal(before.inSync, false);
+  assert.equal(before.snapshotOnlyIds.length, 1);
+  assert.equal(before.varianceCents, -25050);
+
+  const after = reconcileWorkspaceLedger(
+    owner,
+    defaultWorkspaceId,
+    { backfillToTransactions: true },
+    'r_arc1_backfill'
+  );
+  assert.equal(after.inSync, true);
+  assert.equal(after.backfilledCount, 1);
+  assert.equal(after.varianceCents, 0);
+});
+
+test('INT-1: connector encryption key fails closed in production without env var', () => {
+  expectAppError(
+    () => resolveConnectorEncryptionKey({ NODE_ENV: 'production' }),
+    503,
+    'INTERNAL_ERROR'
+  );
+  const devKey = resolveConnectorEncryptionKey({ NODE_ENV: 'test' });
+  assert.equal(devKey.length, 32);
 });

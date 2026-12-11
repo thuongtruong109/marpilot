@@ -99,6 +99,10 @@ export function useLocalWorkspace<T>(
       if (!loaded.current && initialLoadPromise.current) {
         await initialLoadPromise.current;
       }
+      if (!loaded.current && mounted.current) {
+        // Retry once in case StrictMode remount or a watchWorkspace broadcast superseded the first sequence
+        await refresh(false);
+      }
       if (!loaded.current) {
         setError(
           'Dữ liệu chưa sẵn sàng hoặc cần phục hồi. Thay đổi chưa được lưu.'

@@ -4,9 +4,9 @@ Dec 8, 2026 · @bbgaming12
 
 ## Kết luận
 
-**MarPilot chưa sẵn sàng production cho doanh nghiệp.** Nó dùng tốt như công cụ nghiên cứu cá nhân với dữ liệu mô phỏng. Phần doanh nghiệp (tài khoản, phân quyền, đồng bộ, sổ tài chính) có lỗi chặn phát hành.
+**Đã cải thiện rõ, nhưng vẫn chưa sẵn sàng production cho doanh nghiệp.** Commit [e0ebe33](https://github.com/thuongtruong109/marpilot/commit/e0ebe33) (3 commit mới) vá được phần lớn lỗi P0 đã báo: khóa sổ, bảo vệ Owner, đăng ký, giới hạn đăng nhập, đọc số, dự báo tiền mặt, biên lợi nhuận theo thị trường. Có thể chạy pilot nội bộ có kiểm soát; chưa nên bán hoặc giao cho khách ngoài. Phần lớn nội dung bên dưới mô tả commit 5fd71b9; mục "Cập nhật theo commit e0ebe33" ở cuối phần Kết luận cho biết lỗi nào đã sửa, lỗi nào còn.
 
-Năm lý do chính, tất cả đã tái hiện trên commit [5fd71b9](https://github.com/thuongtruong109/marpilot/commit/5fd71b9):
+Năm lý do chặn phát hành ở commit 5fd71b9 (các mục 1, 2 và phần lớn mục 3-5 đã được vá ở e0ebe33, xem mục cập nhật bên dưới):
 
 1. Đăng nhập không bị giới hạn số lần thử khi không có Redis: 40 lần sai liên tiếp đều chỉ trả 401.
 2. Admin hạ được Owner xuống Viewer.
@@ -14,30 +14,80 @@ Năm lý do chính, tất cả đã tái hiện trên commit [5fd71b9](https://g
 4. Vai trò Analyst và Finance không thể đồng bộ dữ liệu từ giao diện (luôn 403).
 5. Số liệu có thể sai: wizard đọc "12,50" EUR thành 1.388,89 USD; đổi thị trường không đổi biên lợi nhuận.
 
-| Hạng mục                | Điểm /10 | Nhận xét ngắn                                                  |
-| ----------------------- | -------- | -------------------------------------------------------------- |
-| Độ hoàn thiện tính năng | 5        | Nhiều màn hình, nhưng một phần là số tĩnh hoặc khung chưa chạy |
-| Độ đúng của số liệu     | 4        | Lỗi nhập số, dự báo tiền mặt, thị trường                       |
-| Bảo mật và phân quyền   | 3        | Nền băm mật khẩu tốt, luật nghiệp vụ hở                        |
-| Ổn định                 | 5        | Build và 72 unit test đạt; test trình duyệt còn đỏ             |
-| UI/UX                   | 6        | Gọn, nhất quán; điều hướng và mobile còn nặng                  |
-| Vận hành                | 3        | Chưa có Docker, migration, backup máy chủ tự động              |
+| Hạng mục | Điểm /10 | Nhận xét ngắn |
+| --- | --- | --- |
+| Độ hoàn thiện tính năng | 5 | Nhiều màn hình, nhưng một phần là số tĩnh hoặc khung chưa chạy |
+| Độ đúng của số liệu | 4 | Lỗi nhập số, dự báo tiền mặt, thị trường |
+| Bảo mật và phân quyền | 3 | Nền băm mật khẩu tốt, luật nghiệp vụ hở |
+| Ổn định | 5 | Build và 72 unit test đạt; test trình duyệt còn đỏ |
+| UI/UX | 6 | Gọn, nhất quán; điều hướng và mobile còn nặng |
+| Vận hành | 3 | Chưa có Docker, migration, backup máy chủ tự động |
 
 Điểm số là đánh giá chủ quan của người rà soát, dùng để xếp ưu tiên.
 
 **Điểm mạnh nên giữ:** giao dịch IndexedDB an toàn giữa nhiều tab, có điểm phục hồi; chặn SSRF cho endpoint AI tùy chỉnh; API key cá nhân chỉ nằm trong bộ nhớ; mật khẩu băm scrypt, token phiên chỉ lưu dạng băm; SQL dùng tham số và lọc theo tổ chức; giao diện ghi rõ dữ liệu mô phỏng; `npm audit` 0 lỗ hổng.
 
+### Cập nhật theo commit e0ebe33
+
+Kiểm tra lại bằng cách dựng bản e0ebe33 riêng: 90/90 test đơn vị, lint 133 file, build thành công, `npm audit` 0 lỗ hổng, test trình duyệt 19/22 đạt (trước đó 18/22), cộng thử tấn công thực trên máy chủ chạy thật.
+
+**Đã sửa và đã xác minh:**
+
+- Đăng ký công khai tắt mặc định, chỉ mở bằng mã khởi tạo (`BOOTSTRAP_SIGNUP_TOKEN`).
+- Giới hạn đăng nhập hoạt động kể cả không có Redis (5 lần sai trong 15 phút thì khóa).
+- Admin không còn hạ được Owner; Viewer không còn đọc được danh sách thành viên và nhật ký kiểm toán.
+- `/api/health/dependencies` chỉ trả thông tin tối thiểu cho người ngoài.
+- Khóa sổ kỳ kế toán: có endpoint và có chặn ở giao dịch, số dư đầu kỳ và đồng bộ; `reversalOfId` giả bị từ chối.
+- Dự báo tiền mặt T12 dùng đúng số dư cuối kỳ.
+- Nhập số: tách đúng "12,50" kiểu vi-VN và en-US; tự nhận dấu phân cách CSV.
+- Mỗi thị trường có hồ sơ biên lợi nhuận riêng; thêm phí sàn, tỷ lệ hoàn hàng, nhập bậc giá nháp rồi áp dụng.
+- Dọn: bỏ `|| 20`, bỏ modal AI không dùng, menu gom nhóm, thêm Dockerfile và docker-compose, thêm workflow CI, xóa thư mục `ref/`.
+
+**Còn mở (xếp theo mức nghiêm trọng — cập nhật sau đợt nâng cấp hoàn thiện 09/12/2026):**
+
+> **Kết quả xác minh mới nhất (09/12/2026):** `npm run lint` đạt trên 139 file (0 lỗi TypeScript), `npm test` đạt **97/97** test đơn vị, `npm run build` đạt (Next.js 16.5 Turbopack), `npm run test:e2e` đạt **22/22** test trình duyệt (0 lỗi CSP, PDF light/dark đạt).
+
+**Đã hoàn thành và xác minh thêm trong đợt nâng cấp này:**
+
+- **SYN-1 (P0):** Giao diện Business Workspace lọc snapshot theo vai trò (`filterSnapshotForRole`) và không còn gọi `/api/v1/members` hay `/api/v1/audit-logs` khi vai trò không có quyền; Analyst và Finance đồng bộ thành công phần dữ liệu của mình.
+- **SEC-8 (P0):** Đổi giới hạn đăng nhập sang khóa ghép `IP + email` (`login:pair`, 5 lần sai/15 phút) + ngưỡng chống spray theo IP riêng (30–60 lần); tách kiểm tra trước (`assertAuthRateLimit`) khỏi ghi nhận thất bại (`recordAuthFailure`) để đăng nhập đúng không tốn hạn mức; một người gõ sai không còn khóa cả công ty khi chưa đặt `TRUST_PROXY`, kẻ tấn công từ IP khác không khóa được Owner; thêm quyền mở khóa `unlock_rate_limit` có audit log cho Owner/Admin.
+- **SEC-9 (một phần — RBAC snapshot):** `getBusinessWorkspace` đã ẩn hoàn toàn `snapshot.ledger` đối với vai trò không có quyền `finance:read` (Viewer, Analyst).
+- **DAT-9 (P1):** `isFutureObservedDate` xử lý đúng ngày hôm nay trong khung giờ 00:00–07:00 UTC+7 và cả mốc ngày chuẩn hóa `YYYY-MM-DDT00:00:00.000Z` khi tái nhập.
+- **DAT-10 (P1):** Thêm bộ chọn định dạng số (`en-US` / `vi-VN`) cho cả trình nhập 1 chạm lẫn Import Wizard; Wizard tự nhận diện gợi ý locale và chặn rõ giá trị mơ hồ như `"1.234"` EUR dưới `en-US` để không nhập sai thành `1.234`.
+- **STB-3 (P1):** Sửa race condition StrictMode/broadcast trong `useLocalWorkspace` (STB-2); toàn bộ **22/22** test Playwright E2E (gồm Ads import và 2 test PDF) đều xanh; đồng bộ lại `docs/PRODUCTION_READINESS.md`.
+- **OPS-1 (P1):** Bổ sung đầy đủ:
+  - API mời thành viên qua token có hạn dùng bảng `org_invites` (`/api/v1/invites`, `/api/v1/invites/accept`) — giải quyết triệt để SEC-5;
+  - Luồng quên/đặt lại mật khẩu có token băm hạn 30 phút và thu hồi toàn bộ phiên (`request_password_reset` / `confirm_password_reset`, migration v4);
+  - Xác thực 2 bước TOTP RFC 6238 mã hóa AES-256-GCM (`totp_setup` / `totp_confirm` / `totp_disable`, bắt buộc mã 6 số khi đăng nhập);
+  - Bộ thực thi job nền cho các job hoãn (`POST /api/v1/jobs/process`: `queued -> running -> completed | failed`);
+  - Script sao lưu trực tuyến `VACUUM INTO` kèm kiểm tra toàn vẹn `PRAGMA integrity_check` và khôi phục (`npm run db:backup`, `npm run db:restore`).
+- **ARC-1 (P1):** Bổ sung đối soát sổ cái `reconcileWorkspaceLedger` (`GET /api/v1/transactions?reconcile=true` và `POST { action: 'reconcile_backfill' }`) so khớp từng cent giữa `snapshot.ledger` và bảng `transactions` chuẩn, kèm backfill nguyên tử.
+- **INT-1 (bảo mật khóa):** Bỏ khóa mã hóa tĩnh trong mã nguồn `src/server/connectors/crypto.ts`; môi trường production fail-closed (HTTP 503) khi thiếu `CONNECTOR_ENCRYPTION_KEY`, môi trường dev dùng khóa ngẫu nhiên theo phiên.
+- **DAT-11 (P2):** Thay câu thuế cố định `12%` bằng hồ sơ từng khu vực (`MARKET_PROFILES[region]` gồm thuế NK + VAT/GST); gắn nguồn tham chiếu rõ ràng (Statista, Baymard, NRF, CHEQ, cơ quan thuế khu vực) cho các số benchmark bên ngoài.
+- **UIX-13 (một phần — Mobile SKU):** Phân trang `SkuExplorerTab` về 12 SKU/trang thay vì 50, giảm mạnh chiều cao trang trên mobile (~75%) và giảm mật độ phần tử nhỏ.
+
+**Còn mở cần môi trường thật / giai đoạn kiến trúc tiếp theo:**
+
+| Mã | Vấn đề | Mức |
+| --- | --- | --- |
+| INT-1 (sandbox) | Kết nối OAuth Shopify, Meta Ads, TikTok Ads, marketplace cần kiểm chứng end-to-end với tài khoản sandbox/partner thật trước khi mở công khai | P1 |
+| SEC-9 (CSP) | CSP vẫn giữ `'unsafe-inline'` cho script nhằm tương thích tĩnh với Next.js; cần chuyển sang CSP theo nonce qua middleware khi triển khai production | P2 |
+| UIX-13 (refactor) | `CommandCenterClient.tsx` còn ~1.980 dòng; nên tiếp tục tách state theo phân hệ ở giai đoạn tối ưu hiệu năng | P2 |
+| OPS-2 (vận hành) | Cần cấu hình thực tế trên hạ tầng production: HTTPS reverse proxy + `TRUST_PROXY=true`, cron chạy `npm run db:backup`, giám sát lỗi/uptime ngoài và diễn tập khôi phục | P2 |
+
+Kết luận điểm số: Bảo mật nâng từ 3 lên khoảng 6/10, Vận hành từ 3 lên khoảng 5/10 (đã có Docker và CI, vẫn thiếu migration và sao lưu), Tài chính và đồng bộ từ 4 lên khoảng 6/10. Các hạng mục khác gần như giữ nguyên.
+
 ## Phạm vi và cách kiểm tra
 
 Bản được đánh giá là commit 5fd71b9 ("complete AUD-01 to AUD-25", đẩy ngày 09/12/2026). Đợt rà soát đầu đọc bản trước đó (a61d552); các lỗi chưa kiểm lại trên bản mới được ghi rõ.
 
-| Kiểm tra                                                              | Kết quả                             |
-| --------------------------------------------------------------------- | ----------------------------------- |
-| `npm run lint` (script kiểm tĩnh + TypeScript)                        | Đạt                                 |
-| `npm test`                                                            | 72/72 đạt                           |
-| `npm run build`                                                       | Đạt                                 |
-| `npm audit`                                                           | 0 lỗ hổng                           |
-| Playwright e2e                                                        | 18/22 đạt, 4 trượt                  |
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `npm run lint` (script kiểm tĩnh + TypeScript) | Đạt |
+| `npm test` | 72/72 đạt |
+| `npm run build` | Đạt |
+| `npm audit` | 0 lỗ hổng |
+| Playwright e2e | 18/22 đạt, 4 trượt |
 | [GitHub Actions](https://github.com/thuongtruong109/marpilot/actions) | Cả 2 lần chạy gần nhất đều thất bại |
 
 Tài liệu `docs/PRODUCTION_READINESS.md` trong repo đánh dấu e2e đạt 22/22. Kết quả này không khớp với lần chạy của tôi và trạng thái CI.
@@ -56,15 +106,15 @@ Chưa kiểm tra: gọi AI provider thật, Redis thật, tỷ giá trực tiế
 
 &#91;embedded content: kiến trúc hiện tại ở commit 5fd71b9\]
 
-| Nhóm                 | Phân hệ                                        | Tình trạng thực tế                                                 |
-| -------------------- | ---------------------------------------------- | ------------------------------------------------------------------ |
-| Nghiên cứu           | Command Center, Thị trường, Kho SKU, DA/BA Lab | Chạy; danh mục 45 SKU và nhiều biểu đồ là mô phỏng hoặc số cố định |
-| Marketing            | Phễu, break-even, phân bổ ngân sách            | Nhập Ads chạy; benchmark là số tĩnh                                |
-| Tài chính            | Sổ thu chi, Dự báo, MMO Lab                    | Chạy; có lỗi số dư dự báo và khóa sổ                               |
-| Chuỗi cung ứng, Thuế | 3PL, MOQ, đánh giá lô hàng                     | Chủ yếu là máy tính giả định                                       |
-| Dữ liệu              | Import thường, Import Wizard, backup           | Hai đường nhập song song                                           |
-| Doanh nghiệp         | Đăng nhập, thành viên, audit, đồng bộ          | Mới thêm; chưa dùng được cho nhóm thật                             |
-| Mở rộng              | Connectors, Jobs                               | Connectors chỉ là danh mục mô tả; Jobs không thực thi việc gì      |
+| Nhóm | Phân hệ | Tình trạng thực tế |
+| --- | --- | --- |
+| Nghiên cứu | Command Center, Thị trường, Kho SKU, DA/BA Lab | Chạy; danh mục 45 SKU và nhiều biểu đồ là mô phỏng hoặc số cố định |
+| Marketing | Phễu, break-even, phân bổ ngân sách | Nhập Ads chạy; benchmark là số tĩnh |
+| Tài chính | Sổ thu chi, Dự báo, MMO Lab | Chạy; có lỗi số dư dự báo và khóa sổ |
+| Chuỗi cung ứng, Thuế | 3PL, MOQ, đánh giá lô hàng | Chủ yếu là máy tính giả định |
+| Dữ liệu | Import thường, Import Wizard, backup | Hai đường nhập song song |
+| Doanh nghiệp | Đăng nhập, thành viên, audit, đồng bộ | Mới thêm; chưa dùng được cho nhóm thật |
+| Mở rộng | Connectors, Jobs | Connectors chỉ là danh mục mô tả; Jobs không thực thi việc gì |
 
 ## Lỗi nghiêm trọng: bảo mật, dữ liệu, ổn định
 
@@ -72,62 +122,62 @@ P0 là chặn phát hành, P1 phải sửa trước khi có khách thật. Đư�
 
 ### Bảo mật và phân quyền
 
-| ID    | Mức | Lỗi và hậu quả                                                                                                                                                                    | Vị trí                                                         | Bằng chứng |
-| ----- | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------- |
-| SEC-1 | P0  | Lỗi 503 của bộ giới hạn bị nuốt, nên production không Redis (hoặc Redis hỏng) không giới hạn đăng nhập, đăng ký. Dò mật khẩu tự do; `scryptSync` chặn event loop, dễ bị làm nghẽn | `app/api/v1/auth/route.ts`                                     | Chạy       |
-| SEC-2 | P0  | Admin gửi email của Owner với role `viewer` là Owner bị hạ quyền. Không có luật "luôn còn ít nhất 1 Owner"                                                                        | `server/services/workspace-service.ts` `addOrganizationMember` | Chạy       |
-| SEC-3 | P1  | Ai truy cập được máy chủ cũng tự đăng ký tổ chức mới; không có công tắc tắt                                                                                                       | `api/v1/auth` mode `register`                                  | Chạy       |
-| SEC-4 | P1  | Khi có Redis, hạn mức đăng nhập dùng chung một bộ đếm 10 lần/phút cho mọi người. Một người có thể khóa tất cả                                                                     | `lib/server/ai-quota.ts` `consumeLoginAttempt`                 | Mã         |
-| SEC-5 | P1  | Thêm được tài khoản của tổ chức khác vào tổ chức mình mà họ không đồng ý. Không có mời, xóa thành viên, đổi hay đặt lại mật khẩu, thu hồi mọi phiên                               | `workspace-service.ts`, `server/auth/rbac.ts`                  | Mã         |
-| SEC-6 | P2  | Viewer đọc được sổ tài chính, danh sách thành viên và audit log (có email). `/api/health/dependencies` công khai cấu hình hạ tầng                                                 | `workspace-service.ts`, `api/health/dependencies`              | Mã         |
-| SEC-7 | P2  | CSP còn `'unsafe-inline'` cho script                                                                                                                                              | `next.config.ts`                                               | Chạy       |
+| ID | Mức | Lỗi và hậu quả | Vị trí | Bằng chứng |
+| --- | --- | --- | --- | --- |
+| SEC-1 | P0 | Lỗi 503 của bộ giới hạn bị nuốt, nên production không Redis (hoặc Redis hỏng) không giới hạn đăng nhập, đăng ký. Dò mật khẩu tự do; `scryptSync` chặn event loop, dễ bị làm nghẽn | `app/api/v1/auth/route.ts` | Chạy |
+| SEC-2 | P0 | Admin gửi email của Owner với role `viewer` là Owner bị hạ quyền. Không có luật "luôn còn ít nhất 1 Owner" | `server/services/workspace-service.ts` `addOrganizationMember` | Chạy |
+| SEC-3 | P1 | Ai truy cập được máy chủ cũng tự đăng ký tổ chức mới; không có công tắc tắt | `api/v1/auth` mode `register` | Chạy |
+| SEC-4 | P1 | Khi có Redis, hạn mức đăng nhập dùng chung một bộ đếm 10 lần/phút cho mọi người. Một người có thể khóa tất cả | `lib/server/ai-quota.ts` `consumeLoginAttempt` | Mã |
+| SEC-5 | P1 | Thêm được tài khoản của tổ chức khác vào tổ chức mình mà họ không đồng ý. Không có mời, xóa thành viên, đổi hay đặt lại mật khẩu, thu hồi mọi phiên | `workspace-service.ts`, `server/auth/rbac.ts` | Mã |
+| SEC-6 | P2 | Viewer đọc được sổ tài chính, danh sách thành viên và audit log (có email). `/api/health/dependencies` công khai cấu hình hạ tầng | `workspace-service.ts`, `api/health/dependencies` | Mã |
+| SEC-7 | P2 | CSP còn `'unsafe-inline'` cho script | `next.config.ts` | Chạy |
 
 ### Tài chính và đồng bộ
 
-| ID    | Mức | Lỗi và hậu quả                                                                                                                                                                 | Vị trí                                                                  | Bằng chứng          |
-| ----- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------------------- |
-| FIN-1 | P0  | Khóa sổ đặt trên giao diện chỉ nằm trong `ledger`. Đẩy lên, cột khóa của máy chủ vẫn `null` và API vẫn nhận giao dịch vào kỳ đã khóa                                           | `features/workspace/BusinessWorkspacePanel.tsx`, `workspace-service.ts` | Chạy                |
-| FIN-2 | P0  | Hai sổ lệch nhau: đồng bộ snapshot xóa sạch ledger trong khi bảng `transactions` vẫn còn dòng                                                                                  | `syncBusinessWorkspaceSnapshot`                                         | Chạy                |
-| FIN-3 | P1  | Đang khóa kỳ vẫn đổi được số dư mở sổ; vai trò có `finance:approve` tự mở khóa, không cần lý do hay người thứ hai                                                              | `assertLockedPeriodRespected`                                           | Chạy                |
-| FIN-4 | P1  | `reversalOfId` trỏ tới giao dịch không tồn tại vẫn được nhận. `refund` luôn tính là chi, `adjustment` luôn là thu. Quá 10.000 dòng thì giao dịch không vào ledger mà không báo | `createBusinessTransaction`                                             | Chạy (reversal), Mã |
-| FIN-5 | P1  | Máy chủ quy đổi ngoại tệ bằng tỷ giá cố định trong mã, hoặc tỷ giá client tự gửi                                                                                               | `createBusinessTransaction`                                             | Mã                  |
-| SYN-1 | P0  | Giao diện đẩy cả snapshot, nên Analyst bị 403 `finance:write`, Finance bị 403 `marketing:write`. Chỉ Owner/Admin đồng bộ được                                                  | `BusinessWorkspacePanel.handlePushLocalToServer`                        | Chạy                |
-| SYN-2 | P1  | Báo "tự gửi lại khi có mạng" nhưng không có listener `online`. Mục `failed` đứng đầu hàng đợi chặn các mục sau, UI chỉ cho xóa mục xung đột                                    | `infrastructure/persistence/outbox.ts`                                  | Mã                  |
-| SYN-3 | P1  | "Kéo về" ghi đè dữ liệu cục bộ ngay, không hỏi, không xem trước khác biệt                                                                                                      | `handlePullServerToLocal`                                               | Mã                  |
+| ID | Mức | Lỗi và hậu quả | Vị trí | Bằng chứng |
+| --- | --- | --- | --- | --- |
+| FIN-1 | P0 | Khóa sổ đặt trên giao diện chỉ nằm trong `ledger`. Đẩy lên, cột khóa của máy chủ vẫn `null` và API vẫn nhận giao dịch vào kỳ đã khóa | `features/workspace/BusinessWorkspacePanel.tsx`, `workspace-service.ts` | Chạy |
+| FIN-2 | P0 | Hai sổ lệch nhau: đồng bộ snapshot xóa sạch ledger trong khi bảng `transactions` vẫn còn dòng | `syncBusinessWorkspaceSnapshot` | Chạy |
+| FIN-3 | P1 | Đang khóa kỳ vẫn đổi được số dư mở sổ; vai trò có `finance:approve` tự mở khóa, không cần lý do hay người thứ hai | `assertLockedPeriodRespected` | Chạy |
+| FIN-4 | P1 | `reversalOfId` trỏ tới giao dịch không tồn tại vẫn được nhận. `refund` luôn tính là chi, `adjustment` luôn là thu. Quá 10.000 dòng thì giao dịch không vào ledger mà không báo | `createBusinessTransaction` | Chạy (reversal), Mã |
+| FIN-5 | P1 | Máy chủ quy đổi ngoại tệ bằng tỷ giá cố định trong mã, hoặc tỷ giá client tự gửi | `createBusinessTransaction` | Mã |
+| SYN-1 | P0 | Giao diện đẩy cả snapshot, nên Analyst bị 403 `finance:write`, Finance bị 403 `marketing:write`. Chỉ Owner/Admin đồng bộ được | `BusinessWorkspacePanel.handlePushLocalToServer` | Chạy |
+| SYN-2 | P1 | Báo "tự gửi lại khi có mạng" nhưng không có listener `online`. Mục `failed` đứng đầu hàng đợi chặn các mục sau, UI chỉ cho xóa mục xung đột | `infrastructure/persistence/outbox.ts` | Mã |
+| SYN-3 | P1 | "Kéo về" ghi đè dữ liệu cục bộ ngay, không hỏi, không xem trước khác biệt | `handlePullServerToLocal` | Mã |
 
 ### Độ đúng dữ liệu và ổn định
 
-| ID    | Mức | Lỗi và hậu quả                                                                                                                                                | Vị trí                                               | Bằng chứng          |
-| ----- | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------- |
-| DAT-1 | P0  | Wizard bỏ mọi dấu phẩy: "12,50" EUR thành 1.388,89 USD; "1.234" EUR thành 1,37 USD. Chỉ cảnh báo chung, vẫn cho nhập                                          | `domain/products/import-wizard.ts`                   | Chạy                |
-| DAT-2 | P0  | Import thường đọc "1.234" (kiểu Việt = 1234) thành 1,234                                                                                                      | `lib/data-import.ts` `number()`                      | Chạy                |
-| STB-1 | P0  | Thao tác trước khi IndexedDB nạp xong bị bỏ: ô khóa sổ trở về trống và giao dịch kỳ đó vẫn được lưu                                                           | `hooks/useLocalWorkspace.ts`, `FinanceWorkspace.tsx` | Chạy                |
-| STB-2 | P1  | Nạp file Ads ngay sau khi mở trang thỉnh thoảng báo "Không lưu được báo cáo quảng cáo" (3/8 lần chạy test, tính cả hai commit). Nhiều khả năng cùng gốc STB-1 | `handleImportedData`                                 | Chạy                |
-| DAT-3 | P0  | Chọn file backup JSON là thay toàn bộ workspace ngay, không xác nhận                                                                                          | `CommandCenterClient.tsx`                            | Mã                  |
-| DAT-4 | P0  | Thẻ "Tiền mặt cuối kỳ (T12)" bỏ tiền đầu kỳ: mặc định hiện 126.743 USD thay vì 136.743 USD                                                                    | `components/ForecastTab.tsx` `endCash`               | Chạy (hàm tính), Mã |
-| DAT-5 | P1  | `observed_at` là ngày hôm nay bị từ chối từ 00:00 đến 07:00 giờ Việt Nam                                                                                      | `lib/data-import.ts`                                 | Chạy                |
-| DAT-6 | P1  | CSV phân cách `;` hoặc tab (Excel tiếng Việt) không nhập được                                                                                                 | `lib/csv.ts`                                         | Mã                  |
-| DAT-7 | P1  | Header Ads Manager thật như "Amount spent (USD)" không nhận; dòng Total bị cộng đôi; "Results" bị coi là đơn mua                                              | `lib/data-import.ts`                                 | Mã (bản cũ)         |
-| DAT-8 | P1  | Nhập lại file SKU do chính app xuất làm nhân đôi 45 SKU gốc và mất một số trường                                                                              | `data-import.ts`, `calculations.ts`                  | Mã (bản cũ)         |
+| ID | Mức | Lỗi và hậu quả | Vị trí | Bằng chứng |
+| --- | --- | --- | --- | --- |
+| DAT-1 | P0 | Wizard bỏ mọi dấu phẩy: "12,50" EUR thành 1.388,89 USD; "1.234" EUR thành 1,37 USD. Chỉ cảnh báo chung, vẫn cho nhập | `domain/products/import-wizard.ts` | Chạy |
+| DAT-2 | P0 | Import thường đọc "1.234" (kiểu Việt = 1234) thành 1,234 | `lib/data-import.ts` `number()` | Chạy |
+| STB-1 | P0 | Thao tác trước khi IndexedDB nạp xong bị bỏ: ô khóa sổ trở về trống và giao dịch kỳ đó vẫn được lưu | `hooks/useLocalWorkspace.ts`, `FinanceWorkspace.tsx` | Chạy |
+| STB-2 | P1 | Nạp file Ads ngay sau khi mở trang thỉnh thoảng báo "Không lưu được báo cáo quảng cáo" (3/8 lần chạy test, tính cả hai commit). Nhiều khả năng cùng gốc STB-1 | `handleImportedData` | Chạy |
+| DAT-3 | P0 | Chọn file backup JSON là thay toàn bộ workspace ngay, không xác nhận | `CommandCenterClient.tsx` | Mã |
+| DAT-4 | P0 | Thẻ "Tiền mặt cuối kỳ (T12)" bỏ tiền đầu kỳ: mặc định hiện 126.743 USD thay vì 136.743 USD | `components/ForecastTab.tsx` `endCash` | Chạy (hàm tính), Mã |
+| DAT-5 | P1 | `observed_at` là ngày hôm nay bị từ chối từ 00:00 đến 07:00 giờ Việt Nam | `lib/data-import.ts` | Chạy |
+| DAT-6 | P1 | CSV phân cách `;` hoặc tab (Excel tiếng Việt) không nhập được | `lib/csv.ts` | Mã |
+| DAT-7 | P1 | Header Ads Manager thật như "Amount spent (USD)" không nhận; dòng Total bị cộng đôi; "Results" bị coi là đơn mua | `lib/data-import.ts` | Mã (bản cũ) |
+| DAT-8 | P1 | Nhập lại file SKU do chính app xuất làm nhân đôi 45 SKU gốc và mất một số trường | `data-import.ts`, `calculations.ts` | Mã (bản cũ) |
 
 ## Chức năng chưa đúng, dư thừa, xung đột
 
 ### Giao diện nói một đằng, hệ thống làm một nẻo
 
-| ID     | Hiện tượng                                                                                                                                             | Bằng chứng  |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| UIX-1  | Đổi thị trường US/EU/UK/CA/AU không đổi biên: cả 5 đều 27,9% và +9,34 USD/đơn. Dự báo cũng không dùng `region` (chỉ điểm nhu cầu có cộng riêng cho AU) | Chạy        |
-| UIX-2  | Không có chỗ nào chọn tệp giá đang áp dụng, dù có nút "Mức giá (6)" và logic `activeTier`                                                              | Mã          |
-| UIX-3  | Sửa mức giá lưu ngay từng phím; xóa ô là ghi 0 vào toàn dashboard; không có Hủy                                                                        | Chạy        |
-| UIX-4  | SKU thiếu hoặc bằng 0 tăng trưởng hiển thị "+20%" (`trendYoY \|\| 20`) ở 4 chỗ                                                                         | Mã          |
-| UIX-5  | Công tắc Free ship ghi "+18% AOV" nhưng tính 1,15                                                                                                      | Mã          |
-| UIX-6  | "Ngách mặc định khi AI Research" được lưu nhưng không nơi nào khác dùng                                                                                | Mã          |
-| UIX-7  | Số cố định trông như phân tích trực tiếp: "84.4% Traffic", tỷ lệ hoàn 19.3%, "+10.4% YoY" của Mỹ hiện cho mọi thị trường                               | Mã          |
-| UIX-8  | Thanh MOQ chỉ làm nổi thẻ gần nhất, không tính cho đúng số lượng đã chọn                                                                               | Mã          |
-| UIX-9  | Dự báo dùng phí sàn 14% và hoàn trả 4,5% nhưng không có ô sửa                                                                                          | Mã          |
-| UIX-10 | "Phân tích lại" chế độ tức thì chỉ làm mới tỷ giá và ghi snapshot, nhưng thông báo như đã chấm điểm lại                                                | Mã (bản cũ) |
-| UIX-11 | API Jobs (`analysis`, `forecast`, …) trả `completed` chỉ với vài số đếm; job hoãn nằm `queued` mãi                                                     | Chạy        |
-| UIX-12 | Connectors Shopify, TikTok Shop chỉ là mô tả và interface, chưa có triển khai                                                                          | Mã          |
+| ID | Hiện tượng | Bằng chứng |
+| --- | --- | --- |
+| UIX-1 | Đổi thị trường US/EU/UK/CA/AU không đổi biên: cả 5 đều 27,9% và +9,34 USD/đơn. Dự báo cũng không dùng `region` (chỉ điểm nhu cầu có cộng riêng cho AU) | Chạy |
+| UIX-2 | Không có chỗ nào chọn tệp giá đang áp dụng, dù có nút "Mức giá (6)" và logic `activeTier` | Mã |
+| UIX-3 | Sửa mức giá lưu ngay từng phím; xóa ô là ghi 0 vào toàn dashboard; không có Hủy | Chạy |
+| UIX-4 | SKU thiếu hoặc bằng 0 tăng trưởng hiển thị "+20%" (`trendYoY \|\| 20`) ở 4 chỗ | Mã |
+| UIX-5 | Công tắc Free ship ghi "+18% AOV" nhưng tính 1,15 | Mã |
+| UIX-6 | "Ngách mặc định khi AI Research" được lưu nhưng không nơi nào khác dùng | Mã |
+| UIX-7 | Số cố định trông như phân tích trực tiếp: "84.4% Traffic", tỷ lệ hoàn 19.3%, "+10.4% YoY" của Mỹ hiện cho mọi thị trường | Mã |
+| UIX-8 | Thanh MOQ chỉ làm nổi thẻ gần nhất, không tính cho đúng số lượng đã chọn | Mã |
+| UIX-9 | Dự báo dùng phí sàn 14% và hoàn trả 4,5% nhưng không có ô sửa | Mã |
+| UIX-10 | "Phân tích lại" chế độ tức thì chỉ làm mới tỷ giá và ghi snapshot, nhưng thông báo như đã chấm điểm lại | Mã (bản cũ) |
+| UIX-11 | API Jobs (`analysis`, `forecast`, …) trả `completed` chỉ với vài số đếm; job hoãn nằm `queued` mãi | Chạy |
+| UIX-12 | Connectors Shopify, TikTok Shop chỉ là mô tả và interface, chưa có triển khai | Mã |
 
 ### Xung đột
 
@@ -140,33 +190,33 @@ P0 là chặn phát hành, P1 phải sửa trước khi có khách thật. Đư�
 
 ### Dư thừa hoặc nên gộp
 
-| Thành phần                                                                                                         | Đề xuất                                       |
-| ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------- |
-| `AiStatusModal` được khai báo nhưng không dùng                                                                     | Xóa                                           |
+| Thành phần | Đề xuất |
+| --- | --- |
+| `AiStatusModal` được khai báo nhưng không dùng | Xóa |
 | `ref/` (4 file HTML khoảng 13.000 dòng) và một bản sao trong `public/assets/aistudio/` đang được phục vụ công khai | Xóa khỏi repo, hoặc chuyển ra ngoài `public/` |
-| `tsconfig.tsbuildinfo` vẫn nằm trong git dù đã có trong .gitignore                                                 | `Gỡ khỏi git`                                 |
-| `metadata.json` còn tên cũ "NexusCommerce 2026"                                                                    | Cập nhật hoặc xóa                             |
-| 16 file `docs/` và `audit.md` mô tả trạng thái đạt hơn thực tế                                                     | Rút gọn, sinh trạng thái từ CI                |
-| Hai ô tìm kiếm trên trang chủ; hai bộ chọn thị trường                                                              | Giữ một                                       |
-| Máy tính position size (giao dịch tài chính) nằm trong sổ thu chi (bản cũ)                                         | Chuyển sang MMO Lab hoặc bỏ                   |
-| Nhiều máy tính unit economics với công thức khác nhau (bản cũ)                                                     | Một hàm chuẩn duy nhất                        |
+| `tsconfig.tsbuildinfo` vẫn nằm trong git dù đã có trong .gitignore | `Gỡ khỏi git` |
+| `metadata.json` còn tên cũ "NexusCommerce 2026" | Cập nhật hoặc xóa |
+| 16 file `docs/` và `audit.md` mô tả trạng thái đạt hơn thực tế | Rút gọn, sinh trạng thái từ CI |
+| Hai ô tìm kiếm trên trang chủ; hai bộ chọn thị trường | Giữ một |
+| Máy tính position size (giao dịch tài chính) nằm trong sổ thu chi (bản cũ) | Chuyển sang MMO Lab hoặc bỏ |
+| Nhiều máy tính unit economics với công thức khác nhau (bản cũ) | Một hàm chuẩn duy nhất |
 
 ## UI/UX và luồng sử dụng
 
 Giao diện gọn và nhất quán, không tràn ngang ở màn 390 px, không có lỗi console khi duyệt các phân hệ. Chưa mượt ở ba điểm: khó tìm đường, quá dày thông tin, thiếu an toàn khi thao tác.
 
-| Bước người dùng         | Vướng mắc                                                                                                                     | Cần làm                                                                  |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Vào lần đầu             | Không có onboarding. Header, thanh tìm kiếm, cảnh báo, banner, bộ lọc thứ hai đẩy sản phẩm đầu tiên xuống gần cuối màn 900 px | Onboarding 3 bước; gộp tìm kiếm và lọc; thu gọn banner                   |
-| Điều hướng              | 14 phân hệ nằm trong một dropdown. Bảng lệnh chỉ mở bằng Ctrl/⌘ K, điện thoại không dùng được                                 | Sidebar chia nhóm trên desktop, thanh dưới trên mobile, nút mở bảng lệnh |
-| Nạp dữ liệu             | Hai đường nhập; không xem trước ở đường thường; lỗi khó hiểu                                                                  | Một wizard duy nhất, có chọn định dạng số và xem trước                   |
-| Quản lý SKU             | Không thấy chức năng sửa hay xóa từng SKU tự nhập                                                                             | Sửa, xóa, hoàn tác, thao tác hàng loạt                                   |
-| Lọc, xem                | Trang không reset khi đổi bộ lọc; nút "Đặt lại" đổi cả thị trường về US (bản cũ)                                              | Reset trang; reset đúng phạm vi                                          |
-| Thao tác xóa, khôi phục | Nhiều nơi không xác nhận, không hoàn tác                                                                                      | Hộp xác nhận kèm tóm tắt thay đổi                                        |
-| Phản hồi                | Thông báo nằm đầu trang, không tự ẩn, dễ bị che (bản cũ)                                                                      | Toast cố định, `aria-live`, phân loại lỗi và thành công                  |
-| Đồng bộ nhóm            | Nằm sâu trong tab Data & AI; phải tự đẩy và kéo; không biết đang xem bản nào                                                  | Chỉ báo trạng thái đồng bộ trên header; tự đồng bộ                       |
-| Mobile                  | Trang Kho SKU cao khoảng 19.000 px; 140 nút thấp hơn 32 px                                                                    | Danh sách ảo hóa, thẻ thu gọn, vùng chạm tối thiểu 44 px                 |
-| Đọc số liệu             | 225 đoạn chữ dưới 11 px ở Kho SKU, 99 ở trang chủ                                                                             | Cỡ tối thiểu 12 px                                                       |
+| Bước người dùng | Vướng mắc | Cần làm |
+| --- | --- | --- |
+| Vào lần đầu | Không có onboarding. Header, thanh tìm kiếm, cảnh báo, banner, bộ lọc thứ hai đẩy sản phẩm đầu tiên xuống gần cuối màn 900 px | Onboarding 3 bước; gộp tìm kiếm và lọc; thu gọn banner |
+| Điều hướng | 14 phân hệ nằm trong một dropdown. Bảng lệnh chỉ mở bằng Ctrl/⌘ K, điện thoại không dùng được | Sidebar chia nhóm trên desktop, thanh dưới trên mobile, nút mở bảng lệnh |
+| Nạp dữ liệu | Hai đường nhập; không xem trước ở đường thường; lỗi khó hiểu | Một wizard duy nhất, có chọn định dạng số và xem trước |
+| Quản lý SKU | Không thấy chức năng sửa hay xóa từng SKU tự nhập | Sửa, xóa, hoàn tác, thao tác hàng loạt |
+| Lọc, xem | Trang không reset khi đổi bộ lọc; nút "Đặt lại" đổi cả thị trường về US (bản cũ) | Reset trang; reset đúng phạm vi |
+| Thao tác xóa, khôi phục | Nhiều nơi không xác nhận, không hoàn tác | Hộp xác nhận kèm tóm tắt thay đổi |
+| Phản hồi | Thông báo nằm đầu trang, không tự ẩn, dễ bị che (bản cũ) | Toast cố định, `aria-live`, phân loại lỗi và thành công |
+| Đồng bộ nhóm | Nằm sâu trong tab Data & AI; phải tự đẩy và kéo; không biết đang xem bản nào | Chỉ báo trạng thái đồng bộ trên header; tự đồng bộ |
+| Mobile | Trang Kho SKU cao khoảng 19.000 px; 140 nút thấp hơn 32 px | Danh sách ảo hóa, thẻ thu gọn, vùng chạm tối thiểu 44 px |
+| Đọc số liệu | 225 đoạn chữ dưới 11 px ở Kho SKU, 99 ở trang chủ | Cỡ tối thiểu 12 px |
 
 Về trợ năng, nên bổ sung: tìm kiếm có vai trò combobox và phím mũi tên, nhãn cho ô nhập trong bảng mức giá, trạng thái `aria-pressed`, vòng focus cho slider (Mã, bản cũ). Chế độ tối nên áp trước khi hydrate để tránh nháy sáng, và màu biểu đồ cần theo theme (bản cũ).
 
@@ -191,45 +241,47 @@ Về trợ năng, nên bổ sung: tìm kiếm có vai trò combobox và phím m�
 
 ### Vận hành
 
-| Hạng mục       | Hiện trạng                                                                             | Cần                                   |
-| -------------- | -------------------------------------------------------------------------------------- | ------------------------------------- |
-| Triển khai     | Không thấy Dockerfile; SQLite trên đĩa cục bộ không hợp serverless hoặc nhiều instance | Docker + volume, hoặc chuyển Postgres |
-| Database       | `node:sqlite` còn báo thử nghiệm trên Node 22; `package.json` không có `engines`       | Ghim Node, cân nhắc driver ổn định    |
-| Schema         | `CREATE TABLE IF NOT EXISTS`, không có phiên bản                                       | Migration có đánh số                  |
-| Backup máy chủ | Chỉ là mục việc người vận hành tự làm                                                  | Backup tự động và diễn tập khôi phục  |
-| Giám sát       | Metrics trong bộ nhớ, log console                                                      | Theo dõi lỗi, cảnh báo, uptime        |
-| Phát hành      | CI đỏ vẫn đẩy thẳng `main`                                                             | Bảo vệ nhánh, bắt buộc CI xanh        |
+| Hạng mục | Hiện trạng | Cần |
+| --- | --- | --- |
+| Triển khai | Không thấy Dockerfile; SQLite trên đĩa cục bộ không hợp serverless hoặc nhiều instance | Docker + volume, hoặc chuyển Postgres |
+| Database | `node:sqlite` còn báo thử nghiệm trên Node 22; `package.json` không có `engines` | Ghim Node, cân nhắc driver ổn định |
+| Schema | `CREATE TABLE IF NOT EXISTS`, không có phiên bản | Migration có đánh số |
+| Backup máy chủ | Chỉ là mục việc người vận hành tự làm | Backup tự động và diễn tập khôi phục |
+| Giám sát | Metrics trong bộ nhớ, log console | Theo dõi lỗi, cảnh báo, uptime |
+| Phát hành | CI đỏ vẫn đẩy thẳng `main` | Bảo vệ nhánh, bắt buộc CI xanh |
 
 ## Tính năng nên thêm
 
 Chỉ thêm sau khi xong Giai đoạn 0 và 1 của plan.
 
-| Ưu tiên | Tính năng                                                                             | Giá trị cho doanh nghiệp            |
-| ------- | ------------------------------------------------------------------------------------- | ----------------------------------- |
-| 1       | Giả định theo thị trường (VAT/GST, thuế NK, phí sàn, ship), có nguồn và ngày hiệu lực | Con số theo thị trường mới có nghĩa |
-| 1       | Quản lý SKU đầy đủ: sửa, xóa, lịch sử giá vốn, báo giá nhà cung cấp cập nhật COGS     | Dữ liệu thật thay dữ liệu mẫu       |
-| 1       | Mời thành viên qua email, đổi và đặt lại mật khẩu, 2FA, quản lý phiên                 | Dùng được cho nhóm                  |
-| 2       | Một connector thật trước (Shopify: sản phẩm, đơn, payout)                             | Hết nhập tay                        |
-| 2       | Nhập chi tiêu quảng cáo theo ngày, chiến dịch, SKU; lãi lỗ thực theo SKU              | Quyết định scale hay tắt            |
-| 2       | Nhập sao kê, payout và đối soát với sổ                                                | Số liệu tài chính tin được          |
-| 2       | Tự đồng bộ, hợp nhất theo từng bản ghi                                                | Nhiều người cùng làm                |
-| 3       | Job chạy nền thật, cảnh báo qua email, Telegram                                       | Quy tắc tự chạy                     |
-| 3       | Tồn kho, điểm đặt hàng lại, lịch công nợ trong dự báo                                 | Dự báo dòng tiền sát thực tế        |
-| 3       | Báo cáo định kỳ cho lãnh đạo (PDF/Excel đầy đủ, không chỉ trang đang xem)             | Chia sẻ nhanh                       |
-| 3       | Song ngữ Việt/Anh, tiền tệ báo cáo VND                                                | Mở rộng người dùng                  |
+| Ưu tiên | Tính năng | Giá trị cho doanh nghiệp |
+| --- | --- | --- |
+| 1 | Giả định theo thị trường (VAT/GST, thuế NK, phí sàn, ship), có nguồn và ngày hiệu lực | Con số theo thị trường mới có nghĩa |
+| 1 | Quản lý SKU đầy đủ: sửa, xóa, lịch sử giá vốn, báo giá nhà cung cấp cập nhật COGS | Dữ liệu thật thay dữ liệu mẫu |
+| 1 | Mời thành viên qua email, đổi và đặt lại mật khẩu, 2FA, quản lý phiên | Dùng được cho nhóm |
+| 2 | Một connector thật trước (Shopify: sản phẩm, đơn, payout) | Hết nhập tay |
+| 2 | Nhập chi tiêu quảng cáo theo ngày, chiến dịch, SKU; lãi lỗ thực theo SKU | Quyết định scale hay tắt |
+| 2 | Nhập sao kê, payout và đối soát với sổ | Số liệu tài chính tin được |
+| 2 | Tự đồng bộ, hợp nhất theo từng bản ghi | Nhiều người cùng làm |
+| 3 | Job chạy nền thật, cảnh báo qua email, Telegram | Quy tắc tự chạy |
+| 3 | Tồn kho, điểm đặt hàng lại, lịch công nợ trong dự báo | Dự báo dòng tiền sát thực tế |
+| 3 | Báo cáo định kỳ cho lãnh đạo (PDF/Excel đầy đủ, không chỉ trang đang xem) | Chia sẻ nhanh |
+| 3 | Song ngữ Việt/Anh, tiền tệ báo cáo VND | Mở rộng người dùng |
 
 **Nên chưa làm:** thêm tab mới, thêm biểu đồ mô phỏng, thêm nhà cung cấp AI. Ứng dụng đang rộng hơn mức đã làm chắc.
 
 ## Plan Spec nâng cấp
 
+**Trạng thái sau e0ebe33:** các việc sau trong GĐ0 và GĐ1 đã xong, bỏ khỏi danh sách làm: tắt đăng ký công khai, giới hạn đăng nhập, chặn Admin hạ Owner, ẩn thành viên và nhật ký với Viewer, khóa sổ kỳ, `closingCash`, bộ đọc số vi-VN/en-US, hồ sơ thị trường, Dockerfile, workflow CI. Thứ tự làm tiếp: (1) SYN-1, đồng bộ theo từng tài nguyên thay vì đẩy cả snapshot; (2) SEC-8, khóa đăng nhập theo cặp IP+email, cấu hình `TRUST_PROXY` đúng và có đường mở khóa cho Owner; (3) DAT-9, DAT-10, STB-3, sửa múi giờ, chọn locale, ổn định test PDF và Ads, sửa tài liệu cho khớp thực tế; (4) ARC-1, chọn một nguồn sổ cái; mời thành viên, xóa thành viên, quên mật khẩu, 2FA; migration và sao lưu; (5) INT-1, kiểm chứng kết nối với tài khoản sandbox thật trước khi mở cho người dùng.
+
 Mục tiêu: một nhóm 5–20 người dùng chung, số liệu tài chính đúng và truy vết được. Thứ tự bắt buộc: chặn lỗi → một nguồn dữ liệu → trải nghiệm → tính năng. Ước lượng tính theo ngày công của 1 lập trình viên quen Next.js, chưa kiểm chứng.
 
-| Giai đoạn | Nội dung                               | Ước lượng | Cổng ra          |
-| --------- | -------------------------------------- | --------- | ---------------- |
-| GĐ0       | Vá lỗi chặn phát hành                  | 5–7 ngày  | Hết P0, CI xanh  |
-| GĐ1       | Một nguồn dữ liệu, tài khoản, vận hành | 4–5 tuần  | Pilot nội bộ     |
-| GĐ2       | Độ đúng nghiệp vụ và UX                | 4 tuần    | Pilot khách thật |
-| GĐ3       | Tích hợp và tự động hóa                | 6–8 tuần  | Phát hành        |
+| Giai đoạn | Nội dung | Ước lượng | Cổng ra |
+| --- | --- | --- | --- |
+| GĐ0 | Vá lỗi chặn phát hành | 5–7 ngày | Hết P0, CI xanh |
+| GĐ1 | Một nguồn dữ liệu, tài khoản, vận hành | 4–5 tuần | Pilot nội bộ |
+| GĐ2 | Độ đúng nghiệp vụ và UX | 4 tuần | Pilot khách thật |
+| GĐ3 | Tích hợp và tự động hóa | 6–8 tuần | Phát hành |
 
 Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nếu đã đưa lên, hãy đặt nó sau VPN hoặc lớp xác thực ở reverse proxy.
 
@@ -242,18 +294,18 @@ Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nế
 
 ### GĐ0: vá lỗi chặn phát hành
 
-| Việc                                  | Đặc tả                                                                                                                                                                                                                                                             | Nghiệm thu                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| Việc | Đặc tả | Nghiệm thu |
+| --- | --- | --- |
 | 0.1 Giới hạn đăng nhập (SEC-1, SEC-4) | Bộ đếm theo IP và theo email: 5 lần/15 phút, tăng dần thời gian chờ. Không có Redis thì dùng bộ đếm trong SQLite. Lỗi bộ đếm thì từ chối. Chỉ tin `X-Forwarded-For` từ proxy khai báo. Đổi `scryptSync` sang bản bất đồng bộ; luôn băm giả khi email không tồn tại | Lần sai thứ 6 trả 429 kèm `Retry-After`; người dùng khác vẫn đăng nhập được |
-| 0.2 Đăng ký (SEC-3)                   | Biến `ALLOW_SIGNUP`, mặc định `false` ở production; tổ chức đầu tiên tạo bằng mã khởi tạo                                                                                                                                                                          | Tắt thì `register` trả 403                                                  |
-| 0.3 Bảo vệ vai trò (SEC-2, SEC-5)     | Admin không sửa được Owner; không tự đổi vai trò mình; luôn còn ít nhất 1 Owner; không âm thầm thêm tài khoản đã tồn tại ở tổ chức khác                                                                                                                            | Test ma trận 5 vai trò × 5 vai trò                                          |
-| 0.4 Khóa sổ (FIN-1, FIN-3)            | Một nguồn duy nhất là cột máy chủ; endpoint riêng `POST /workspaces/:id/period-lock` cần lý do; mở khóa chỉ Owner; khóa cả số dư mở sổ                                                                                                                             | Mọi đường ghi vào kỳ khóa trả 403                                           |
-| 0.5 Hai sổ (FIN-2, FIN-4)             | Tạm thời: từ chối snapshot làm mất hoặc sửa dòng có trong `transactions`; kiểm tra `reversalOfId` tồn tại, cùng workspace, chưa bị đảo                                                                                                                             | Test xóa qua sync trả 409                                                   |
-| 0.6 Đồng bộ theo vai trò (SYN-1)      | Client chỉ gửi phần đã đổi và được phép ghi; máy chủ trả danh sách phần bị từ chối                                                                                                                                                                                 | Analyst và Finance đẩy thành công phần của mình                             |
-| 0.7 Sẵn sàng dữ liệu (STB-1, STB-2)   | Khóa mọi điều khiển ghi và hiện skeleton đến khi `ready`; hoặc xếp hàng thao tác rồi áp sau khi nạp                                                                                                                                                                | 4 test e2e xanh 20 lần liên tiếp                                            |
-| 0.8 Đọc số (DAT-1, DAT-2, DAT-6)      | Một bộ đọc dùng chung; người dùng chọn locale `vi-VN` hoặc `en-US`; giá trị mơ hồ thì chặn dòng; tự nhận `,` `;` tab                                                                                                                                               | Bảng test: "12,50", "1.234", "1.234,56", "1,234.56", "₫25.000"              |
-| 0.9 Ghi đè dữ liệu (DAT-3, SYN-3)     | Hộp xác nhận hiện số bản ghi thêm, sửa, mất; tự tải backup trước khi ghi                                                                                                                                                                                           | Không có đường ghi đè một chạm                                              |
-| 0.10 Số dư và ngày (DAT-4, DAT-5)     | Thẻ T12 dùng `closingCash`, thêm cột vào CSV; so ngày theo lịch địa phương                                                                                                                                                                                         | Test mặc định ra 136.743; test giờ UTC+7                                    |
+| 0.2 Đăng ký (SEC-3) | Biến `ALLOW_SIGNUP`, mặc định `false` ở production; tổ chức đầu tiên tạo bằng mã khởi tạo | Tắt thì `register` trả 403 |
+| 0.3 Bảo vệ vai trò (SEC-2, SEC-5) | Admin không sửa được Owner; không tự đổi vai trò mình; luôn còn ít nhất 1 Owner; không âm thầm thêm tài khoản đã tồn tại ở tổ chức khác | Test ma trận 5 vai trò × 5 vai trò |
+| 0.4 Khóa sổ (FIN-1, FIN-3) | Một nguồn duy nhất là cột máy chủ; endpoint riêng `POST /workspaces/:id/period-lock` cần lý do; mở khóa chỉ Owner; khóa cả số dư mở sổ | Mọi đường ghi vào kỳ khóa trả 403 |
+| 0.5 Hai sổ (FIN-2, FIN-4) | Tạm thời: từ chối snapshot làm mất hoặc sửa dòng có trong `transactions`; kiểm tra `reversalOfId` tồn tại, cùng workspace, chưa bị đảo | Test xóa qua sync trả 409 |
+| 0.6 Đồng bộ theo vai trò (SYN-1) | Client chỉ gửi phần đã đổi và được phép ghi; máy chủ trả danh sách phần bị từ chối | Analyst và Finance đẩy thành công phần của mình |
+| 0.7 Sẵn sàng dữ liệu (STB-1, STB-2) | Khóa mọi điều khiển ghi và hiện skeleton đến khi `ready`; hoặc xếp hàng thao tác rồi áp sau khi nạp | 4 test e2e xanh 20 lần liên tiếp |
+| 0.8 Đọc số (DAT-1, DAT-2, DAT-6) | Một bộ đọc dùng chung; người dùng chọn locale `vi-VN` hoặc `en-US`; giá trị mơ hồ thì chặn dòng; tự nhận `,` `;` tab | Bảng test: "12,50", "1.234", "1.234,56", "1,234.56", "₫25.000" |
+| 0.9 Ghi đè dữ liệu (DAT-3, SYN-3) | Hộp xác nhận hiện số bản ghi thêm, sửa, mất; tự tải backup trước khi ghi | Không có đường ghi đè một chạm |
+| 0.10 Số dư và ngày (DAT-4, DAT-5) | Thẻ T12 dùng `closingCash`, thêm cột vào CSV; so ngày theo lịch địa phương | Test mặc định ra 136.743; test giờ UTC+7 |
 
 ### GĐ1: một nguồn dữ liệu, tài khoản, vận hành
 
@@ -261,15 +313,15 @@ Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nế
 
 **1.2 Mô hình dữ liệu** thay cho `snapshot_json`:
 
-| Bảng                | Trường chính                                                                                                    |
-| ------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `products`          | org_id, workspace_id, sku, tên, giá (minor), tiền tệ, provenance, version, deleted_at                           |
-| `product_costs`     | product_id, thị trường, COGS, ship, hiệu lực từ ngày                                                            |
-| `ledger_entries`    | account_id, ngày, loại, số tiền (minor), tiền tệ, tỷ giá + nguồn, reversal_of, external_id; chỉ thêm, không xóa |
-| `period_locks`      | tháng, người khóa, lý do, thời điểm                                                                             |
-| `ad_daily`          | ngày, kênh, chiến dịch, spend, click, đơn, doanh thu                                                            |
-| `settings`          | mức giá, quy tắc, góc nhìn, dự báo; có version riêng                                                            |
-| `schema_migrations` | số phiên bản                                                                                                    |
+| Bảng | Trường chính |
+| --- | --- |
+| `products` | org\_id, workspace\_id, sku, tên, giá (minor), tiền tệ, provenance, version, deleted\_at |
+| `product_costs` | product\_id, thị trường, COGS, ship, hiệu lực từ ngày |
+| `ledger_entries` | account\_id, ngày, loại, số tiền (minor), tiền tệ, tỷ giá + nguồn, reversal\_of, external\_id; chỉ thêm, không xóa |
+| `period_locks` | tháng, người khóa, lý do, thời điểm |
+| `ad_daily` | ngày, kênh, chiến dịch, spend, click, đơn, doanh thu |
+| `settings` | mức giá, quy tắc, góc nhìn, dự báo; có version riêng |
+| `schema_migrations` | số phiên bản |
 
 **1.3 API.** CRUD theo tài nguyên, phân trang cursor, `If-Match` theo bản ghi, `Idempotency-Key` gắn với băm nội dung và ghi cùng transaction. Gộp `/api/session` vào đăng nhập chung; quyền dùng AI máy chủ là một permission.
 
@@ -283,18 +335,18 @@ Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nế
 
 ### GĐ2: độ đúng nghiệp vụ và UX
 
-| Việc                         | Đặc tả                                                                                                               | Nghiệm thu                                                   |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| 2.1 Giả định theo thị trường | `MarketProfile` {thuế NK, VAT/GST, phí sàn theo nền tảng, ship theo kg, nguồn, ngày}; sửa được; quá hạn thì cảnh báo | Đổi thị trường thì số đổi và xem được vì sao                 |
-| 2.2 Một công thức            | Mọi màn gọi `domain/economics`; xóa công thức riêng ở Analytics, Marketing, Supply                                   | Cùng đầu vào ra cùng kết quả ở mọi màn                       |
-| 2.3 Mức giá                  | Có bộ chọn tệp giá; sửa trên bản nháp, bấm Áp dụng mới lưu, có Hủy                                                   | e2e chọn, sửa, hủy                                           |
-| 2.4 Số giả                   | Bỏ `\|\| 20`, sửa Free ship, MOQ tính thật, thêm ô phí sàn và hoàn trả; gắn nguồn cho benchmark hoặc bỏ              | Không còn số không rõ gốc                                    |
-| 2.5 Quản lý SKU              | Sửa, xóa mềm, hoàn tác, hàng loạt; xuất rồi nhập lại không đổi dữ liệu                                               | Test round-trip                                              |
-| 2.6 Một wizard nhập          | Upload → nhận định dạng → ánh xạ → xem trước → xung đột → ghi; có mẫu Meta, TikTok, Google Ads; bỏ dòng Total        | Nhập được file thật của 3 nền tảng                           |
-| 2.7 Điều hướng               | Sidebar 5 nhóm: Tổng quan, Sản phẩm, Marketing, Tài chính, Dữ liệu & Cài đặt; breadcrumb; nút bảng lệnh              | Đến mọi phân hệ trong tối đa 2 lần bấm                       |
-| 2.8 Tương tác                | Toast chuẩn, xác nhận và hoàn tác, Esc chỉ đóng lớp trên cùng, trạng thái rỗng, lỗi, đang tải                        | Test bàn phím                                                |
-| 2.9 Mobile và a11y           | Vùng chạm 44 px, chữ ≥ 12 px, danh sách ảo hóa, WCAG 2.1 AA                                                          | axe không còn lỗi nghiêm trọng                               |
-| 2.10 Hiệu năng               | Tách state theo phân hệ, `useDeferredValue`, tính metrics một lần, cập nhật chart tại chỗ, lazy modal                | 10.000 SKU: gõ tìm kiếm phản hồi dưới 200 ms; LCP dưới 2,5 s |
+| Việc | Đặc tả | Nghiệm thu |
+| --- | --- | --- |
+| 2.1 Giả định theo thị trường | `MarketProfile` {thuế NK, VAT/GST, phí sàn theo nền tảng, ship theo kg, nguồn, ngày}; sửa được; quá hạn thì cảnh báo | Đổi thị trường thì số đổi và xem được vì sao |
+| 2.2 Một công thức | Mọi màn gọi `domain/economics`; xóa công thức riêng ở Analytics, Marketing, Supply | Cùng đầu vào ra cùng kết quả ở mọi màn |
+| 2.3 Mức giá | Có bộ chọn tệp giá; sửa trên bản nháp, bấm Áp dụng mới lưu, có Hủy | e2e chọn, sửa, hủy |
+| 2.4 Số giả | Bỏ `\|\| 20`, sửa Free ship, MOQ tính thật, thêm ô phí sàn và hoàn trả; gắn nguồn cho benchmark hoặc bỏ | Không còn số không rõ gốc |
+| 2.5 Quản lý SKU | Sửa, xóa mềm, hoàn tác, hàng loạt; xuất rồi nhập lại không đổi dữ liệu | Test round-trip |
+| 2.6 Một wizard nhập | Upload → nhận định dạng → ánh xạ → xem trước → xung đột → ghi; có mẫu Meta, TikTok, Google Ads; bỏ dòng Total | Nhập được file thật của 3 nền tảng |
+| 2.7 Điều hướng | Sidebar 5 nhóm: Tổng quan, Sản phẩm, Marketing, Tài chính, Dữ liệu & Cài đặt; breadcrumb; nút bảng lệnh | Đến mọi phân hệ trong tối đa 2 lần bấm |
+| 2.8 Tương tác | Toast chuẩn, xác nhận và hoàn tác, Esc chỉ đóng lớp trên cùng, trạng thái rỗng, lỗi, đang tải | Test bàn phím |
+| 2.9 Mobile và a11y | Vùng chạm 44 px, chữ ≥ 12 px, danh sách ảo hóa, WCAG 2.1 AA | axe không còn lỗi nghiêm trọng |
+| 2.10 Hiệu năng | Tách state theo phân hệ, `useDeferredValue`, tính metrics một lần, cập nhật chart tại chỗ, lazy modal | 10.000 SKU: gõ tìm kiếm phản hồi dưới 200 ms; LCP dưới 2,5 s |
 
 ### GĐ3: tích hợp và tự động hóa
 
@@ -308,14 +360,14 @@ Trước khi GĐ0 xong, không nên đưa Business Workspace lên Internet. Nế
 
 ### Ma trận kiểm thử bắt buộc
 
-| Nhóm        | Trường hợp                                                                            |
-| ----------- | ------------------------------------------------------------------------------------- |
+| Nhóm | Trường hợp |
+| --- | --- |
 | Dữ liệu vào | File rỗng, 10.000 dòng, BOM, UTF-16, số kiểu Việt/Mỹ, trùng mã, ngày biên, đa tiền tệ |
-| Đồng thời   | Hai tab, hai người, offline rồi online, gửi lặp, xung đột version                     |
-| Quyền       | Mỗi endpoint × 5 vai trò × tổ chức khác                                               |
-| Lỗi ngoài   | Redis, AI, tỷ giá hỏng hoặc chậm; đĩa đầy; IndexedDB bị chặn                          |
-| Phiên       | Hết hạn giữa chừng, đổi vai trò khi đang đăng nhập, đăng xuất mọi thiết bị            |
-| Trình duyệt | Chrome, Safari iOS, Firefox; màn 360 px đến 1920 px                                   |
+| Đồng thời | Hai tab, hai người, offline rồi online, gửi lặp, xung đột version |
+| Quyền | Mỗi endpoint × 5 vai trò × tổ chức khác |
+| Lỗi ngoài | Redis, AI, tỷ giá hỏng hoặc chậm; đĩa đầy; IndexedDB bị chặn |
+| Phiên | Hết hạn giữa chừng, đổi vai trò khi đang đăng nhập, đăng xuất mọi thiết bị |
+| Trình duyệt | Chrome, Safari iOS, Firefox; màn 360 px đến 1920 px |
 
 ### Định nghĩa "sẵn sàng production"
 

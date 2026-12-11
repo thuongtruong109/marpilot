@@ -59,6 +59,7 @@ import {
   getActiveQuarter,
   getEffectiveSkuMetrics,
   getSkuScore,
+  MARKET_PROFILES,
   parseCSV,
   skusToCSV,
 } from '@/lib/calculations';
@@ -641,22 +642,26 @@ export function CommandCenterClient({
     }
   }
 
-  async function handleImportedData(values: unknown, filename: string) {
+  async function handleImportedData(
+    values: unknown,
+    filename: string,
+    locale: 'en-US' | 'vi-VN' = 'en-US'
+  ) {
     const rows = normalizeImportRows(values);
     if (!rows.length) throw new Error('Tệp không có dữ liệu.');
-    const ads = importAds(rows, filename);
+    const ads = importAds(rows, filename, { locale });
     if (ads) {
       if (!(await setImportedAdsSummary(ads)))
         throw new Error('Không lưu được báo cáo quảng cáo.');
       await recordAnalysisRun(
         `Nạp Ads (${filename})`,
-        `${ads.rows} dòng · Dữ liệu tiền tệ USD`
+        `${ads.rows} dòng · Dữ liệu tiền tệ USD (${locale})`
       );
       handleSwitchTab('marketing');
       showToast(`Đã lưu ${ads.rows} dòng quảng cáo.`);
       return;
     }
-    const incoming = importProducts(rows, filename);
+    const incoming = importProducts(rows, filename, { locale });
     if (!(await setCustomSkus((prev) => mergeProducts(prev, incoming))))
       throw new Error('Không lưu được danh mục; bản cũ vẫn được giữ.');
     await recordAnalysisRun(
@@ -722,7 +727,10 @@ export function CommandCenterClient({
     }
   }
 
-  function processUploadedFile(file: File) {
+  function processUploadedFile(
+    file: File,
+    locale: 'en-US' | 'vi-VN' = 'en-US'
+  ) {
     const json = /\.json$/i.test(file.name);
     if (!/\.(csv|json)$/i.test(file.name)) {
       showToast('Chỉ nhận CSV hoặc JSON.', 'error');
@@ -768,10 +776,11 @@ export function CommandCenterClient({
               throw new Error('Tệp dữ liệu sản phẩm vượt giới hạn 5 MB.');
             await handleImportedData(
               Array.isArray(parsed) ? parsed : (parsed?.skus ?? [parsed]),
-              file.name
+              file.name,
+              locale
             );
           }
-        } else await handleImportedData(parseCSV(text), file.name);
+        } else await handleImportedData(parseCSV(text), file.name, locale);
       } catch (error) {
         showToast(
           error instanceof Error ? error.message : 'Tệp không hợp lệ.',
@@ -901,13 +910,13 @@ export function CommandCenterClient({
         {
           label: 'Biên đóng góp TB bộ lọc',
           val: `${avgMargin.toFixed(1)}%`,
-          sub: `Lãi $${avgProfit.toFixed(2)}/đơn sau thuế NK giả định 12% giá vốn & Ads`,
+          sub: `Lãi $${avgProfit.toFixed(2)}/đơn tại ${region} (thuế NK giả định ${MARKET_PROFILES[region].defaultDutyPct}%${MARKET_PROFILES[region].vatGstPct > 0 ? ` + VAT/GST ${MARKET_PROFILES[region].vatGstPct}%` : ''})`,
           tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
         },
         {
-          label: 'Khoảng cách Mobile vs Desktop',
+          label: 'Tham chiếu Mobile vs Desktop',
           val: '84.4% Traffic',
-          sub: 'Benchmark: Mobile CVR 1.8–2.87% vs Desktop 3.2–4.51%',
+          sub: 'Tham chiếu ngành (Statista Mobile Share · không phải số đo của bạn)',
           tone: 'text-indigo-700',
         },
         {
@@ -943,7 +952,7 @@ export function CommandCenterClient({
         {
           label: 'Quỹ dự phòng Hoàn hàng',
           val: '5% – 10%',
-          sub: 'Tỷ lệ hoàn TB ngành 19.3% · Cần trừ vào CPA',
+          sub: 'Tham chiếu NRF Retail Returns ~19.3% (ước tính ngành US)',
           tone: 'text-rose-700',
         },
       ];
@@ -1004,7 +1013,7 @@ export function CommandCenterClient({
           ? `Đóng góp ở tệp $${Number(activeTier.price).toFixed(2)}`
           : 'Biên đóng góp TB dự kiến',
         val: `${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)})`,
-        sub: `Giá bán TB $${avgPrice.toFixed(2)} sau thuế NK giả định 12% giá vốn & Ads`,
+        sub: `Giá bán TB $${avgPrice.toFixed(2)} tại ${region} · Thuế NK giả định ${MARKET_PROFILES[region].defaultDutyPct}%${MARKET_PROFILES[region].vatGstPct > 0 ? ` · VAT/GST ${MARKET_PROFILES[region].vatGstPct}%` : ''}`,
         tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
       },
     ];

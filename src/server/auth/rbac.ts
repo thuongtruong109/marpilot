@@ -10,9 +10,18 @@ import type { NextRequest } from 'next/server';
 import { AppError } from '@/shared/errors/error-codes';
 import { getBusinessDb, withImmediateTransaction } from '@/server/db/sqlite-store';
 import { WORKSPACE_FIELDS } from '@/lib/workspace-schema';
+import {
+  decryptConnectorSecret,
+  encryptConnectorSecret,
+} from '@/server/connectors/crypto';
+import {
+  buildTotpOtpAuthUri,
+  generateTotpSecret,
+  verifyTotpCode,
+} from '@/server/auth/totp';
 
 export const BIZ_SESSION_COOKIE = 'marpilot_biz_session';
-const BIZ_SESSION_TTL_SECONDS = 7 * 24 * 3600;
+export const BIZ_SESSION_TTL_SECONDS = 7 * 24 * 3600;
 
 export const WORKSPACE_ROLES = [
   'owner',
@@ -185,7 +194,7 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return derived.length === expected.length && timingSafeEqual(derived, expected);
 }
 
-function hashSessionToken(rawToken: string): string {
+export function hashSessionToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
 }
 
@@ -677,6 +686,7 @@ export async function loginBusinessUserAsync(input: {
   email: string;
   password: string;
   organizationId?: string;
+  totpCode?: string;
   requestId: string;
 }): Promise<{ actor: AuthenticatedActor; rawToken: string }> {
   const email = input.email.trim().toLowerCase();
@@ -701,6 +711,45 @@ export async function loginBusinessUserAsync(input: {
       message: 'Email hoặc mật khẩu không đúng.',
       status: 401,
     });
+  }
+
+  // OPS-1: Enforce TOTP 2FA if enabled for this user
+  const totpRow = db
+    .prepare(
+      'SELECT secret_ciphertext, secret_iv, secret_tag, enabled FROM user_totp WHERE user_id = ? AND enabled = 1'
+    )
+    .get(user.id) as
+    | {
+        secret_ciphertext: string;
+        secret_iv: string;
+        secret_tag: string;
+        enabled: number;
+      }
+    | undefined;
+
+  if (totpRow) {
+    const providedCode = String(input.totpCode ?? '').trim();
+    if (!providedCode) {
+      throw new AppError({
+        code: 'AUTH_REQUIRED',
+        message: 'Tài khoản đã bật xác thực 2 bước (2FA). Vui lòng nhập mã TOTP 6 chữ số.',
+        status: 401,
+        details: { mfaRequired: true },
+      });
+    }
+    const secret = decryptConnectorSecret({
+      ciphertext: totpRow.secret_ciphertext,
+      iv: totpRow.secret_iv,
+      tag: totpRow.secret_tag,
+    });
+    if (!verifyTotpCode(secret, providedCode)) {
+      throw new AppError({
+        code: 'AUTH_REQUIRED',
+        message: 'Mã xác thực 2FA (TOTP) không đúng hoặc đã hết hạn.',
+        status: 401,
+        details: { mfaRequired: true },
+      });
+    }
   }
 
   const memberships = db
@@ -874,6 +923,331 @@ export function revokeAllUserSessions(
     );
     return { revokedCount: Number(res.changes) };
   });
+}
+
+const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+/**
+ * Generates a one-time expiring password reset token (stored hashed in SQLite).
+ * Returns null if the email does not exist so public endpoints never enumerate accounts.
+ */
+export function requestPasswordReset(
+  emailInput: string,
+  requestId: string
+): { resetToken: string; expiresAt: string } | null {
+  const email = emailInput.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return null;
+  }
+  const db = getBusinessDb();
+  const user = db
+    .prepare('SELECT id, email FROM users WHERE email = ?')
+    .get(email) as { id: string; email: string } | undefined;
+  if (!user) return null;
+
+  const resetToken = randomBytes(32).toString('base64url');
+  const tokenHash = hashSessionToken(resetToken);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + PASSWORD_RESET_TTL_MS).toISOString();
+
+  withImmediateTransaction(db, () => {
+    // Invalidate any previous unused reset tokens for this user
+    db.prepare(
+      'UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL'
+    ).run(nowIso, user.id);
+
+    db.prepare(
+      `INSERT INTO password_resets (id, user_id, token_hash, expires_at, used_at, created_at)
+       VALUES (?, ?, ?, ?, NULL, ?)`
+    ).run(`pwr_${randomUUID()}`, user.id, tokenHash, expiresAt, nowIso);
+
+    const membership = db
+      .prepare('SELECT organization_id, role FROM memberships WHERE user_id = ? LIMIT 1')
+      .get(user.id) as { organization_id: string; role: string } | undefined;
+    if (membership) {
+      db.prepare(
+        `INSERT INTO audit_logs
+         (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+         VALUES (?, ?, NULL, ?, ?, ?, 'auth.password_reset_requested', 'user', ?, 'Yêu cầu mã đặt lại mật khẩu (hiệu lực 30 phút).', ?, ?)`
+      ).run(
+        `aud_${randomUUID()}`,
+        membership.organization_id,
+        user.id,
+        user.email,
+        membership.role,
+        user.id,
+        requestId,
+        nowIso
+      );
+    }
+  });
+
+  return { resetToken, expiresAt };
+}
+
+/**
+ * Completes a password reset using a valid, unexpired, unused token and revokes all active sessions.
+ */
+export async function confirmPasswordResetAsync(input: {
+  token: string;
+  newPassword: string;
+  requestId: string;
+}): Promise<{ reset: true; revokedSessions: number }> {
+  const token = (input.token ?? '').trim();
+  if (!token || token.length < 16) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Mã đặt lại mật khẩu không hợp lệ.',
+    });
+  }
+  if (
+    typeof input.newPassword !== 'string' ||
+    input.newPassword.length < 10 ||
+    input.newPassword.length > 256
+  ) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Mật khẩu mới cần từ 10 đến 256 ký tự.',
+    });
+  }
+
+  const db = getBusinessDb();
+  const tokenHash = hashSessionToken(token);
+  const nowIso = new Date().toISOString();
+
+  const row = db
+    .prepare(
+      `SELECT pr.id, pr.user_id, pr.expires_at, pr.used_at, u.email
+       FROM password_resets pr
+       JOIN users u ON u.id = pr.user_id
+       WHERE pr.token_hash = ?`
+    )
+    .get(tokenHash) as
+    | {
+        id: string;
+        user_id: string;
+        expires_at: string;
+        used_at: string | null;
+        email: string;
+      }
+    | undefined;
+
+  if (!row || row.used_at !== null || row.expires_at <= nowIso) {
+    throw new AppError({
+      code: 'AUTH_REQUIRED',
+      message: 'Mã đặt lại mật khẩu không tồn tại, đã dùng hoặc đã hết hạn.',
+      status: 400,
+    });
+  }
+
+  const nextHash = await hashPasswordAsync(input.newPassword);
+
+  return withImmediateTransaction(db, () => {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+      nextHash,
+      row.user_id
+    );
+    db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ?').run(
+      nowIso,
+      row.id
+    );
+    const revoked = db
+      .prepare(
+        'UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL'
+      )
+      .run(nowIso, row.user_id);
+
+    const membership = db
+      .prepare('SELECT organization_id, role FROM memberships WHERE user_id = ? LIMIT 1')
+      .get(row.user_id) as { organization_id: string; role: string } | undefined;
+    if (membership) {
+      db.prepare(
+        `INSERT INTO audit_logs
+         (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+         VALUES (?, ?, NULL, ?, ?, ?, 'auth.password_reset_completed', 'user', ?, 'Đặt lại mật khẩu thành công và thu hồi toàn bộ phiên cũ.', ?, ?)`
+      ).run(
+        `aud_${randomUUID()}`,
+        membership.organization_id,
+        row.user_id,
+        row.email,
+        membership.role,
+        row.user_id,
+        input.requestId,
+        nowIso
+      );
+    }
+
+    return { reset: true, revokedSessions: Number(revoked.changes) };
+  });
+}
+
+export function getTotpStatus(userId: string): {
+  enabled: boolean;
+  enabledAt: string | null;
+} {
+  const db = getBusinessDb();
+  const row = db
+    .prepare('SELECT enabled, enabled_at FROM user_totp WHERE user_id = ?')
+    .get(userId) as { enabled: number; enabled_at: string | null } | undefined;
+  return {
+    enabled: Boolean(row?.enabled === 1),
+    enabledAt: row?.enabled === 1 ? row.enabled_at : null,
+  };
+}
+
+export function beginTotpSetup(actor: AuthenticatedActor): {
+  secret: string;
+  otpAuthUri: string;
+} {
+  const secret = generateTotpSecret();
+  const encrypted = encryptConnectorSecret(secret);
+  const db = getBusinessDb();
+  const nowIso = new Date().toISOString();
+
+  withImmediateTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO user_totp (user_id, secret_ciphertext, secret_iv, secret_tag, enabled, enabled_at, created_at)
+       VALUES (?, ?, ?, ?, 0, NULL, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         secret_ciphertext = excluded.secret_ciphertext,
+         secret_iv = excluded.secret_iv,
+         secret_tag = excluded.secret_tag,
+         enabled = 0,
+         enabled_at = NULL,
+         created_at = excluded.created_at`
+    ).run(
+      actor.userId,
+      encrypted.ciphertext,
+      encrypted.iv,
+      encrypted.tag,
+      nowIso
+    );
+  });
+
+  return {
+    secret,
+    otpAuthUri: buildTotpOtpAuthUri({
+      accountName: actor.email,
+      secret,
+    }),
+  };
+}
+
+export function confirmTotpSetup(
+  actor: AuthenticatedActor,
+  code: string,
+  requestId: string
+): { enabled: true } {
+  const db = getBusinessDb();
+  const row = db
+    .prepare(
+      'SELECT secret_ciphertext, secret_iv, secret_tag FROM user_totp WHERE user_id = ?'
+    )
+    .get(actor.userId) as
+    | { secret_ciphertext: string; secret_iv: string; secret_tag: string }
+    | undefined;
+  if (!row) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Chưa khởi tạo khóa 2FA. Hãy bấm thiết lập 2FA trước.',
+    });
+  }
+  const secret = decryptConnectorSecret({
+    ciphertext: row.secret_ciphertext,
+    iv: row.secret_iv,
+    tag: row.secret_tag,
+  });
+  if (!verifyTotpCode(secret, code)) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Mã TOTP 6 chữ số không khớp. Kiểm tra lại ứng dụng xác thực.',
+    });
+  }
+  const nowIso = new Date().toISOString();
+  withImmediateTransaction(db, () => {
+    db.prepare(
+      'UPDATE user_totp SET enabled = 1, enabled_at = ? WHERE user_id = ?'
+    ).run(nowIso, actor.userId);
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'auth.totp_enabled', 'user', ?, 'Kích hoạt xác thực 2 bước (TOTP 2FA).', ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      actor.userId,
+      requestId,
+      nowIso
+    );
+  });
+  return { enabled: true };
+}
+
+export async function disableTotpAsync(
+  actor: AuthenticatedActor,
+  currentPassword: string,
+  code: string,
+  requestId: string
+): Promise<{ enabled: false }> {
+  const db = getBusinessDb();
+  const user = db
+    .prepare('SELECT password_hash FROM users WHERE id = ?')
+    .get(actor.userId) as { password_hash: string } | undefined;
+  if (!(await verifyPasswordAsync(currentPassword, user?.password_hash))) {
+    throw new AppError({
+      code: 'AUTH_REQUIRED',
+      message: 'Mật khẩu hiện tại không đúng.',
+      status: 401,
+    });
+  }
+  const row = db
+    .prepare(
+      'SELECT secret_ciphertext, secret_iv, secret_tag, enabled FROM user_totp WHERE user_id = ?'
+    )
+    .get(actor.userId) as
+    | {
+        secret_ciphertext: string;
+        secret_iv: string;
+        secret_tag: string;
+        enabled: number;
+      }
+    | undefined;
+  if (row?.enabled === 1) {
+    const secret = decryptConnectorSecret({
+      ciphertext: row.secret_ciphertext,
+      iv: row.secret_iv,
+      tag: row.secret_tag,
+    });
+    if (!verifyTotpCode(secret, code)) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: 'Mã TOTP 6 chữ số không đúng.',
+      });
+    }
+  }
+  const nowIso = new Date().toISOString();
+  withImmediateTransaction(db, () => {
+    db.prepare('DELETE FROM user_totp WHERE user_id = ?').run(actor.userId);
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'auth.totp_disabled', 'user', ?, 'Tắt xác thực 2 bước (TOTP 2FA).', ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      actor.userId,
+      requestId,
+      nowIso
+    );
+  });
+  return { enabled: false };
 }
 
 export const bizCookieOptions = {

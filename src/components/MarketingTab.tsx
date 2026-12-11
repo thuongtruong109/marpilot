@@ -200,8 +200,9 @@ export function MarketingTab({ importedAdsSummary }: MarketingTabProps) {
               Chuỗi Chi phí Toàn Phễu TMĐT 2026 (Full-Funnel Cost Chain)
             </SectionTitle>
             <p className="text-xs text-slate-500">
-              Các mức tham khảo trong danh mục mẫu; chưa đối chiếu phương pháp
-              và dữ liệu gốc.
+              Tham chiếu ngành bên ngoài (Statista Mobile Share, Baymard Cart
+              Abandonment 70.22%, NRF Returns ~19.3%, CHEQ IVT) — chỉ dùng làm
+              ngưỡng đối chiếu, không phải số đo trực tiếp từ cửa hàng của bạn.
             </p>
           </div>
           <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 mono">

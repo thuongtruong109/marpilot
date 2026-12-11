@@ -14,13 +14,13 @@ export interface EncryptedSecret {
   tag: string;
 }
 
-const DEV_FALLBACK_KEY = createHash('sha256')
-  .update('marpilot-dev-only-connector-encryption-key-do-not-use-in-prod')
-  .digest();
+let ephemeralDevKey: Buffer | null = null;
+let warnedDevKey = false;
 
 /**
  * Resolves the 32-byte AES-256-GCM encryption key for OAuth/API connector tokens.
  * In production, CONNECTOR_ENCRYPTION_KEY (64 hex chars = 32 bytes) is MANDATORY (fail-closed).
+ * In non-production, generates an ephemeral per-process random key rather than a hardcoded static key.
  */
 export function resolveConnectorEncryptionKey(env = process.env): Buffer {
   const raw = env.CONNECTOR_ENCRYPTION_KEY?.trim();
@@ -49,7 +49,16 @@ export function resolveConnectorEncryptionKey(env = process.env): Buffer {
     });
   }
 
-  return DEV_FALLBACK_KEY;
+  if (!ephemeralDevKey) {
+    ephemeralDevKey = randomBytes(32);
+    if (!warnedDevKey && env.NODE_ENV !== 'test') {
+      warnedDevKey = true;
+      console.warn(
+        '[marpilot] CONNECTOR_ENCRYPTION_KEY chưa được cấu hình; đang dùng khóa tạm ngẫu nhiên theo phiên dev (token sẽ không giải mã được sau khi khởi động lại).'
+      );
+    }
+  }
+  return ephemeralDevKey;
 }
 
 export function encryptConnectorSecret(

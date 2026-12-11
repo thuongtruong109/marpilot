@@ -1,12 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { AppError } from '@/shared/errors/error-codes';
 import {
   getBusinessDb,
   withImmediateTransaction,
 } from '@/server/db/sqlite-store';
 import {
+  BIZ_SESSION_TTL_SECONDS,
   defaultServerSnapshot,
   hashPassword,
+  hashPasswordAsync,
+  hashSessionToken,
   hasPermission,
   requirePermission,
   WORKSPACE_ROLES,
@@ -189,6 +192,15 @@ export function getBusinessWorkspace(
     });
   }
 
+  const parsedSnapshot = JSON.parse(row.snapshot_json) as Record<
+    string,
+    unknown
+  >;
+  // SEC-9: Redact financial ledger from workspace snapshot for roles without finance:read
+  if (!hasPermission(actor.role, 'finance:read')) {
+    delete parsedSnapshot.ledger;
+  }
+
   return {
     id: row.id,
     organizationId: row.organization_id,
@@ -199,7 +211,7 @@ export function getBusinessWorkspace(
     lockedThroughMonth: row.locked_through_month,
     version: row.version,
     updatedAt: row.updated_at,
-    snapshot: JSON.parse(row.snapshot_json) as Record<string, unknown>,
+    snapshot: parsedSnapshot,
   };
 }
 
@@ -1729,4 +1741,678 @@ export function cancelBusinessJob(
     .get(jobId, actor.organizationId) as Parameters<typeof mapJobRow>[0];
 
   return mapJobRow(row);
+}
+
+/**
+ * OPS-1: Processes queued deferred jobs for a workspace, transitioning
+ * queued -> running -> completed | failed with real domain computation.
+ */
+export function processQueuedBusinessJobs(
+  actor: AuthenticatedActor,
+  workspaceId: string,
+  requestId: string
+): { processed: BusinessJobRecord[] } {
+  requirePermission(actor, 'automation:run');
+  const workspace = getBusinessWorkspace(actor, workspaceId);
+  const db = getBusinessDb();
+  const queuedRows = db
+    .prepare(
+      `SELECT id, workspace_id, type, status, input_json, result_json, error_code, error_message, created_by, created_at, updated_at
+       FROM jobs
+       WHERE organization_id = ? AND workspace_id = ? AND status = 'queued'
+       ORDER BY created_at ASC
+       LIMIT 20`
+    )
+    .all(actor.organizationId, workspaceId) as Parameters<typeof mapJobRow>[0][];
+
+  const processed: BusinessJobRecord[] = [];
+  for (const row of queuedRows) {
+    const startedAt = performance.now();
+    const runningNow = new Date().toISOString();
+    db.prepare(
+      "UPDATE jobs SET status = 'running', updated_at = ? WHERE id = ? AND organization_id = ? AND status = 'queued'"
+    ).run(runningNow, row.id, actor.organizationId);
+
+    try {
+      const safePayload = JSON.parse(row.input_json) as Record<string, unknown>;
+      const customSkus = Array.isArray(workspace.snapshot.customSkus)
+        ? (workspace.snapshot.customSkus as SkuItem[])
+        : [];
+      const rules = Array.isArray(workspace.snapshot.rules)
+        ? workspace.snapshot.rules
+        : [];
+      const region = (
+        typeof safePayload.region === 'string' &&
+        ['US', 'EU', 'UK', 'CA', 'AU'].includes(safePayload.region)
+          ? safePayload.region
+          : workspace.defaultRegion
+      ) as RegionCode;
+
+      let computedOutput: Record<string, unknown> = {};
+      if (row.type === 'analysis') {
+        const pool = customSkus.length > 0 ? customSkus : BASE_SKUS;
+        const scored = pool.map((sku) => {
+          const m = getEffectiveSkuMetrics(sku, region, null);
+          const s = getSkuScore(sku, region, 'all', 'Q4', 10);
+          return {
+            id: sku.id,
+            name: sku.name,
+            marginPct: Number(m.marginPct.toFixed(2)),
+            profitUsd: Number(m.profit.toFixed(2)),
+            score: s,
+          };
+        });
+        scored.sort((a, b) => b.score - a.score);
+        const avgMarginPct =
+          scored.length > 0
+            ? Number(
+                (
+                  scored.reduce((acc, item) => acc + item.marginPct, 0) /
+                  scored.length
+                ).toFixed(2)
+              )
+            : 0;
+        computedOutput = {
+          evaluatedSkus: scored.length,
+          usedFallbackCatalog: customSkus.length === 0,
+          avgMarginPct,
+          topSkus: scored.slice(0, 5),
+        };
+      } else if (row.type === 'forecast') {
+        const fs = {
+          ...DEFAULT_FORECAST,
+          ...((workspace.snapshot.forecastSettings as Partial<ForecastSettings>) ??
+            {}),
+          region,
+        };
+        const rows = buildTwelveMonthForecast(fs);
+        computedOutput = {
+          months: rows.length,
+          revenue12m: Number(
+            rows.reduce((a, r) => a + r.grossRevenue, 0).toFixed(2)
+          ),
+          ebitda12m: Number(
+            rows.reduce((a, r) => a + r.operatingProfit, 0).toFixed(2)
+          ),
+          closingCashM12: Number(
+            (rows.at(-1)?.closingCash ?? fs.initialCash).toFixed(2)
+          ),
+          minimumCash: Number(
+            Math.min(fs.initialCash, ...rows.map((r) => r.closingCash)).toFixed(
+              2
+            )
+          ),
+        };
+      } else if (row.type === 'automation_eval') {
+        computedOutput = {
+          evaluatedRules: rules.length,
+          activeRules: rules.filter(
+            (r) =>
+              r &&
+              typeof r === 'object' &&
+              (r as { enabled?: boolean }).enabled !== false
+          ).length,
+        };
+      } else if (row.type === 'export_audit') {
+        const txCountRow = db
+          .prepare(
+            'SELECT COUNT(*) AS c FROM transactions WHERE organization_id = ? AND workspace_id = ?'
+          )
+          .get(actor.organizationId, workspaceId) as { c: number };
+        const auditCountRow = db
+          .prepare(
+            'SELECT COUNT(*) AS c FROM audit_logs WHERE organization_id = ? AND (workspace_id = ? OR workspace_id IS NULL)'
+          )
+          .get(actor.organizationId, workspaceId) as { c: number };
+        computedOutput = {
+          transactionCount: txCountRow.c,
+          auditLogCount: auditCountRow.c,
+          lockedThroughMonth: workspace.lockedThroughMonth,
+        };
+      }
+
+      const completedAt = new Date().toISOString();
+      const resultPayload = {
+        workspaceVersionPinned: workspace.version,
+        regionPinned: region,
+        output: computedOutput,
+        durationMs: Math.round((performance.now() - startedAt) * 100) / 100,
+        completedAt,
+      };
+      withImmediateTransaction(db, () => {
+        db.prepare(
+          "UPDATE jobs SET status = 'completed', result_json = ?, error_code = NULL, error_message = NULL, updated_at = ? WHERE id = ? AND organization_id = ?"
+        ).run(JSON.stringify(resultPayload), completedAt, row.id, actor.organizationId);
+        db.prepare(
+          `INSERT INTO audit_logs
+           (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'job.processed', 'job', ?, ?, ?, ?)`
+        ).run(
+          `aud_${randomUUID()}`,
+          actor.organizationId,
+          workspaceId,
+          actor.userId,
+          actor.email,
+          actor.role,
+          row.id,
+          `Thực thi tác vụ nền ${row.type} hoàn tất.`,
+          requestId,
+          completedAt
+        );
+      });
+    } catch (err) {
+      const failedAt = new Date().toISOString();
+      const message =
+        err instanceof Error ? err.message : 'Lỗi thực thi tác vụ nền.';
+      db.prepare(
+        "UPDATE jobs SET status = 'failed', error_code = 'JOB_EXECUTION_FAILED', error_message = ?, updated_at = ? WHERE id = ? AND organization_id = ?"
+      ).run(message.slice(0, 500), failedAt, row.id, actor.organizationId);
+    }
+
+    const updatedRow = db
+      .prepare(
+        `SELECT id, workspace_id, type, status, input_json, result_json, error_code, error_message, created_by, created_at, updated_at
+         FROM jobs
+         WHERE id = ? AND organization_id = ?`
+      )
+      .get(row.id, actor.organizationId) as Parameters<typeof mapJobRow>[0];
+    processed.push(mapJobRow(updatedRow));
+  }
+
+  return { processed };
+}
+
+/**
+ * OPS-1 / SEC-5: Expiring invitation links backed by `org_invites` table.
+ */
+export interface OrganizationInviteItem {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  expiresAt: string;
+  acceptedAt: string | null;
+  createdAt: string;
+}
+
+export function listOrganizationInvites(
+  actor: AuthenticatedActor
+): OrganizationInviteItem[] {
+  requirePermission(actor, 'members:read');
+  const db = getBusinessDb();
+  const rows = db
+    .prepare(
+      `SELECT id, email, role, expires_at, accepted_at, created_at
+       FROM org_invites
+       WHERE organization_id = ?
+       ORDER BY created_at DESC
+       LIMIT 50`
+    )
+    .all(actor.organizationId) as {
+    id: string;
+    email: string;
+    role: WorkspaceRole;
+    expires_at: string;
+    accepted_at: string | null;
+    created_at: string;
+  }[];
+  return rows.map((r) => ({
+    id: r.id,
+    email: r.email,
+    role: r.role,
+    expiresAt: r.expires_at,
+    acceptedAt: r.accepted_at,
+    createdAt: r.created_at,
+  }));
+}
+
+export function createOrganizationInvite(
+  actor: AuthenticatedActor,
+  input: {
+    email: string;
+    role: WorkspaceRole;
+    expiresInHours?: number;
+  },
+  requestId: string
+): { invite: OrganizationInviteItem; inviteToken: string } {
+  requirePermission(actor, 'members:manage');
+  const email = input.email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Email được mời không hợp lệ.',
+    });
+  }
+  if (!WORKSPACE_ROLES.includes(input.role)) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Vai trò phân quyền RBAC không hợp lệ.',
+    });
+  }
+  if (input.role === 'owner' && actor.role !== 'owner') {
+    throw new AppError({
+      code: 'PERMISSION_DENIED',
+      message: 'Chỉ Owner mới có thể mời thành viên với vai trò Owner.',
+      status: 403,
+    });
+  }
+
+  const hours = Math.min(168, Math.max(1, Number(input.expiresInHours) || 72));
+  const inviteId = `inv_${randomUUID()}`;
+  const inviteToken = randomBytes(32).toString('base64url');
+  const tokenHash = hashSessionToken(inviteToken);
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const expiresAt = new Date(now.getTime() + hours * 3600 * 1000).toISOString();
+
+  const db = getBusinessDb();
+  withImmediateTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO org_invites
+       (id, organization_id, email, role, token_hash, invited_by, expires_at, accepted_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`
+    ).run(
+      inviteId,
+      actor.organizationId,
+      email,
+      input.role,
+      tokenHash,
+      actor.userId,
+      expiresAt,
+      nowIso
+    );
+
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'invite.created', 'org_invite', ?, ?, ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      inviteId,
+      `Tạo lời mời tham gia tổ chức cho ${email} (${input.role}, hiệu lực ${hours}h).`,
+      requestId,
+      nowIso
+    );
+  });
+
+  return {
+    invite: {
+      id: inviteId,
+      email,
+      role: input.role,
+      expiresAt,
+      acceptedAt: null,
+      createdAt: nowIso,
+    },
+    inviteToken,
+  };
+}
+
+export function revokeOrganizationInvite(
+  actor: AuthenticatedActor,
+  inviteId: string,
+  requestId: string
+): { revokedId: string } {
+  requirePermission(actor, 'members:manage');
+  const db = getBusinessDb();
+  const nowIso = new Date().toISOString();
+  return withImmediateTransaction(db, () => {
+    const row = db
+      .prepare(
+        'SELECT id, email FROM org_invites WHERE id = ? AND organization_id = ?'
+      )
+      .get(inviteId, actor.organizationId) as
+      | { id: string; email: string }
+      | undefined;
+    if (!row) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Lời mời không tồn tại hoặc không thuộc tổ chức của bạn.',
+        status: 404,
+      });
+    }
+    db.prepare(
+      'DELETE FROM org_invites WHERE id = ? AND organization_id = ?'
+    ).run(inviteId, actor.organizationId);
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'invite.revoked', 'org_invite', ?, ?, ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      actor.organizationId,
+      actor.userId,
+      actor.email,
+      actor.role,
+      inviteId,
+      `Thu hồi lời mời gửi tới ${row.email}.`,
+      requestId,
+      nowIso
+    );
+    return { revokedId: inviteId };
+  });
+}
+
+export async function acceptOrganizationInviteAsync(input: {
+  token: string;
+  displayName?: string;
+  password?: string;
+  requestId: string;
+}): Promise<{ actor: AuthenticatedActor; rawToken: string }> {
+  const token = (input.token ?? '').trim();
+  if (!token || token.length < 16) {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'Mã lời mời không hợp lệ.',
+    });
+  }
+
+  const db = getBusinessDb();
+  const tokenHash = hashSessionToken(token);
+  const nowIso = new Date().toISOString();
+
+  const invite = db
+    .prepare(
+      `SELECT i.id, i.organization_id, i.email, i.role, i.expires_at, i.accepted_at, o.name AS organization_name
+       FROM org_invites i
+       JOIN organizations o ON o.id = i.organization_id
+       WHERE i.token_hash = ?`
+    )
+    .get(tokenHash) as
+    | {
+        id: string;
+        organization_id: string;
+        email: string;
+        role: WorkspaceRole;
+        expires_at: string;
+        accepted_at: string | null;
+        organization_name: string;
+      }
+    | undefined;
+
+  if (!invite || invite.accepted_at !== null || invite.expires_at <= nowIso) {
+    throw new AppError({
+      code: 'AUTH_REQUIRED',
+      message: 'Lời mời không tồn tại, đã được chấp nhận hoặc đã hết hạn.',
+      status: 400,
+    });
+  }
+
+  const existingUser = db
+    .prepare('SELECT id, email, display_name FROM users WHERE email = ?')
+    .get(invite.email) as
+    | { id: string; email: string; display_name: string }
+    | undefined;
+
+  let newPasswordHash: string | null = null;
+  const displayName = (input.displayName ?? '').trim();
+  if (!existingUser) {
+    if (displayName.length < 2 || displayName.length > 120) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: 'Tên hiển thị cần từ 2 đến 120 ký tự.',
+      });
+    }
+    if (
+      typeof input.password !== 'string' ||
+      input.password.length < 10 ||
+      input.password.length > 256
+    ) {
+      throw new AppError({
+        code: 'VALIDATION_ERROR',
+        message: 'Mật khẩu tài khoản cần từ 10 đến 256 ký tự.',
+      });
+    }
+    newPasswordHash = await hashPasswordAsync(input.password);
+  }
+
+  const rawSessionToken = randomBytes(32).toString('base64url');
+  const sessionTokenHash = hashSessionToken(rawSessionToken);
+  const sessionId = `ses_${randomUUID()}`;
+  const expiresAt = new Date(
+    Date.now() + BIZ_SESSION_TTL_SECONDS * 1000
+  ).toISOString();
+
+  return withImmediateTransaction(db, () => {
+    let user = existingUser;
+    if (!user) {
+      const userId = `usr_${randomUUID()}`;
+      db.prepare(
+        'INSERT INTO users (id, email, display_name, password_hash, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(userId, invite.email, displayName, newPasswordHash!, nowIso);
+      user = { id: userId, email: invite.email, display_name: displayName };
+    }
+
+    const existingMem = db
+      .prepare(
+        'SELECT id FROM memberships WHERE organization_id = ? AND user_id = ?'
+      )
+      .get(invite.organization_id, user.id) as { id: string } | undefined;
+
+    if (existingMem) {
+      db.prepare('UPDATE memberships SET role = ? WHERE id = ?').run(
+        invite.role,
+        existingMem.id
+      );
+    } else {
+      db.prepare(
+        'INSERT INTO memberships (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, ?, ?)'
+      ).run(
+        `mem_${randomUUID()}`,
+        invite.organization_id,
+        user.id,
+        invite.role,
+        nowIso
+      );
+    }
+
+    db.prepare('UPDATE org_invites SET accepted_at = ? WHERE id = ?').run(
+      nowIso,
+      invite.id
+    );
+
+    db.prepare(
+      'INSERT INTO sessions (id, token_hash, user_id, organization_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(
+      sessionId,
+      sessionTokenHash,
+      user.id,
+      invite.organization_id,
+      expiresAt,
+      nowIso
+    );
+
+    db.prepare(
+      `INSERT INTO audit_logs
+       (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+       VALUES (?, ?, NULL, ?, ?, ?, 'invite.accepted', 'org_invite', ?, ?, ?, ?)`
+    ).run(
+      `aud_${randomUUID()}`,
+      invite.organization_id,
+      user.id,
+      user.email,
+      invite.role,
+      invite.id,
+      `Thành viên ${user.email} đã chấp nhận lời mời tham gia với vai trò ${invite.role}.`,
+      input.requestId,
+      nowIso
+    );
+
+    return {
+      actor: {
+        sessionId,
+        userId: user.id,
+        email: user.email,
+        displayName: user.display_name,
+        organizationId: invite.organization_id,
+        organizationName: invite.organization_name,
+        role: invite.role,
+      },
+      rawToken: rawSessionToken,
+    };
+  });
+}
+
+/**
+ * ARC-1: Reconciles snapshot.ledger against the authoritative SQLite `transactions` table
+ * down to exact minor units (cents), with optional atomic backfill of legacy snapshot entries.
+ */
+export function reconcileWorkspaceLedger(
+  actor: AuthenticatedActor,
+  workspaceId: string,
+  options: { backfillToTransactions?: boolean } = {},
+  requestId = `req_${randomUUID()}`
+): {
+  inSync: boolean;
+  tableCount: number;
+  snapshotCount: number;
+  tableNetCents: number;
+  snapshotNetCents: number;
+  varianceCents: number;
+  snapshotOnlyIds: string[];
+  tableOnlyIds: string[];
+  backfilledCount: number;
+} {
+  requirePermission(
+    actor,
+    options.backfillToTransactions ? 'finance:write' : 'finance:read'
+  );
+  const db = getBusinessDb();
+
+  return withImmediateTransaction(db, () => {
+    const ws = db
+      .prepare(
+        'SELECT id, snapshot_json FROM workspaces WHERE id = ? AND organization_id = ?'
+      )
+      .get(workspaceId, actor.organizationId) as
+      | { id: string; snapshot_json: string }
+      | undefined;
+
+    if (!ws) {
+      throw new AppError({
+        code: 'PERMISSION_DENIED',
+        message: 'Workspace không tồn tại hoặc không thuộc tổ chức của bạn.',
+        status: 404,
+      });
+    }
+
+    const snapshot = JSON.parse(ws.snapshot_json) as Record<string, unknown>;
+    const ledger = (snapshot.ledger as CashLedger | undefined) ?? {
+      openingBalance: 0,
+      entries: [],
+    };
+
+    let txRows = db
+      .prepare(
+        `SELECT id, type, amount_usd_cents, date, project, description, reconciled
+         FROM transactions
+         WHERE organization_id = ? AND workspace_id = ? AND type != 'transfer'`
+      )
+      .all(actor.organizationId, workspaceId) as {
+      id: string;
+      type: string;
+      amount_usd_cents: number;
+      date: string;
+      project: string;
+      description: string;
+      reconciled: number;
+    }[];
+
+    const tableIdSet = new Set(txRows.map((r) => r.id));
+    let backfilledCount = 0;
+    const nowIso = new Date().toISOString();
+
+    if (options.backfillToTransactions) {
+      const insertTx = db.prepare(
+        `INSERT OR IGNORE INTO transactions
+         (id, organization_id, workspace_id, account_id, target_account_id, date, project, category, description, type,
+          amount_usd_cents, original_amount_minor, original_currency, fx_rate_per_usd, reconciled, external_source, external_id, reversal_of_id, created_by, created_at)
+         VALUES (?, ?, ?, 'operating_usd', NULL, ?, ?, 'general', ?, ?, ?, ?, 'USD', 1, ?, 'snapshot_backfill', ?, NULL, ?, ?)`
+      );
+      for (const entry of ledger.entries) {
+        if (tableIdSet.has(entry.id)) continue;
+        const cents = Math.round(entry.amount * 100);
+        if (cents <= 0) continue;
+        const res = insertTx.run(
+          entry.id,
+          actor.organizationId,
+          workspaceId,
+          entry.date,
+          entry.project || 'Chung',
+          entry.description || 'Bút toán đồng bộ từ snapshot',
+          entry.type === 'income' ? 'income' : 'expense',
+          cents,
+          cents,
+          entry.reconciled ? 1 : 0,
+          entry.id,
+          actor.userId,
+          nowIso
+        );
+        if (Number(res.changes) > 0) backfilledCount += 1;
+      }
+
+      if (backfilledCount > 0) {
+        db.prepare(
+          `INSERT INTO audit_logs
+           (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'ledger.reconciled_backfill', 'workspace', ?, ?, ?, ?)`
+        ).run(
+          `aud_${randomUUID()}`,
+          actor.organizationId,
+          workspaceId,
+          actor.userId,
+          actor.email,
+          actor.role,
+          workspaceId,
+          `Đối soát & chuyển đổi ${backfilledCount} bút toán từ snapshot sang bảng transactions chuẩn.`,
+          requestId,
+          nowIso
+        );
+        txRows = db
+          .prepare(
+            `SELECT id, type, amount_usd_cents, date, project, description, reconciled
+             FROM transactions
+             WHERE organization_id = ? AND workspace_id = ? AND type != 'transfer'`
+          )
+          .all(actor.organizationId, workspaceId) as typeof txRows;
+      }
+    }
+
+    const finalTableIds = new Set(txRows.map((r) => r.id));
+    const snapshotIds = new Set(ledger.entries.map((e) => e.id));
+    const snapshotOnlyIds = ledger.entries
+      .filter((e) => !finalTableIds.has(e.id))
+      .map((e) => e.id);
+    const tableOnlyIds = txRows
+      .filter((r) => !snapshotIds.has(r.id))
+      .map((r) => r.id);
+
+    const tableNetCents = txRows.reduce((sum, r) => {
+      const sign = r.type === 'income' || r.type === 'adjustment' ? 1 : -1;
+      return sum + sign * r.amount_usd_cents;
+    }, 0);
+    const snapshotNetCents = ledger.entries.reduce((sum, e) => {
+      const sign = e.type === 'income' ? 1 : -1;
+      return sum + sign * Math.round(e.amount * 100);
+    }, 0);
+    const varianceCents = tableNetCents - snapshotNetCents;
+
+    return {
+      inSync:
+        varianceCents === 0 &&
+        snapshotOnlyIds.length === 0 &&
+        tableOnlyIds.length === 0,
+      tableCount: txRows.length,
+      snapshotCount: ledger.entries.length,
+      tableNetCents,
+      snapshotNetCents,
+      varianceCents,
+      snapshotOnlyIds,
+      tableOnlyIds,
+      backfilledCount,
+    };
+  });
 }

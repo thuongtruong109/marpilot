@@ -14,7 +14,10 @@ import {
   type WizardFieldKey,
 } from '@/domain/products/import-wizard';
 import type { FxRates, SkuItem } from '@/types/mmo';
-import type { NumberLocale } from '@/lib/number-parse';
+import {
+  detectSuggestedLocale,
+  type NumberLocale,
+} from '@/lib/number-parse';
 
 interface ImportWizardPanelProps {
   fxRates: FxRates;
@@ -71,6 +74,7 @@ export function ImportWizardPanel({
       setHeaders(parsed.headers);
       setRows(parsed.rows);
       setMapping(autoGuessMapping(parsed.headers));
+      setNumberLocale(detectSuggestedLocale(parsed.rows));
       setStep(2);
     } catch (err) {
       setErrorMsg(

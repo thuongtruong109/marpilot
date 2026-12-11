@@ -23,6 +23,7 @@ import {
   getActiveQuarter,
   getEffectiveSkuMetrics,
   getSkuScore,
+  MARKET_PROFILES,
 } from '@/lib/calculations';
 import type {
   CompetitionLevel,
@@ -683,8 +684,12 @@ export function OverviewTab({
                 <div className="text-lg font-extrabold mono text-slate-900">
                   {avgM.toFixed(1)}%
                 </div>
-                <div className="text-[11px] text-slate-600 mono">
-                  +${avgP.toFixed(2)}/đơn · Thuế NK giả định 12% giá vốn
+                <div className="text-xs text-slate-600 mono">
+                  +${avgP.toFixed(2)}/đơn · Thuế NK giả định{' '}
+                  {MARKET_PROFILES[rCode].defaultDutyPct}%
+                  {MARKET_PROFILES[rCode].vatGstPct > 0
+                    ? ` · VAT/GST ${MARKET_PROFILES[rCode].vatGstPct}%`
+                    : ''}
                 </div>
                 <div className="mt-2 h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
                   <div

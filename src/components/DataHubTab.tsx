@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { Sparkles, UploadCloud } from 'lucide-react';
 import { SectionTitle } from '@/components/ui/SectionTitle';
+import { CustomSelect } from '@/components/ui/CustomControls';
 import { AiAccessPanel } from './workspace/AiAccessPanel';
 import { RecoveryActions } from '@/components/workspace/StorageStatus';
 import { BusinessWorkspacePanel } from '@/features/workspace/BusinessWorkspacePanel';
@@ -12,6 +13,7 @@ import {
   type applyImportDuplicatePolicy,
 } from '@/features/workspace/ImportWizardPanel';
 import type { DuplicatePolicy } from '@/domain/products/import-wizard';
+import type { NumberLocale } from '@/lib/number-parse';
 import type {
   AnalysisHistoryItem,
   FxRates,
@@ -28,7 +30,7 @@ interface DataHubTabProps {
   aiConfigured: boolean;
   fxRates: FxRates;
   fxUpdatedAt: string;
-  onProcessFile: (file: File) => void;
+  onProcessFile: (file: File, locale?: NumberLocale) => void;
   onCommitWizardImport: (
     incoming: SkuItem[],
     policy: DuplicatePolicy,
@@ -68,6 +70,7 @@ export function DataHubTab({
 }: DataHubTabProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [importLocale, setImportLocale] = useState<NumberLocale>('en-US');
   const [aiPrompt, setAiPrompt] = useState(
     'Tìm 3 SKU dropshipping phi thương hiệu, không điện tử, nhẹ <1kg, bán tốt ở mức $49.99-$99.99 cho thị trường US'
   );
@@ -195,7 +198,7 @@ export function DataHubTab({
               e.preventDefault();
               setDragging(false);
               const file = e.dataTransfer?.files?.[0];
-              if (file) onProcessFile(file);
+              if (file) onProcessFile(file, importLocale);
             }}
             className={`border-2 border-dashed rounded-xl p-5 text-center transition ${
               dragging
@@ -210,7 +213,7 @@ export function DataHubTab({
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) onProcessFile(file);
+                if (file) onProcessFile(file, importLocale);
                 e.target.value = '';
               }}
             />
@@ -218,6 +221,21 @@ export function DataHubTab({
             <p className="text-xs sm:text-sm font-semibold text-slate-700 mb-3">
               Kéo thả tệp .csv / .json vào đây hoặc chọn từ máy
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
+              <span className="text-xs font-semibold text-slate-600">
+                Định dạng số:
+              </span>
+              <CustomSelect
+                size="sm"
+                ariaLabel="Định dạng số khi nhập tệp nhanh"
+                value={importLocale}
+                onChange={(v) => setImportLocale(v as NumberLocale)}
+                options={[
+                  { value: 'en-US', label: 'en-US (1,234.56)' },
+                  { value: 'vi-VN', label: 'vi-VN / EU (1.234,56)' },
+                ]}
+              />
+            </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"

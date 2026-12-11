@@ -4,6 +4,7 @@ import { requireActor } from '@/server/auth/rbac';
 import {
   createBusinessTransaction,
   listBusinessTransactions,
+  reconcileWorkspaceLedger,
   withIdempotency,
   type CreateTransactionInput,
 } from '@/server/services/workspace-service';
@@ -32,7 +33,15 @@ export async function GET(request: NextRequest) {
       project: request.nextUrl.searchParams.get('project') ?? '',
       limit: Number(request.nextUrl.searchParams.get('limit') ?? 100),
     });
-    const res = apiSuccess({ transactions }, { requestId });
+    const includeReconcile =
+      request.nextUrl.searchParams.get('reconcile') === 'true';
+    const reconciliation = includeReconcile
+      ? reconcileWorkspaceLedger(actor, workspaceId, {}, requestId)
+      : undefined;
+    const res = apiSuccess(
+      reconciliation ? { transactions, reconciliation } : { transactions },
+      { requestId }
+    );
     recordApiTelemetry({
       route: 'GET /api/v1/transactions',
       status: 200,
@@ -74,6 +83,30 @@ export async function POST(request: NextRequest) {
         message: err instanceof Error ? err.message : 'JSON không hợp lệ.',
         status: err instanceof RequestError ? err.status : 400,
       });
+    }
+
+    if (body.action === 'reconcile_backfill') {
+      const workspaceId = String(body.workspaceId ?? '').trim();
+      if (!workspaceId) {
+        throw new AppError({
+          code: 'VALIDATION_ERROR',
+          message: 'Thiếu tham số workspaceId.',
+        });
+      }
+      const reconciliation = reconcileWorkspaceLedger(
+        actor,
+        workspaceId,
+        { backfillToTransactions: true },
+        requestId
+      );
+      const res = apiSuccess({ reconciliation }, { requestId });
+      recordApiTelemetry({
+        route: 'POST /api/v1/transactions',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
     }
 
     const idempotencyKey =

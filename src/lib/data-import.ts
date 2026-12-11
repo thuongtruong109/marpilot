@@ -54,12 +54,27 @@ function localTodayCalendarDate(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+function maxValidCalendarDate(now = new Date()): string {
+  const localToday = localTodayCalendarDate(now);
+  // DAT-9: On UTC servers (tzOffset === 0), clients in UTC+7..UTC+14 are already on the next
+  // calendar day between 00:00 and 07:00 local time. Allow up to UTC+14 calendar date so today
+  // in any positive timezone is never falsely rejected as a future date.
+  const utcPlus14 = new Date(now.getTime() + 14 * 3600 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  return localToday >= utcPlus14 ? localToday : utcPlus14;
+}
+
 export function isFutureObservedDate(observedRaw: unknown, now = new Date()): boolean {
   if (isCalendarDate(observedRaw)) {
-    // DAT-5: Compare calendar date against local calendar today (handles UTC+7 00:00–07:00)
-    return observedRaw > localTodayCalendarDate(now);
+    return observedRaw > maxValidCalendarDate(now);
   }
   const ts = String(observedRaw ?? '');
+  // Calendar dates normalized to midnight UTC (YYYY-MM-DDT00:00:00.000Z) should be compared
+  // by calendar day rather than instant epoch, avoiding 00:00–07:00 UTC+7 false rejections.
+  if (/^\d{4}-\d{2}-\d{2}T00:00:00(?:\.000)?Z$/.test(ts) && isCalendarDate(ts.slice(0, 10))) {
+    return ts.slice(0, 10) > maxValidCalendarDate(now);
+  }
   return !isTimestamp(ts) || Date.parse(ts) > now.getTime() + 60000;
 }
 
@@ -349,11 +364,7 @@ export function importProducts(
     if (
       observedRaw !== undefined
         ? isFutureObservedDate(observedRaw)
-        : Boolean(
-            observedAt &&
-              (!isTimestamp(observedAt) ||
-                Date.parse(observedAt) > Date.now() + 60000)
-          )
+        : Boolean(observedAt && isFutureObservedDate(observedAt))
     )
       throw new Error(
         'Ngày quan sát phải hợp lệ và không nằm trong tương lai.'

@@ -1,7 +1,11 @@
 import type { FxRates, SkuItem } from '@/types/mmo';
 import { parseCSV } from '@/lib/csv';
 import { importProducts, mergeProducts, normalizeImportRows } from '@/lib/data-import';
-import { parseLocalizedNumber, type NumberLocale } from '@/lib/number-parse';
+import {
+  isAmbiguousThousandsValue,
+  parseLocalizedNumber,
+  type NumberLocale,
+} from '@/lib/number-parse';
 import {
   convertToUsd,
   isSupportedCurrency,
@@ -156,6 +160,12 @@ export function previewImportWizard(input: {
             for (const k of keys) {
               const val = mappedRow[k];
               if (val !== undefined && val !== null && String(val).trim() !== '') {
+                // DAT-10: Block ambiguous EU/VN thousands values like "1.234" EUR under en-US
+                if (isAmbiguousThousandsValue(val, numberLocale, cur)) {
+                  throw new Error(
+                    `Giá trị "${String(val).trim()}" (${cur}) mơ hồ theo định dạng en-US (có thể là nghìn kiểu vi-VN / EU). Hãy chuyển định dạng số sang vi-VN / EU hoặc bỏ dấu phân cách nghìn.`
+                  );
+                }
                 // DAT-1: Strictly parse using selected numberLocale (never blindly strip commas!)
                 const cleaned = parseLocalizedNumber(val, {
                   locale: numberLocale,

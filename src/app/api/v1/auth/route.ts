@@ -1,21 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import {
+  beginTotpSetup,
   BIZ_SESSION_COOKIE,
   bizCookieOptions,
   changeBusinessPassword,
+  confirmPasswordResetAsync,
+  confirmTotpSetup,
+  disableTotpAsync,
+  getTotpStatus,
   loginBusinessUserAsync,
   registerOrganizationOwnerAsync,
+  requestPasswordReset,
   requireActor,
   resolveAuthenticatedActor,
   revokeAllUserSessions,
   revokeSessionByRequest,
 } from '@/server/auth/rbac';
 import {
+  assertAuthRateLimit,
+  clearAuthRateLimit,
   clearEmailAuthRateLimit,
   enforceAuthRateLimit,
   extractClientIp,
+  recordAuthFailure,
 } from '@/server/auth/rate-limit';
+import { getBusinessDb } from '@/server/db/sqlite-store';
 import { listOrganizationWorkspaces } from '@/server/services/workspace-service';
 import { boundedJson, RequestError, sameOrigin } from '@/lib/server/request-json';
 import { apiFailure, apiSuccess, AppError } from '@/shared/errors/error-codes';
@@ -33,10 +43,12 @@ export async function GET(request: NextRequest) {
   try {
     const actor = resolveAuthenticatedActor(request);
     const workspaces = actor ? listOrganizationWorkspaces(actor) : [];
+    const totpStatus = actor ? getTotpStatus(actor.userId) : { enabled: false, enabledAt: null };
     const res = apiSuccess(
       {
         authenticated: Boolean(actor),
         actor,
+        totpEnabled: totpStatus.enabled,
         workspaces,
       },
       { requestId }
@@ -91,11 +103,27 @@ export async function POST(request: NextRequest) {
     const email = String(body.email ?? '');
     const clientIp = extractClientIp(request);
 
-    if (mode === 'register' || mode === 'login') {
+    if (mode === 'register') {
       await enforceAuthRateLimit({
         ip: clientIp,
         email,
-        action: mode,
+        action: 'register',
+      });
+    } else if (mode === 'login') {
+      // SEC-8: Check-only before verifying credentials so valid logins never consume failure quota
+      await assertAuthRateLimit({
+        ip: clientIp,
+        email,
+        action: 'login',
+      });
+    } else if (
+      mode === 'request_password_reset' ||
+      mode === 'confirm_password_reset'
+    ) {
+      await enforceAuthRateLimit({
+        ip: clientIp,
+        email,
+        action: 'password_reset',
       });
     }
 
@@ -145,16 +173,30 @@ export async function POST(request: NextRequest) {
     }
 
     if (mode === 'login') {
-      const loggedIn = await loginBusinessUserAsync({
-        email,
-        password: String(body.password ?? ''),
-        organizationId:
-          typeof body.organizationId === 'string'
-            ? body.organizationId
-            : undefined,
-        requestId,
-      });
-      clearEmailAuthRateLimit(email);
+      let loggedIn;
+      try {
+        loggedIn = await loginBusinessUserAsync({
+          email,
+          password: String(body.password ?? ''),
+          organizationId:
+            typeof body.organizationId === 'string'
+              ? body.organizationId
+              : undefined,
+          totpCode:
+            typeof body.totpCode === 'string' ? body.totpCode : undefined,
+          requestId,
+        });
+      } catch (loginErr) {
+        if (loginErr instanceof AppError && loginErr.status === 401) {
+          await recordAuthFailure({
+            ip: clientIp,
+            email,
+            action: 'login',
+          });
+        }
+        throw loginErr;
+      }
+      clearAuthRateLimit({ ip: clientIp, email });
       const workspaces = listOrganizationWorkspaces(loggedIn.actor);
       const response = apiSuccess(
         {
@@ -184,9 +226,49 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
+    if (mode === 'request_password_reset') {
+      // Never leak whether email exists; token is returned only to non-production operators or via SMTP hook
+      const issued = requestPasswordReset(email, requestId);
+      const res = apiSuccess(
+        {
+          requested: true,
+          message:
+            'Nếu email tồn tại trong hệ thống, mã đặt lại mật khẩu (hiệu lực 30 phút) đã được tạo.',
+          ...(process.env.NODE_ENV !== 'production' && issued
+            ? { devResetToken: issued.resetToken, expiresAt: issued.expiresAt }
+            : {}),
+        },
+        { requestId }
+      );
+      recordApiTelemetry({
+        route: 'POST /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    if (mode === 'confirm_password_reset') {
+      const result = await confirmPasswordResetAsync({
+        token: String(body.token ?? ''),
+        newPassword: String(body.newPassword ?? ''),
+        requestId,
+      });
+      const res = apiSuccess(result, { requestId });
+      recordApiTelemetry({
+        route: 'POST /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
     throw new AppError({
       code: 'VALIDATION_ERROR',
-      message: 'Chế độ xác thực phải là "login" hoặc "register".',
+      message:
+        'Chế độ xác thực phải là "login", "register", "request_password_reset" hoặc "confirm_password_reset".',
     });
   } catch (err) {
     const res = apiFailure(err, requestId);
@@ -266,9 +348,97 @@ export async function PATCH(request: NextRequest) {
       return res;
     }
 
+    if (action === 'unlock_rate_limit') {
+      if (actor.role !== 'owner' && actor.role !== 'admin') {
+        throw new AppError({
+          code: 'PERMISSION_DENIED',
+          message: 'Chỉ Owner hoặc Admin mới được mở khóa giới hạn đăng nhập.',
+          status: 403,
+        });
+      }
+      const targetEmail = String(body.email ?? '').trim().toLowerCase();
+      if (!targetEmail || !targetEmail.includes('@')) {
+        throw new AppError({
+          code: 'VALIDATION_ERROR',
+          message: 'Email cần mở khóa không hợp lệ.',
+        });
+      }
+      clearEmailAuthRateLimit(targetEmail);
+      const db = getBusinessDb();
+      db.prepare(
+        `INSERT INTO audit_logs
+         (id, organization_id, workspace_id, actor_user_id, actor_email, actor_role, action, resource_type, resource_id, summary, request_id, created_at)
+         VALUES (?, ?, NULL, ?, ?, ?, 'auth.rate_limit_unlocked', 'auth', ?, ?, ?, ?)`
+      ).run(
+        `aud_${randomUUID()}`,
+        actor.organizationId,
+        actor.userId,
+        actor.email,
+        actor.role,
+        targetEmail,
+        `Mở khóa giới hạn đăng nhập cho ${targetEmail}.`,
+        requestId,
+        new Date().toISOString()
+      );
+      const res = apiSuccess({ unlocked: true, email: targetEmail }, { requestId });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    if (action === 'totp_setup') {
+      const setup = beginTotpSetup(actor);
+      const res = apiSuccess(setup, { requestId });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    if (action === 'totp_confirm') {
+      const confirmed = confirmTotpSetup(
+        actor,
+        String(body.code ?? ''),
+        requestId
+      );
+      const res = apiSuccess(confirmed, { requestId });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
+    if (action === 'totp_disable') {
+      const disabled = await disableTotpAsync(
+        actor,
+        String(body.currentPassword ?? ''),
+        String(body.code ?? ''),
+        requestId
+      );
+      const res = apiSuccess(disabled, { requestId });
+      recordApiTelemetry({
+        route: 'PATCH /api/v1/auth',
+        status: 200,
+        durationMs: performance.now() - started,
+        requestId,
+      });
+      return res;
+    }
+
     throw new AppError({
       code: 'VALIDATION_ERROR',
-      message: 'Thao tác phải là "change_password" hoặc "revoke_all_sessions".',
+      message:
+        'Thao tác phải là "change_password", "revoke_all_sessions", "unlock_rate_limit", "totp_setup", "totp_confirm" hoặc "totp_disable".',
     });
   } catch (err) {
     const res = apiFailure(err, requestId);

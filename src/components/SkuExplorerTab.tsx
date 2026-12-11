@@ -60,7 +60,8 @@ export function SkuExplorerTab({
 }: SkuExplorerTabProps) {
   const paging = usePagedItems(
     filteredSkus,
-    `${region}:${sort}:${timeMode}:${quarter}:${month}`
+    `${region}:${sort}:${timeMode}:${quarter}:${month}`,
+    12
   );
   return (
     <div className="space-y-4">
