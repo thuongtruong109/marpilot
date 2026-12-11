@@ -1,51 +1,142 @@
-# MarPilot Ultimate (`marpilot@2.0.0`)
+<div align="center">
 
-Nền tảng nghiên cứu sản phẩm, kinh tế học đơn vị (Unit Economics), marketing và quản trị dòng tiền trên Next.js 16, React 19 và TypeScript (`strict: true`). Hỗ trợ đồng thời hai chế độ không gian làm việc:
+<img src="public/icon.svg" alt="MarPilot" width="88" height="88" />
 
-1. **Local-First Workspace (Mặc định)**: Lưu cục bộ trong IndexedDB có transaction, dùng ngay không cần đăng nhập, hỗ trợ sao lưu/khôi phục JSON v2/v3 và 5 điểm phục hồi tự động.
-2. **Business Workspace (Tùy chọn đa người dùng)**: Lưu trên kho SQLite ACID (`node:sqlite` WAL) đa tổ chức (multi-tenant), xác thực scrypt + cookie `HttpOnly SameSite=Strict`, phân quyền RBAC 5 vai trò (`owner`, `admin`, `analyst`, `finance`, `viewer`), khóa kỳ kế toán, kiểm soát xung đột `409 VERSION_CONFLICT`, `Idempotency-Key`, hàng đợi đồng bộ ngoại tuyến (Outbox) và nhật ký kiểm toán máy chủ.
+<h1>MarPilot</h1>
 
-## Chạy và kiểm tra
+<p><strong>Product research, unit economics, and cross-border commerce operations</strong></p>
 
-Yêu cầu **Node.js 24 LTS** và `npm` (`package-lock.json` là lockfile chính thức):
+<p>Next.js 16 · React 19 · TypeScript · Local-First &amp; Multi-Tenant</p>
+
+[![CI](https://img.shields.io/github/actions/workflow/status/thuongtruong109/marpilot/checks.yml?branch=main&label=CI&logo=github&style=flat-square)](https://github.com/thuongtruong109/marpilot/actions/workflows/checks.yml)
+[![License](https://img.shields.io/badge/license-MIT-0d9488?style=flat-square)](LICENSE)
+[![Version](https://img.shields.io/badge/version-2.0.0-0d9488?style=flat-square)](docs/CHANGELOG.md)
+[![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js)](https://nextjs.org)
+[![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=black)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square&logo=typescript&logoColor=white)](tsconfig.json)
+[![Node.js](https://img.shields.io/badge/Node.js-24_LTS-339933?style=flat-square&logo=node.js&logoColor=white)](https://nodejs.org)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-0d9488?style=flat-square)](CONTRIBUTING.md)
+
+<br/>
+
+<img src="public/og-image.png" alt="MarPilot — Cross-border commerce command center" width="100%" />
+
+</div>
+
+## 📖 Overview
+
+**MarPilot** brings market research, product scoring, P&L forecasting, and cash-flow control together in a single command center for cross-border commerce teams — **US · EU · UK · CA · AU**.
+
+It ships with two independent workspace modes:
+
+| Mode | Storage | Best for |
+| :--- | :--- | :--- |
+| 🏠 **Local-First** (default) | IndexedDB, offline, no sign-in required | Individuals and quick experiments |
+| 🏢 **Business Workspace** | Multi-tenant SQLite WAL with 5-role RBAC | Teams and production operations |
+
+## ✨ Highlights
+
+- 🔍 **Product Research & Scoring** — 7-axis evaluation with Bayesian confidence adjustment and field-level provenance.
+- 💰 **Canonical Money & Unit Economics** — Exact integer minor-unit math, multi-wallet/multi-currency ledgers, profit waterfall.
+- 📊 **12-Month P&L Forecast** — Four-case matrix: `Stress` · `Conservative` · `Base` · `Optimistic`.
+- 🧾 **Accounting & Period Lock** — Transaction ledger, reconciliation, reversal entries, and financial period locking.
+- 📦 **Import Wizard & Export Center** — Column mapping, row-level dry runs, deduplication policies, centralized exports.
+- 🛡️ **Business Workspace** — RBAC, audit logs, optimistic concurrency (`409 VERSION_CONFLICT`), and an offline outbox.
+- 🔌 **Connector Framework** — Integration contracts for Shopify, Meta, TikTok, and Amazon SP-API.
+- 🤖 **Guarded AI** — Provider-agnostic, rate-limited, prompt-injection protections, and secret-redacted logging.
+- ⚙️ **Production-Ready Operations** — Health probes, metrics, strict CSP, and self-hosted assets.
+
+## 🧱 Tech Stack
+
+| Layer | Stack |
+| :--- | :--- |
+| Framework | Next.js 16 (App Router), React 19 |
+| Language | TypeScript (`strict: true`) |
+| UI | Tailwind CSS 4, Lucide, Motion, Chart.js |
+| Data | IndexedDB (local) · SQLite WAL `node:sqlite` (server) |
+| Testing | Node Test Runner · Playwright |
+| Runtime | Node.js 24 LTS · npm 11 |
+
+## ⚡ Getting Started
+
+**Requirements:** Node.js 24 LTS and npm 11.
 
 ```sh
+git clone https://github.com/thuongtruong109/marpilot.git
+cd marpilot
 npm ci
 npm run dev
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run start
 ```
 
-Chạy kiểm thử trình duyệt Playwright trên bản build production tách biệt (`test-results/next-e2e` & `test-results/marpilot-e2e.sqlite`):
+Open [http://localhost:3333](http://localhost:3333). The **Local-First** workspace works immediately with no configuration.
+
+To enable the **Business Workspace**, create your environment file from the template:
 
 ```sh
-npx playwright install chromium
-npm run test:e2e
+cp .env.example .env.local
 ```
 
-## Tính năng nâng cấp nổi bật (v2.0)
+Then set at least `APP_URL`, `MARPILOT_DB_PATH`, and `BOOTSTRAP_SIGNUP_TOKEN`. See [DEPLOYMENT.md](docs/DEPLOYMENT.md) for details.
 
-- **Chế độ dữ liệu & Độ sạch (Data Provenance)**: Bộ lọc nguồn dữ liệu (`Tất cả`, `Dữ liệu thực`, `Ước tính & AI`, `Danh mục mẫu`), thanh trạng thái độ sạch dữ liệu và nguồn gốc chi tiết từng trường (`fieldProvenance`).
-- **Đánh giá sản phẩm 7 trục & Vòng đời 5 trạng thái**: Điểm cơ hội, Điểm hiệu chỉnh độ phủ Bayesian (`confidenceAdjustedScore`), Độ đầy đủ, Chất lượng bằng chứng, Độ tươi dữ liệu, Rủi ro thương mại, Rủi ro tuân thủ; hỗ trợ trạng thái `active`, `rejected`, `paused`, `out_of_stock`, `discontinued`.
-- **Kinh tế học & Tài chính chuẩn xác (`marpilot-canonical-v2.0`)**: Tính toán tiền tệ bằng số nguyên minor-unit (tránh sai số `0.1 + 0.2`), sổ thu chi đa ví & đa tiền tệ quy chuẩn USD cents, chuyển khoản nội bộ không làm phình thu/chi, **Khóa kỳ tài chính (`lockedThroughMonth`)**, bảo vệ giao dịch đã đối soát/khóa sổ bằng bút toán **Đảo chiều (Reversal)**, và tách biệt **Sandbox Quản trị Rủi ro Vị thế** khỏi tiền vận hành.
-- **Dự báo 12 tháng & Đánh giá Thuế lô hàng**: Bảng ma trận 4 kịch bản (`Stress`, `Conservative`, `Base`, `Optimistic`) và bộ đánh giá thuế trả rõ `UNKNOWN` khi thiếu mã HS/xuất xứ/ngày hiệu lực hoặc `ESTIMATE` kèm nguồn cơ quan hải quan chính thức.
-- **Import Wizard 5 bước & Export Center**: Giữ nguyên dropzone USD 1 chạm, bổ sung trình thuật sĩ ánh xạ cột, quy đổi ngoại tệ có chọn lọc, kiểm lỗi từng dòng dry-run và chính sách khử trùng (`merge` / `skip` / `create_new`).
-- **Re-analyze thực tế & Bảo mật**: Bỏ hoàn toàn độ trễ giả `sleep()`, đo thời gian thực từng bước, ghim ngữ cảnh bộ lọc và hỗ trợ hủy giữa chừng (`AbortController`); gia cố CSP chặt, self-hosted fonts (`public/fonts/`), phòng vệ prompt-injection AI (`<untrusted_user_input>`), log ẩn bí mật và bộ endpoint vận hành (`/api/health/live`, `/api/health/ready`, `/api/health/dependencies`, `/api/version`, `/api/metrics`).
+## 🛠 Scripts
 
-## Tài liệu kỹ thuật (`docs/`)
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start the dev server on port `3333` |
+| `npm run build` | Create a production build |
+| `npm run start` | Serve the production build |
+| `npm run typecheck` | Type-check with TypeScript strict mode |
+| `npm run lint` | Static lint plus type-check |
+| `npm test` | Run unit and contract tests |
+| `npm run test:e2e` | Run Playwright E2E tests (Chromium) |
+| `npm run db:backup` / `db:restore` | Back up or restore the SQLite store |
 
-- [AUDIT_REPORT.md](docs/AUDIT_REPORT.md) — Ma trận đối chiếu hoàn tất `AUD-01`..`AUD-25`
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Kiến trúc hệ thống & giới hạn đã biết
-- [PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) — Đặc tả chức năng sản phẩm
-- [DATA_MODEL.md](docs/DATA_MODEL.md) — Lược đồ IndexedDB & SQLite WAL
-- [API_SPEC.md](docs/API_SPEC.md) — Hợp đồng `/api/v1/*` & Operational APIs
-- [METRIC_DEFINITIONS.md](docs/METRIC_DEFINITIONS.md) — Công thức tài chính, kinh tế học & chấm điểm 7 trục
-- [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) — Mô hình bảo mật, RBAC, CSP & AI safety
-- [UX_GUIDELINES.md](docs/UX_GUIDELINES.md) — Nguyên tắc giao diện, A11y & xuất PDF
-- [TEST_STRATEGY.md](docs/TEST_STRATEGY.md) & [EDGE_CASE_MATRIX.md](docs/EDGE_CASE_MATRIX.md) — Chiến lược kiểm thử & ma trận biên
-- [MIGRATION_PLAN.md](docs/MIGRATION_PLAN.md) — Lộ trình nâng cấp Local → Business Workspace
-- [DEPLOYMENT.md](docs/DEPLOYMENT.md), [OPERATIONS_RUNBOOK.md](docs/OPERATIONS_RUNBOOK.md), [DISASTER_RECOVERY.md](docs/DISASTER_RECOVERY.md) — Triển khai, vận hành & sao lưu phục hồi
-- [PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md) & [CHANGELOG.md](docs/CHANGELOG.md) — Danh mục sẵn sàng production & lịch sử thay đổi
+## 🗂 Project Structure
+
+```text
+src/
+├── app/            # App Router pages & API routes
+├── domain/         # Money, economics, scoring, tax, import
+├── features/       # Feature-specific UI modules
+├── server/         # Database, auth, connectors, services
+├── infrastructure/ # Persistence & offline outbox
+└── shared/         # Shared types and utilities
+docs/               # Technical & operations documentation
+tests/              # Unit, contract, and E2E tests
+scripts/            # Lint, backup, and restore tooling
+```
+
+## 📚 Documentation
+
+| Document | Contents |
+| :--- | :--- |
+| [Architecture](docs/ARCHITECTURE.md) | System architecture & known limitations |
+| [Product Spec](docs/PRODUCT_SPEC.md) | Functional product specification |
+| [Data Model](docs/DATA_MODEL.md) | IndexedDB & SQLite WAL schemas |
+| [API Spec](docs/API_SPEC.md) | `/api/v1` contracts & operational APIs |
+| [Metric Definitions](docs/METRIC_DEFINITIONS.md) | Financial formulas & 7-axis scoring |
+| [Security Model](docs/SECURITY_MODEL.md) | RBAC, CSP & AI safety |
+| [Deployment](docs/DEPLOYMENT.md) · [Runbook](docs/OPERATIONS_RUNBOOK.md) · [Disaster Recovery](docs/DISASTER_RECOVERY.md) | Deployment, operations & recovery |
+| [Test Strategy](docs/TEST_STRATEGY.md) · [Edge Cases](docs/EDGE_CASE_MATRIX.md) | Testing strategy & edge-case matrix |
+| [Audit Report](docs/AUDIT_REPORT.md) · [Production Readiness](docs/PRODUCTION_READINESS.md) | Audit coverage & readiness |
+| [Changelog](docs/CHANGELOG.md) | Release history |
+
+## 🤝 Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) and our [Code of Conduct](CODE_OF_CONDUCT.md) before getting started.
+
+- 🐛 [Report a bug](https://github.com/thuongtruong109/marpilot/issues/new?template=bug_report.yml)
+- 💡 [Request a feature](https://github.com/thuongtruong109/marpilot/issues/new?template=feature_request.yml)
+- 🔀 [Open a pull request](https://github.com/thuongtruong109/marpilot/compare)
+
+## 🔒 Security
+
+Please **do not** open a public issue for security vulnerabilities. See [SECURITY.md](SECURITY.md) for private reporting instructions.
+
+## 📄 License
+
+Released under the [MIT License](LICENSE).
+
+<div align="center">
+<sub>MarPilot © 2026 · Built for cross-border operators</sub>
+</div>

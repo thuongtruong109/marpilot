@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📚 Documentation
+    url: https://github.com/thuongtruong109/marpilot/tree/main/docs
+    about: Architecture, API, data model, security, deployment, and operations.
+  - name: 💬 Questions & Discussions
+    url: https://github.com/thuongtruong109/marpilot/discussions
+    about: Ask questions, share ideas, or talk with the community.
+  - name: 🔒 Security Report
+    url: https://github.com/thuongtruong109/marpilot/security/advisories/new
+    about: Report vulnerabilities privately. Do not open a public issue.

@@ -355,6 +355,7 @@ export function DataHubTab({
       <ImportWizardPanel
         fxRates={fxRates}
         fxUpdatedAt={fxUpdatedAt}
+        defaultLocale={importLocale}
         onCommitImport={onCommitWizardImport}
         onToast={onToast}
       />

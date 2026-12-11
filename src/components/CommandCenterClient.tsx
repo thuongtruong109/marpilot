@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -59,10 +59,10 @@ import {
   getActiveQuarter,
   getEffectiveSkuMetrics,
   getSkuScore,
-  MARKET_PROFILES,
   parseCSV,
   skusToCSV,
 } from '@/lib/calculations';
+import { buildRoleKpis } from '@/features/command-center/buildRoleKpis';
 import {
   BASE_SKUS,
   CATEGORIES,
@@ -355,6 +355,8 @@ export function CommandCenterClient({
     [activeTierId, priceTiers]
   );
 
+  const deferredSearch = useDeferredValue(search);
+
   const filteredSkus = useMemo(
     () =>
       filterAndSortSkus({
@@ -367,7 +369,7 @@ export function CommandCenterClient({
         category,
         platform,
         competition,
-        search,
+        search: deferredSearch,
         searchScope,
         watchlistOnly,
         savedSkuIds,
@@ -384,7 +386,7 @@ export function CommandCenterClient({
       category,
       platform,
       competition,
-      search,
+      deferredSearch,
       searchScope,
       watchlistOnly,
       savedSkuIds,
@@ -703,6 +705,31 @@ export function CommandCenterClient({
     skuCount: number;
     ledgerCount: number;
   } | null>(null);
+  const [lastDeletedSku, setLastDeletedSku] = useState<SkuItem | null>(null);
+
+  async function handleDeleteCustomSku(sku: SkuItem) {
+    const idStr = String(sku.id);
+    const ok = await setCustomSkus((prev) =>
+      prev.filter((item) => String(item.id) !== idStr)
+    );
+    if (!ok) {
+      showToast('Không xóa được SKU tùy chỉnh.', 'error');
+      return;
+    }
+    setSelectedCompareIds((prev) => prev.filter((id) => id !== idStr));
+    setLastDeletedSku(sku);
+    showToast(`Đã xóa SKU "${sku.name.slice(0, 48)}". Có thể hoàn tác bên dưới.`);
+  }
+
+  async function handleUndoDeleteSku() {
+    if (!lastDeletedSku) return;
+    const toRestore = lastDeletedSku;
+    const ok = await setCustomSkus((prev) => [toRestore, ...prev]);
+    if (ok) {
+      setLastDeletedSku(null);
+      showToast(`Đã khôi phục SKU "${toRestore.name.slice(0, 48)}".`);
+    }
+  }
 
   async function handleConfirmBackupRestore(downloadCurrentFirst: boolean) {
     if (!pendingBackupRestore) return;
@@ -807,233 +834,40 @@ export function CommandCenterClient({
 
   const reg = REGION_INFO[region];
   const activeQ = getActiveQuarter(timeMode, quarter, month);
-  const macro = reg.macro[activeQ] || reg.macro.all;
 
-  const kpiCards = useMemo(() => {
-    const totalSkus = datasetScopedSkus.length;
-    const avgPrice = filteredSkus.length
-      ? filteredSkus.reduce(
-          (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).price,
-          0
-        ) / filteredSkus.length
-      : 0;
-    const avgMargin = filteredSkus.length
-      ? filteredSkus.reduce(
-          (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).marginPct,
-          0
-        ) / filteredSkus.length
-      : 0;
-    const avgProfit = filteredSkus.length
-      ? filteredSkus.reduce(
-          (a, s) => a + getEffectiveSkuMetrics(s, region, activeTier).profit,
-          0
-        ) / filteredSkus.length
-      : 0;
-    const lowCompCount = filteredSkus.filter(
-      (s) => s.competition === 'Thấp'
-    ).length;
-    const avgTrend = filteredSkus.length
-      ? Math.round(
-          filteredSkus.reduce((a, s) => a + (s.trendYoY ?? 0), 0) /
-            filteredSkus.length
-        )
-      : 0;
-    const avgLtvMult = filteredSkus.length
-      ? filteredSkus.reduce((a, s) => a + (s.ltvMult || 1.5), 0) /
-        filteredSkus.length
-      : 0;
-
-    if (role === 'ads') {
-      return [
-        {
-          label: 'TikTok Shop Native CVR (Benchmark)',
-          val: '4.20%',
-          sub: 'Gấp 2.3x off-platform (1.8%) · Tham chiếu nghiên cứu ngành',
-          tone: 'text-teal-700',
-        },
-        {
-          label: 'Meta Ads ROAS / CPM (Benchmark)',
-          val: '1.88x · $15.06',
-          sub: 'CPA trung vị $26–$38.99 (Tham chiếu ngành 2026)',
-          tone: 'text-indigo-700',
-        },
-        {
-          label: 'Đóng góp TB ở tệp giá',
-          val: `$${avgProfit.toFixed(2)}/đơn`,
-          sub: `Giá bán TB $${avgPrice.toFixed(2)} · Biên ${avgMargin.toFixed(1)}%`,
-          tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
-        },
-        {
-          label: 'Cảnh báo IVT & SMS (Benchmark)',
-          val: '8.44% IVT',
-          sub: 'Tối ưu Purchase · SMS thu hồi giỏ 24.6–39.4%',
-          tone: 'text-rose-700',
-        },
-      ];
-    }
-    if (role === 'research') {
-      return [
-        {
-          label: 'SKU khớp bộ lọc',
-          val: `${filteredSkus.length} / ${totalSkus}`,
-          sub: `15 ngành phi thương hiệu · ${customSkus.length} SKU nạp thêm`,
-          tone: 'text-slate-900',
-        },
-        {
-          label: 'Ngách xanh (Cạnh tranh Thấp)',
-          val: `${lowCompCount} SKU`,
-          sub: 'Ưu tiên test nhanh trước khi thị trường bão hòa',
-          tone: 'text-teal-700',
-        },
-        {
-          label: 'Tốc độ tăng trưởng TB',
-          val: `+${avgTrend}% YoY`,
-          sub: 'Dẫn đầu: Athleisure POD, Matcha/Coffee, TPCN',
-          tone: 'text-indigo-700',
-        },
-        {
-          label: 'Giá bán / Biên đóng góp TB',
-          val: `$${avgPrice.toFixed(2)}`,
-          sub: `Biên đóng góp ${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)}/đơn) tại ${region}`,
-          tone: 'text-emerald-700',
-        },
-      ];
-    }
-    if (role === 'da') {
-      return [
-        {
-          label: 'Hệ số Tái mua (LTV Mult)',
-          val: `${avgLtvMult.toFixed(2)}x`,
-          sub: 'Mục tiêu DTC chuẩn: LTV:CAC ≥ 3.0 : 1',
-          tone: 'text-teal-700',
-        },
-        {
-          label: 'Biên đóng góp TB bộ lọc',
-          val: `${avgMargin.toFixed(1)}%`,
-          sub: `Lãi $${avgProfit.toFixed(2)}/đơn tại ${region} (thuế NK giả định ${MARKET_PROFILES[region].defaultDutyPct}%${MARKET_PROFILES[region].vatGstPct > 0 ? ` + VAT/GST ${MARKET_PROFILES[region].vatGstPct}%` : ''})`,
-          tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
-        },
-        {
-          label: 'Tham chiếu Mobile vs Desktop',
-          val: '84.4% Traffic',
-          sub: 'Tham chiếu ngành (Statista Mobile Share · không phải số đo của bạn)',
-          tone: 'text-indigo-700',
-        },
-        {
-          label: 'Dữ liệu thực tế đã nạp',
-          val: `${healthCounts.actualCount} SKU`,
-          sub: importedAdsSummary
-            ? `Ads: ${importedAdsSummary.rows} dòng (ROAS ${!importedAdsSummary.availableMetrics || importedAdsSummary.availableMetrics.includes('revenue') ? importedAdsSummary.roas.toFixed(2) + 'x' : 'N/A'})`
-            : 'Sẵn sàng nạp CSV Kalodata / Ads',
-          tone: 'text-slate-900',
-        },
-      ];
-    }
-    if (role === 'ba') {
-      return [
-        {
-          label: 'Rào cản Thuế / Hải quan',
-          val: reg.taxVal,
-          sub: reg.taxSub,
-          tone: 'text-amber-700',
-        },
-        {
-          label: 'Biên đóng góp TB ở phân khúc',
-          val: `${avgMargin.toFixed(1)}%`,
-          sub: `AOV $${avgPrice.toFixed(2)} · Lãi $${avgProfit.toFixed(2)}/đơn`,
-          tone: avgMargin >= 15 ? 'text-teal-700' : 'text-rose-700',
-        },
-        {
-          label: 'Thang giá cấu hình',
-          val: `${priceTiers.length} phân khúc`,
-          sub: `Từ $${Number(priceTiers[0]?.price || 19.99).toFixed(2)} đến $${Number(priceTiers[priceTiers.length - 1]?.price || 149.99).toFixed(2)}+`,
-          tone: 'text-indigo-700',
-        },
-        {
-          label: 'Quỹ dự phòng Hoàn hàng',
-          val: '5% – 10%',
-          sub: 'Tham chiếu NRF Retail Returns ~19.3% (ước tính ngành US)',
-          tone: 'text-rose-700',
-        },
-      ];
-    }
-    if (role === 'ops') {
-      const doneTasks = Object.values(checkedTasks).filter(Boolean).length;
-      return [
-        {
-          label: 'Ví dụ tuyến Fulfillment',
-          val: 'Walmart WFS',
-          sub: '$3.45+ ($0.75/cu ft) · Tổng chi phí 8%–18%',
-          tone: 'text-teal-700',
-        },
-        {
-          label: `Yêu cầu Hải quan ${region}`,
-          val: reg.taxVal,
-          sub: reg.taxSub,
-          tone: 'text-amber-700',
-        },
-        {
-          label: 'SKU dưới 1.5 kg',
-          val: `${datasetScopedSkus.filter((s) => s.weightKg < 1.5).length} / ${datasetScopedSkus.length}`,
-          sub: 'Không điện tử/pin · Tối ưu cước air DDP & 3PL',
-          tone: 'text-emerald-700',
-        },
-        {
-          label: 'Tiến độ Launch 4 Tuần',
-          val: `${doneTasks} / 12`,
-          sub: 'Theo dõi đồng bộ trong tab Vận hành & RACI',
-          tone: 'text-indigo-700',
-        },
-      ];
-    }
-    return [
-      {
-        label:
-          timeMode === 'month'
-            ? `${reg.name} · T${month}/2026 (${activeQ})`
-            : macro.label,
-        val: macro.val,
-        sub: macro.sub,
-        tone: 'text-slate-900',
-      },
-      {
-        label: 'Quy mô Danh mục (5 Khối)',
-        val: `${filteredSkus.length} / ${totalSkus} SKU`,
-        sub: `${lowCompCount} ngách cạnh tranh Thấp · +${avgTrend}% YoY`,
-        tone: 'text-teal-700',
-      },
-      {
-        label: 'Rào cản Thuế / Hải quan',
-        val: reg.taxVal,
-        sub: reg.taxSub,
-        tone: 'text-amber-700',
-      },
-      {
-        label: activeTier
-          ? `Đóng góp ở tệp $${Number(activeTier.price).toFixed(2)}`
-          : 'Biên đóng góp TB dự kiến',
-        val: `${avgMargin.toFixed(1)}% ($${avgProfit.toFixed(2)})`,
-        sub: `Giá bán TB $${avgPrice.toFixed(2)} tại ${region} · Thuế NK giả định ${MARKET_PROFILES[region].defaultDutyPct}%${MARKET_PROFILES[region].vatGstPct > 0 ? ` · VAT/GST ${MARKET_PROFILES[region].vatGstPct}%` : ''}`,
-        tone: avgMargin >= 15 ? 'text-emerald-700' : 'text-amber-700',
-      },
-    ];
-  }, [
-    datasetScopedSkus,
-    filteredSkus,
-    region,
-    activeTier,
-    role,
-    customSkus.length,
-    healthCounts.actualCount,
-    reg,
-    importedAdsSummary,
-    priceTiers,
-    checkedTasks,
-    timeMode,
-    month,
-    activeQ,
-    macro,
-  ]);
+  const kpiCards = useMemo(
+    () =>
+      buildRoleKpis({
+        datasetScopedSkus,
+        filteredSkus,
+        region,
+        activeTier,
+        role,
+        customSkusCount: customSkus.length,
+        actualCount: healthCounts.actualCount,
+        importedAdsSummary,
+        priceTiers,
+        checkedTasks,
+        timeMode,
+        month,
+        activeQ,
+      }),
+    [
+      datasetScopedSkus,
+      filteredSkus,
+      region,
+      activeTier,
+      role,
+      customSkus.length,
+      healthCounts.actualCount,
+      importedAdsSummary,
+      priceTiers,
+      checkedTasks,
+      timeMode,
+      month,
+      activeQ,
+    ]
+  );
 
   const autocomplete = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1675,6 +1509,7 @@ export function CommandCenterClient({
                   }}
                   onToggleStar={toggleWatch}
                   onOpenCalcModal={setCalcSku}
+                  onDeleteCustomSku={handleDeleteCustomSku}
                   onExportFilteredCsv={exportFilteredCsv}
                 />
               )}
@@ -1896,6 +1731,33 @@ export function CommandCenterClient({
         }}
         onClose={() => setTierModalOpen(false)}
       />
+
+      {lastDeletedSku && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-16 right-4 z-50 bg-slate-900 text-white rounded-xl px-4 py-2.5 shadow-xl border border-slate-700 flex items-center gap-3 text-xs"
+        >
+          <span>
+            Đã xóa SKU <strong>{lastDeletedSku.name.slice(0, 36)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={handleUndoDeleteSku}
+            className="px-2.5 py-1 rounded-lg font-bold bg-teal-500 text-slate-950 hover:bg-teal-400 cursor-pointer"
+          >
+            Hoàn tác
+          </button>
+          <button
+            type="button"
+            onClick={() => setLastDeletedSku(null)}
+            className="text-slate-400 hover:text-white cursor-pointer"
+            aria-label="Đóng thông báo hoàn tác"
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {pendingBackupRestore && (
         <div

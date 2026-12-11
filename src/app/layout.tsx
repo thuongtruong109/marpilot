@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { headers } from 'next/headers';
 import './globals.css';
 
 function resolveAppUrl() {
@@ -131,14 +132,22 @@ const jsonLd = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <html lang="vi">
+    <html lang="vi" suppressHydrationWarning>
       <head>
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{if(localStorage.getItem('mmo_theme_2026')==='dark'){document.documentElement.classList.add('dark');}}catch(e){}",
+          }}
+        />
         <link
           rel="preload"
           href="/fonts/inter-latin.woff2"
@@ -164,6 +173,7 @@ export default function RootLayout({
       <body className="bg-slate-50 text-slate-900 antialiased min-h-screen overflow-x-hidden">
         <script
           type="application/ld+json"
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
           }}

@@ -13,6 +13,12 @@ test('health, readiness, version and CSP headers are served', async ({
   const csp = root.headers()['content-security-policy'] ?? '';
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("frame-ancestors 'none'");
+  const scriptSrc =
+    csp
+      .split(';')
+      .find((d) => d.trim().startsWith('script-src')) ?? '';
+  expect(scriptSrc).toContain("'nonce-");
+  expect(scriptSrc).not.toContain("'unsafe-inline'");
 });
 
 test('business API rejects anonymous access', async ({ request }) => {

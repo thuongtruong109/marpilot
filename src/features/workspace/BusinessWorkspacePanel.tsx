@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SectionTitle } from '@/components/ui/SectionTitle';
 import { CustomSelect } from '@/components/ui/CustomControls';
+import { AccountSecurityCard } from '@/features/workspace/AccountSecurityCard';
 import { ConnectorsPanel } from '@/features/workspace/ConnectorsPanel';
 import {
   downloadFile,
@@ -93,31 +94,60 @@ interface AuditLogItem {
   createdAt: string;
 }
 
+interface InviteItem {
+  id: string;
+  email: string;
+  role: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+}
+
+interface ReconciliationInfo {
+  inSync: boolean;
+  tableCount: number;
+  snapshotCount: number;
+  varianceCents: number;
+  snapshotOnlyIds: string[];
+  tableOnlyIds: string[];
+}
+
 export function BusinessWorkspacePanel({
   onToast,
 }: {
   onToast?: (msg: string, type?: 'success' | 'error') => void;
 }) {
   const [actor, setActor] = useState<ActorInfo | null>(null);
+  const [totpEnabled, setTotpEnabled] = useState(false);
   const [loadingSession, setLoadingSession] = useState(true);
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authMode, setAuthMode] = useState<
+    'login' | 'register' | 'accept_invite' | 'reset_password'
+  >('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaPrompted, setMfaPrompted] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [orgName, setOrgName] = useState('');
+  const [inviteOrResetToken, setInviteOrResetToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
   const [workspaces, setWorkspaces] = useState<WorkspaceSummaryItem[]>([]);
   const [selectedWsId, setSelectedWsId] = useState('');
   const [members, setMembers] = useState<MemberItem[]>([]);
+  const [invites, setInvites] = useState<InviteItem[]>([]);
+  const [lastIssuedInviteToken, setLastIssuedInviteToken] = useState('');
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
   const [outboxItems, setOutboxItems] = useState<OutboxMutation[]>([]);
+  const [reconciliation, setReconciliation] =
+    useState<ReconciliationInfo | null>(null);
 
   const [memberEmail, setMemberEmail] = useState('');
   const [memberName, setMemberName] = useState('');
   const [memberPassword, setMemberPassword] = useState('');
   const [memberRole, setMemberRole] = useState<ActorInfo['role']>('analyst');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<ActorInfo['role']>('analyst');
 
   const [lockMonthInput, setLockMonthInput] = useState('');
   const [lockReasonInput, setLockReasonInput] = useState('');
@@ -150,20 +180,30 @@ export function BusinessWorkspacePanel({
           effectiveRole === 'admin' ||
           effectiveRole === 'finance';
 
-        const [wsRes, memRes, audRes] = await Promise.all([
+        const canReadFinance =
+          effectiveRole === 'owner' ||
+          effectiveRole === 'admin' ||
+          effectiveRole === 'finance';
+
+        const [wsRes, memRes, invRes, audRes] = await Promise.all([
           fetch('/api/v1/workspaces', { cache: 'no-store' }),
           canReadMembers
             ? fetch('/api/v1/members', { cache: 'no-store' })
+            : Promise.resolve(null),
+          canReadMembers
+            ? fetch('/api/v1/invites', { cache: 'no-store' })
             : Promise.resolve(null),
           canReadAudit
             ? fetch('/api/v1/audit-logs?limit=8', { cache: 'no-store' })
             : Promise.resolve(null),
         ]);
+        let resolvedWsId = wsIdHint || '';
         if (wsRes.ok) {
           const wsJson = await wsRes.json();
           const list = (wsJson?.data?.workspaces ?? []) as WorkspaceSummaryItem[];
           setWorkspaces(list);
           const activeId = wsIdHint || list[0]?.id || '';
+          resolvedWsId = activeId;
           setSelectedWsId((prev) =>
             list.some((w) => w.id === prev) ? prev : activeId
           );
@@ -178,11 +218,31 @@ export function BusinessWorkspacePanel({
         } else if (!canReadMembers) {
           setMembers([]);
         }
+        if (invRes?.ok) {
+          const invJson = await invRes.json();
+          setInvites((invJson?.data?.invites ?? []) as InviteItem[]);
+        } else if (!canReadMembers) {
+          setInvites([]);
+        }
         if (audRes?.ok) {
           const audJson = await audRes.json();
           setAuditLogs((audJson?.data?.logs ?? []) as AuditLogItem[]);
         } else if (!canReadAudit) {
           setAuditLogs([]);
+        }
+        if (canReadFinance && resolvedWsId) {
+          const recRes = await fetch(
+            `/api/v1/transactions?workspaceId=${encodeURIComponent(resolvedWsId)}&reconcile=true&limit=1`,
+            { cache: 'no-store' }
+          );
+          if (recRes.ok) {
+            const recJson = await recRes.json();
+            setReconciliation(
+              (recJson?.data?.reconciliation ?? null) as ReconciliationInfo | null
+            );
+          }
+        } else {
+          setReconciliation(null);
         }
       } catch {
         // Offline mode degrades gracefully to local IndexedDB
@@ -199,6 +259,7 @@ export function BusinessWorkspacePanel({
         if (!active) return;
         const currentActor = (json?.data?.actor ?? null) as ActorInfo | null;
         setActor(currentActor);
+        setTotpEnabled(Boolean(json?.data?.totpEnabled));
         if (currentActor) {
           void refreshWorkspaceMeta(undefined, currentActor.role);
         }
@@ -242,6 +303,76 @@ export function BusinessWorkspacePanel({
     setBusy(true);
     setStatusMsg('');
     try {
+      if (authMode === 'accept_invite') {
+        const res = await fetch('/api/v1/invites/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token: inviteOrResetToken.trim(),
+            displayName: displayName.trim() || undefined,
+            password: password || undefined,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error?.message || `HTTP ${res.status}`);
+        }
+        const nextActor = json.data.actor as ActorInfo;
+        setActor(nextActor);
+        setPassword('');
+        setInviteOrResetToken('');
+        await refreshWorkspaceMeta(json.data.defaultWorkspaceId, nextActor.role);
+        notify(
+          `Đã tham gia tổ chức "${nextActor.organizationName}" với vai trò ${nextActor.role}.`
+        );
+        return;
+      }
+
+      if (authMode === 'reset_password') {
+        if (!inviteOrResetToken.trim()) {
+          const res = await fetch('/api/v1/auth', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'request_password_reset',
+              email,
+            }),
+          });
+          const json = await res.json();
+          if (!res.ok || !json?.success) {
+            throw new Error(json?.error?.message || `HTTP ${res.status}`);
+          }
+          if (json.data?.devResetToken) {
+            setInviteOrResetToken(String(json.data.devResetToken));
+          }
+          notify(
+            json.data?.message ||
+              'Đã tạo yêu cầu đặt lại mật khẩu (hiệu lực 30 phút).'
+          );
+          return;
+        }
+        const res = await fetch('/api/v1/auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'confirm_password_reset',
+            token: inviteOrResetToken.trim(),
+            newPassword: password,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error?.message || `HTTP ${res.status}`);
+        }
+        setPassword('');
+        setInviteOrResetToken('');
+        setAuthMode('login');
+        notify(
+          'Đã đặt lại mật khẩu và thu hồi toàn bộ phiên cũ. Hãy đăng nhập bằng mật khẩu mới.'
+        );
+        return;
+      }
+
       const res = await fetch('/api/v1/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -258,16 +389,27 @@ export function BusinessWorkspacePanel({
                 mode: 'login',
                 email,
                 password,
+                totpCode: totpCode.trim() || undefined,
               }
         ),
       });
       const json = await res.json();
       if (!res.ok || !json?.success) {
+        if (json?.error?.details?.mfaRequired) {
+          setMfaPrompted(true);
+        }
         throw new Error(json?.error?.message || `HTTP ${res.status}`);
       }
       const nextActor = json.data.actor as ActorInfo;
       setActor(nextActor);
       setPassword('');
+      setTotpCode('');
+      setMfaPrompted(false);
+      const authStatusRes = await fetch('/api/v1/auth', { cache: 'no-store' });
+      if (authStatusRes.ok) {
+        const st = await authStatusRes.json();
+        setTotpEnabled(Boolean(st?.data?.totpEnabled));
+      }
       await refreshWorkspaceMeta(json.data.defaultWorkspaceId, nextActor.role);
       notify(
         authMode === 'register'
@@ -277,6 +419,155 @@ export function BusinessWorkspacePanel({
     } catch (err) {
       notify(
         err instanceof Error ? err.message : 'Xác thực không thành công.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCreateInvite(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/invites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: inviteEmail,
+          role: inviteRole,
+          expiresInHours: 72,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      setLastIssuedInviteToken(String(json.data.inviteToken ?? ''));
+      setInviteEmail('');
+      await refreshWorkspaceMeta(activeWorkspace?.id);
+      notify(
+        `Đã tạo mã lời mời (hiệu lực 72h) cho ${json.data.invite.email} (${json.data.invite.role}).`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không tạo được lời mời.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRevokeInvite(inviteId: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/v1/invites?id=${encodeURIComponent(inviteId)}`,
+        { method: 'DELETE' }
+      );
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      await refreshWorkspaceMeta(activeWorkspace?.id);
+      notify('Đã thu hồi lời mời.');
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không thu hồi được lời mời.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnlockRateLimit(targetEmail: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/auth', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'unlock_rate_limit',
+          email: targetEmail,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      await refreshWorkspaceMeta(activeWorkspace?.id);
+      notify(`Đã mở khóa giới hạn đăng nhập cho ${targetEmail}.`);
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không mở khóa được đăng nhập.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBackfillReconciliation() {
+    if (!activeWorkspace || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reconcile_backfill',
+          workspaceId: activeWorkspace.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      setReconciliation(json.data.reconciliation as ReconciliationInfo);
+      await refreshWorkspaceMeta(activeWorkspace.id);
+      notify(
+        `Đã đối soát & đồng bộ ${json.data.reconciliation?.backfilledCount ?? 0} bút toán sang bảng transactions chuẩn.`
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Đối soát sổ cái thất bại.',
+        'error'
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleProcessQueuedJobs() {
+    if (!activeWorkspace || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch('/api/v1/jobs/process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspaceId: activeWorkspace.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error?.message || `HTTP ${res.status}`);
+      }
+      const count = Array.isArray(json.data?.processed)
+        ? json.data.processed.length
+        : 0;
+      await refreshWorkspaceMeta(activeWorkspace.id);
+      notify(
+        count > 0
+          ? `Đã thực thi ${count} tác vụ nền đang chờ.`
+          : 'Không có tác vụ nền nào đang ở trạng thái chờ (queued).'
+      );
+    } catch (err) {
+      notify(
+        err instanceof Error ? err.message : 'Không chạy được tác vụ nền.',
         'error'
       );
     } finally {
@@ -623,7 +914,10 @@ export function BusinessWorkspacePanel({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setAuthMode('login')}
+              onClick={() => {
+                setAuthMode('login');
+                setMfaPrompted(false);
+              }}
               className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
                 authMode === 'login'
                   ? 'bg-slate-900 text-white'
@@ -643,66 +937,132 @@ export function BusinessWorkspacePanel({
             >
               Khởi tạo tổ chức mới (Owner)
             </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode('accept_invite')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                authMode === 'accept_invite'
+                  ? 'bg-indigo-700 text-white'
+                  : 'bg-white border border-slate-300 text-slate-700'
+              }`}
+            >
+              Chấp nhận lời mời
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode('reset_password')}
+              className={`px-3 py-1.5 rounded-lg font-bold transition cursor-pointer ${
+                authMode === 'reset_password'
+                  ? 'bg-amber-700 text-white'
+                  : 'bg-white border border-slate-300 text-slate-700'
+              }`}
+            >
+              Quên mật khẩu
+            </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <label className="workspace-label">
-              Email doanh nghiệp
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="ops@company.com"
-                className="workspace-input w-full"
-              />
-            </label>
-            <label className="workspace-label">
-              Mật khẩu (≥ 10 ký tự)
-              <input
-                required
-                type="password"
-                minLength={10}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••"
-                className="workspace-input w-full"
-              />
-            </label>
+            {(authMode === 'login' ||
+              authMode === 'register' ||
+              authMode === 'reset_password') && (
+              <label className="workspace-label">
+                Email doanh nghiệp
+                <input
+                  required={authMode !== 'reset_password' || !inviteOrResetToken}
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ops@company.com"
+                  className="workspace-input w-full"
+                />
+              </label>
+            )}
+            {(authMode === 'accept_invite' || authMode === 'reset_password') && (
+              <label className="workspace-label">
+                {authMode === 'accept_invite'
+                  ? 'Mã lời mời (Invite Token)'
+                  : 'Mã đặt lại mật khẩu (để trống nếu muốn tạo mã)'}
+                <input
+                  required={authMode === 'accept_invite'}
+                  type="text"
+                  value={inviteOrResetToken}
+                  onChange={(e) => setInviteOrResetToken(e.target.value)}
+                  placeholder="Dán mã token…"
+                  className="workspace-input w-full mono"
+                />
+              </label>
+            )}
+            {(authMode === 'login' ||
+              authMode === 'register' ||
+              authMode === 'accept_invite' ||
+              (authMode === 'reset_password' && Boolean(inviteOrResetToken.trim()))) && (
+              <label className="workspace-label">
+                {authMode === 'reset_password'
+                  ? 'Mật khẩu mới (≥ 10 ký tự)'
+                  : authMode === 'accept_invite'
+                    ? 'Mật khẩu mới (nếu chưa có tài khoản)'
+                    : 'Mật khẩu (≥ 10 ký tự)'}
+                <input
+                  required={authMode !== 'accept_invite'}
+                  type="password"
+                  minLength={10}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••••"
+                  className="workspace-input w-full"
+                />
+              </label>
+            )}
+            {authMode === 'login' && mfaPrompted && (
+              <label className="workspace-label">
+                Mã xác thực 2FA (TOTP 6 số)
+                <input
+                  required
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="123456"
+                  className="workspace-input w-full mono"
+                />
+              </label>
+            )}
+            {(authMode === 'register' || authMode === 'accept_invite') && (
+              <label className="workspace-label">
+                Tên hiển thị{authMode === 'accept_invite' ? ' (tài khoản mới)' : ''}
+                <input
+                  required={authMode === 'register'}
+                  type="text"
+                  minLength={2}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Nguyễn Văn A"
+                  className="workspace-input w-full"
+                />
+              </label>
+            )}
             {authMode === 'register' && (
-              <>
-                <label className="workspace-label">
-                  Tên hiển thị
-                  <input
-                    required
-                    type="text"
-                    minLength={2}
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Nguyễn Văn A"
-                    className="workspace-input w-full"
-                  />
-                </label>
-                <label className="workspace-label">
-                  Tên tổ chức / Công ty
-                  <input
-                    required
-                    type="text"
-                    minLength={2}
-                    value={orgName}
-                    onChange={(e) => setOrgName(e.target.value)}
-                    placeholder="MarPilot Commerce Group"
-                    className="workspace-input w-full"
-                  />
-                </label>
-              </>
+              <label className="workspace-label">
+                Tên tổ chức / Công ty
+                <input
+                  required
+                  type="text"
+                  minLength={2}
+                  value={orgName}
+                  onChange={(e) => setOrgName(e.target.value)}
+                  placeholder="MarPilot Commerce Group"
+                  className="workspace-input w-full"
+                />
+              </label>
             )}
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-500">
-              Phiên xác thực dùng cookie HttpOnly SameSite=Strict; mật khẩu băm
-              scrypt kèm salt ngẫu nhiên.
+            <span className="text-xs text-slate-500">
+              Phiên xác thực dùng cookie HttpOnly SameSite=Strict; hỗ trợ 2FA
+              TOTP và khóa ghép IP+email.
             </span>
             <button
               type="submit"
@@ -713,7 +1073,13 @@ export function BusinessWorkspacePanel({
                 ? 'Đang xử lý…'
                 : authMode === 'register'
                   ? 'Tạo Business Workspace'
-                  : 'Đăng nhập Business Workspace'}
+                  : authMode === 'accept_invite'
+                    ? 'Chấp nhận & Tham gia'
+                    : authMode === 'reset_password'
+                      ? inviteOrResetToken.trim()
+                        ? 'Xác nhận đặt lại mật khẩu'
+                        : 'Tạo mã đặt lại mật khẩu'
+                      : 'Đăng nhập Business Workspace'}
             </button>
           </div>
         </form>
@@ -890,6 +1256,73 @@ export function BusinessWorkspacePanel({
             </div>
           )}
 
+          <AccountSecurityCard
+            totpEnabled={totpEnabled}
+            onTotpChange={setTotpEnabled}
+            onNotify={notify}
+          />
+
+          {activeWorkspace &&
+            (reconciliation ||
+              actor.role === 'owner' ||
+              actor.role === 'admin' ||
+              actor.role === 'analyst') && (
+              <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="font-bold text-slate-900">
+                    Đối soát Sổ cái (ARC-1) &amp; Tác vụ Nền (OPS-1)
+                  </div>
+                  {reconciliation ? (
+                    <div className="text-slate-600">
+                      Trạng thái:{' '}
+                      <strong
+                        className={
+                          reconciliation.inSync
+                            ? 'text-emerald-700'
+                            : 'text-amber-700'
+                        }
+                      >
+                        {reconciliation.inSync
+                          ? 'Khớp 100% đến từng cent'
+                          : `Chênh lệch ${Math.abs(reconciliation.varianceCents / 100).toFixed(2)} USD (${reconciliation.snapshotOnlyIds.length} dòng chưa vào bảng transactions)`}
+                      </strong>{' '}
+                      · Bảng chuẩn: {reconciliation.tableCount} · Snapshot:{' '}
+                      {reconciliation.snapshotCount}
+                    </div>
+                  ) : (
+                    <div className="text-slate-500">
+                      Hỗ trợ thực thi các tác vụ nền đang chờ (queued) theo phiên
+                      bản workspace hiện tại.
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {reconciliation && !reconciliation.inSync && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleBackfillReconciliation}
+                      className="px-3 py-1.5 rounded-lg font-bold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                    >
+                      Chuẩn hóa về bảng transactions
+                    </button>
+                  )}
+                  {(actor.role === 'owner' ||
+                    actor.role === 'admin' ||
+                    actor.role === 'analyst') && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={handleProcessQueuedJobs}
+                      className="px-3 py-1.5 rounded-lg font-semibold bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer"
+                    >
+                      Chạy tác vụ nền đang chờ
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
           {canApproveLock && activeWorkspace && (
             <form
               onSubmit={handleSetServerPeriodLock}
@@ -990,6 +1423,17 @@ export function BusinessWorkspacePanel({
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 mono font-bold uppercase text-[10px]">
                         {m.role}
                       </span>
+                      {canManageMembers && m.userId !== actor.userId && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleUnlockRateLimit(m.email)}
+                          className="text-xs font-semibold text-teal-700 hover:underline cursor-pointer"
+                          title="Mở khóa giới hạn đăng nhập cho email này"
+                        >
+                          Mở khóa
+                        </button>
+                      )}
                       {canManageMembers &&
                         m.userId !== actor.userId &&
                         (m.role !== 'owner' || actor.role === 'owner') && (
@@ -999,7 +1443,7 @@ export function BusinessWorkspacePanel({
                             onClick={() =>
                               handleRemoveMember(m.userId, m.email)
                             }
-                            className="text-[11px] font-semibold text-rose-700 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
                           >
                             Xóa
                           </button>
@@ -1010,10 +1454,88 @@ export function BusinessWorkspacePanel({
               </div>
 
               {canManageMembers && (
-                <form
-                  onSubmit={handleAddMember}
-                  className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2"
-                >
+                <>
+                  <form
+                    onSubmit={handleCreateInvite}
+                    className="pt-2 border-t border-slate-100 space-y-2"
+                  >
+                    <div className="font-bold text-slate-800">
+                      Mời thành viên qua mã có hạn (72h — khuyến nghị)
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        required
+                        type="email"
+                        aria-label="Email nhận lời mời"
+                        placeholder="Email được mời…"
+                        value={inviteEmail}
+                        onChange={(e) => setInviteEmail(e.target.value)}
+                        className="workspace-input flex-1 min-w-[160px]"
+                      />
+                      <CustomSelect
+                        size="sm"
+                        ariaLabel="Vai trò lời mời"
+                        value={inviteRole}
+                        onChange={(v) => setInviteRole(v as ActorInfo['role'])}
+                        options={[
+                          { value: 'analyst', label: 'Analyst' },
+                          { value: 'finance', label: 'Finance' },
+                          { value: 'viewer', label: 'Viewer' },
+                          { value: 'admin', label: 'Admin' },
+                        ]}
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="workspace-button shrink-0"
+                      >
+                        Tạo mã mời
+                      </button>
+                    </div>
+                    {lastIssuedInviteToken && (
+                      <div className="rounded-lg bg-teal-50 border border-teal-200 p-2 text-teal-950">
+                        <div className="font-semibold">
+                          Mã lời mời một lần (gửi trực tiếp cho người được mời):
+                        </div>
+                        <code className="block break-all select-all font-bold mt-0.5">
+                          {lastIssuedInviteToken}
+                        </code>
+                      </div>
+                    )}
+                    {invites.filter((i) => !i.acceptedAt).length > 0 && (
+                      <div className="space-y-1">
+                        {invites
+                          .filter((i) => !i.acceptedAt)
+                          .slice(0, 5)
+                          .map((inv) => (
+                            <div
+                              key={inv.id}
+                              className="flex items-center justify-between gap-2 bg-slate-50 rounded px-2 py-1 border border-slate-200/70"
+                            >
+                              <span>
+                                {inv.email} ·{' '}
+                                <span className="mono uppercase font-bold">
+                                  {inv.role}
+                                </span>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleRevokeInvite(inv.id)}
+                                className="text-rose-700 font-semibold hover:underline cursor-pointer"
+                              >
+                                Thu hồi
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </form>
+
+                  <form
+                    onSubmit={handleAddMember}
+                    className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  >
                   <input
                     required
                     type="email"
@@ -1065,6 +1587,7 @@ export function BusinessWorkspacePanel({
                     </button>
                   </div>
                 </form>
+                </>
               )}
             </div>
 

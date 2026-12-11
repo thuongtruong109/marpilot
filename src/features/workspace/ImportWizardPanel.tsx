@@ -22,6 +22,7 @@ import {
 interface ImportWizardPanelProps {
   fxRates: FxRates;
   fxUpdatedAt: string;
+  defaultLocale?: NumberLocale;
   onCommitImport: (
     incoming: SkuItem[],
     policy: DuplicatePolicy,
@@ -33,6 +34,7 @@ interface ImportWizardPanelProps {
 export function ImportWizardPanel({
   fxRates,
   fxUpdatedAt,
+  defaultLocale = 'en-US',
   onCommitImport,
   onToast,
 }: ImportWizardPanelProps) {
@@ -46,7 +48,7 @@ export function ImportWizardPanel({
     {}
   );
   const [allowFxConversion, setAllowFxConversion] = useState(true);
-  const [numberLocale, setNumberLocale] = useState<NumberLocale>('en-US');
+  const [numberLocale, setNumberLocale] = useState<NumberLocale>(defaultLocale);
   const [duplicatePolicy, setDuplicatePolicy] =
     useState<DuplicatePolicy>('merge');
   const [preview, setPreview] = useState<ImportWizardPreview | null>(null);

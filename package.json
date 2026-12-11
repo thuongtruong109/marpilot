@@ -13,7 +13,8 @@
     "test:unit": "tsx --test tests/*.test.ts",
     "test:e2e": "playwright test",
     "db:backup": "node scripts/backup-sqlite.mjs",
-    "db:restore": "node scripts/restore-sqlite.mjs"
+    "db:restore": "node scripts/restore-sqlite.mjs",
+    "db:maintain": "node scripts/sqlite-maintenance.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.7.0",

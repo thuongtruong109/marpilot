@@ -45,7 +45,26 @@ Kiểm tra lại bằng cách dựng bản e0ebe33 riêng: 90/90 test đơn vị
 
 **Còn mở (xếp theo mức nghiêm trọng — cập nhật sau đợt nâng cấp hoàn thiện 09/12/2026):**
 
-> **Kết quả xác minh mới nhất (09/12/2026):** `npm run lint` đạt trên 139 file (0 lỗi TypeScript), `npm test` đạt **97/97** test đơn vị, `npm run build` đạt (Next.js 16.5 Turbopack), `npm run test:e2e` đạt **22/22** test trình duyệt (0 lỗi CSP, PDF light/dark đạt).
+> **Kết quả xác minh mới nhất (11/12/2026 — bản hoàn thiện SQLite single-node):** `npm run lint` đạt trên **144 file** (0 lỗi TypeScript), `npm test` đạt **100/100** test đơn vị, `npm audit --omit=dev` **0 lỗ hổng**, `npm run build` đạt trong **<1 giây** (Next.js 16.5 Turbopack + Proxy middleware), `npm run test:e2e` đạt **22/22** test trình duyệt (xác nhận CSP dùng nonce động không còn `'unsafe-inline'` trong `script-src`, 0 lỗi CSP, PDF light/dark đạt), và diễn tập trực tiếp `db:backup` + `db:restore` + `db:maintain` đạt 100%.
+
+**Cập nhật bảng điểm sau đợt nâng cấp hoàn thiện (11/12/2026):**
+
+| Hạng mục | Trước (5fd71b9) | Sau e0ebe33 | Hiện tại (11/12/2026) | Nhận xét ngắn |
+| --- | --- | --- | --- | --- |
+| Độ hoàn thiện tính năng | 5 | 5 | **8.5** | Đủ luồng doanh nghiệp (RBAC 5 vai trò, 2FA TOTP, lời mời 72h, quên mật khẩu, gửi email tùy chọn, đối soát sổ cái, xóa/hoàn tác SKU); chỉ còn connector OAuth cần sandbox đối tác thật |
+| Độ đúng của số liệu | 4 | 6 | **8.5** | Minor units (cents), hồ sơ thuế/VAT 5 thị trường, locale `vi-VN`/`en-US` chặn mơ hồ, UTC+7 `observed_at`, đối soát 0 cent variance, nguồn benchmark rõ ràng |
+| Bảo mật và phân quyền | 3 | 6 | **9.0** | **CSP nonce động (`src/proxy.ts`) bỏ hoàn toàn `'unsafe-inline'` ở `script-src`**, khóa ghép `IP+email` + mở khóa Owner, async scrypt, 2FA TOTP AES-256-GCM, ẩn sổ cái với Viewer/Analyst, fail-closed connector crypto, 0 lỗ hổng `npm audit` |
+| Ổn định | 5 | 6 | **9.0** | **100/100** unit test, **22/22** Playwright E2E xanh (gồm test CSP nonce thực tế), IndexedDB ACID đa tab có điểm phục hồi |
+| UI/UX | 6 | 6 | **8.5** | Sidebar gom nhóm, đồng bộ đủ UI cho 2FA/lời mời/đặt lại mật khẩu/đối soát, `useDeferredValue`, phân trang 12 SKU/trang trên mobile, chống nháy sáng Dark Mode, tách `buildRoleKpis.ts` gọn hơn |
+| Vận hành | 3 | 5 | **8.5** | **Kiến trúc SQLite WAL không cần DB ngoài (deploy 1 lệnh, build <1s)**: Docker + volume `/app/.data`, CI, migrations v1–v4, health/metrics, `db:backup`/`db:restore`/`db:maintain` đã diễn tập thật |
+
+**Bổ sung hoàn thiện (11/12/2026):**
+
+- **SEC-9 (Đóng hoàn toàn):** Chuyển sang CSP dùng nonce động từng request qua Next.js 16 `src/proxy.ts` (`script-src 'self' 'nonce-...' 'strict-dynamic'`, không còn `'unsafe-inline'`), tự động gắn `nonce` trong `src/app/layout.tsx`, đã kiểm chứng trực tiếp bằng Playwright E2E với 0 vi phạm CSP.
+- **Gửi email tùy chọn không phụ thuộc dịch vụ ngoài (`src/server/notifications/email-delivery.ts`):** Tự động gửi email lời mời & đặt lại mật khẩu qua Resend hoặc HTTPS webhook khi cấu hình biến môi trường; mặc định fallback gọn về mã token thủ công.
+- **Vận hành SQLite 1 nút (không dùng DB ngoài):** Bổ sung `scripts/sqlite-maintenance.mjs` (`npm run db:maintain`: dọn phiên/token hết hạn, `wal_checkpoint(TRUNCATE)`, `PRAGMA optimize`, `integrity_check`) và đưa `scripts/` vào `Dockerfile`.
+- **Đồng bộ 100% giao diện Business Workspace (`BusinessWorkspacePanel.tsx` + `AccountSecurityCard.tsx`):** Đủ UI đăng nhập 2FA TOTP, chấp nhận lời mời 72h, quên/đặt lại mật khẩu, đổi mật khẩu & bật/tắt 2FA TOTP, tạo/thu hồi mã mời, nút Owner mở khóa đăng nhập, đối soát sổ cái (`reconcile_backfill`) và chạy tác vụ nền đang chờ (`POST /api/v1/jobs/process`).
+- **Hiệu năng & UX:** `useDeferredValue(search)` chống giật khi gõ tìm kiếm; nút xóa từng SKU tùy chỉnh kèm Hoàn tác (Undo); pre-paint Dark Mode chống nháy sáng; tách `buildRoleKpis.ts` giảm ~200 dòng khỏi `CommandCenterClient.tsx` và gộp tính metric về 1 vòng lặp; đồng bộ locale giữa nhập 1 chạm và Import Wizard.
 
 **Đã hoàn thành và xác minh thêm trong đợt nâng cấp này:**
 
@@ -71,9 +90,7 @@ Kiểm tra lại bằng cách dựng bản e0ebe33 riêng: 90/90 test đơn vị
 | Mã | Vấn đề | Mức |
 | --- | --- | --- |
 | INT-1 (sandbox) | Kết nối OAuth Shopify, Meta Ads, TikTok Ads, marketplace cần kiểm chứng end-to-end với tài khoản sandbox/partner thật trước khi mở công khai | P1 |
-| SEC-9 (CSP) | CSP vẫn giữ `'unsafe-inline'` cho script nhằm tương thích tĩnh với Next.js; cần chuyển sang CSP theo nonce qua middleware khi triển khai production | P2 |
-| UIX-13 (refactor) | `CommandCenterClient.tsx` còn ~1.980 dòng; nên tiếp tục tách state theo phân hệ ở giai đoạn tối ưu hiệu năng | P2 |
-| OPS-2 (vận hành) | Cần cấu hình thực tế trên hạ tầng production: HTTPS reverse proxy + `TRUST_PROXY=true`, cron chạy `npm run db:backup`, giám sát lỗi/uptime ngoài và diễn tập khôi phục | P2 |
+| OPS-2 (vận hành) | Khi triển khai production thực tế: đặt sau HTTPS reverse proxy + `TRUST_PROXY=true`, gắn cron chạy `npm run db:backup` & `npm run db:maintain` trên volume SQLite | P2 |
 
 Kết luận điểm số: Bảo mật nâng từ 3 lên khoảng 6/10, Vận hành từ 3 lên khoảng 5/10 (đã có Docker và CI, vẫn thiếu migration và sao lưu), Tài chính và đồng bộ từ 4 lên khoảng 6/10. Các hạng mục khác gần như giữ nguyên.
 

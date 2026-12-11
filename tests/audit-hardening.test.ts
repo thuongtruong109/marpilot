@@ -47,6 +47,9 @@ import {
   syncBusinessWorkspaceSnapshot,
 } from '../src/server/services/workspace-service';
 import { resolveConnectorEncryptionKey } from '../src/server/connectors/crypto';
+import { buildNonceCsp } from '../src/proxy';
+import { sendTransactionalEmail } from '../src/server/notifications/email-delivery';
+import { buildRoleKpis } from '../src/features/command-center/buildRoleKpis';
 import { AppError } from '../src/shared/errors/error-codes';
 import {
   detectSuggestedLocale,
@@ -1021,4 +1024,51 @@ test('INT-1: connector encryption key fails closed in production without env var
   );
   const devKey = resolveConnectorEncryptionKey({ NODE_ENV: 'test' });
   assert.equal(devKey.length, 32);
+});
+
+test('SEC-9 (CSP Nonce): buildNonceCsp omits unsafe-inline from script-src and attaches nonce', () => {
+  const csp = buildNonceCsp('test-nonce-123');
+  assert.ok(csp.includes("script-src 'self' 'nonce-test-nonce-123' 'strict-dynamic'"));
+  const scriptSrc = csp.split(';').find((d) => d.trim().startsWith('script-src')) ?? '';
+  assert.equal(scriptSrc.includes("'unsafe-inline'"), false);
+  assert.ok(csp.includes("object-src 'none'"));
+  assert.ok(csp.includes("frame-ancestors 'none'"));
+});
+
+test('OPS-1 (Email): sendTransactionalEmail falls back to manual_token when unconfigured', async () => {
+  const res = await sendTransactionalEmail(
+    {
+      to: 'user@example.com',
+      subject: 'Test',
+      text: 'Body',
+      html: '<p>Body</p>',
+      category: 'org_invite',
+      requestId: 'req_mail_test',
+    },
+    {}
+  );
+  assert.equal(res.delivered, false);
+  assert.equal(res.mode, 'manual_token');
+});
+
+test('DAT-11 (Modular KPI): buildRoleKpis reflects regional duty and VAT/GST per market', () => {
+  const common = {
+    datasetScopedSkus: BASE_SKUS.slice(0, 5),
+    filteredSkus: BASE_SKUS.slice(0, 5),
+    activeTier: null,
+    role: 'all' as const,
+    customSkusCount: 0,
+    actualCount: 0,
+    importedAdsSummary: null,
+    priceTiers: [],
+    checkedTasks: {},
+    timeMode: 'all' as const,
+    month: 10,
+    activeQ: 'all' as const,
+  };
+  const usCards = buildRoleKpis({ ...common, region: 'US' });
+  const euCards = buildRoleKpis({ ...common, region: 'EU' });
+  assert.ok(usCards[3].sub.includes('12%'));
+  assert.ok(euCards[3].sub.includes('8%'));
+  assert.ok(euCards[3].sub.includes('VAT/GST 19%'));
 });

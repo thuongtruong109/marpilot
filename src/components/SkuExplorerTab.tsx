@@ -3,7 +3,7 @@ import { SectionTitle } from '@/components/ui/SectionTitle';
 import { Pagination, usePagedItems } from '@/components/ui/Pagination';
 import { DataBadge } from '@/components/workspace/DataBadge';
 
-import { Download, Star } from 'lucide-react';
+import { Download, Star, Trash2 } from 'lucide-react';
 import { CompetitionBadge } from '@/components/ui/CompetitionBadge';
 import {
   CustomCheckbox,
@@ -37,6 +37,7 @@ interface SkuExplorerTabProps {
   onToggleCompare: (id: string) => void;
   onToggleStar: (id: string) => void;
   onOpenCalcModal: (sku: SkuItem) => void;
+  onDeleteCustomSku?: (sku: SkuItem) => void;
   onExportFilteredCsv: () => void;
 }
 
@@ -56,6 +57,7 @@ export function SkuExplorerTab({
   onToggleCompare,
   onToggleStar,
   onOpenCalcModal,
+  onDeleteCustomSku,
   onExportFilteredCsv,
 }: SkuExplorerTabProps) {
   const paging = usePagedItems(
@@ -243,13 +245,26 @@ export function SkuExplorerTab({
                         }
                       />
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenCalcModal(sku)}
-                      className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 transition cursor-pointer"
-                    >
-                      Mô phỏng P&amp;L
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {sku.isCustom && onDeleteCustomSku && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteCustomSku(sku)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 transition cursor-pointer"
+                          title="Xóa SKU tùy chỉnh này (có thể hoàn tác)"
+                          aria-label={`Xóa SKU ${sku.name}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onOpenCalcModal(sku)}
+                        className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-700 text-white hover:bg-teal-800 transition cursor-pointer"
+                      >
+                        Mô phỏng P&amp;L
+                      </button>
+                    </div>
                   </div>
                 </article>
               );

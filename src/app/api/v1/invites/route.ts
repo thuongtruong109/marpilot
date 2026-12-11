@@ -9,6 +9,7 @@ import {
 import { boundedJson, RequestError, sameOrigin } from '@/lib/server/request-json';
 import { apiFailure, apiSuccess, AppError } from '@/shared/errors/error-codes';
 import { recordApiTelemetry } from '@/infrastructure/telemetry/logger';
+import { sendTransactionalEmail } from '@/server/notifications/email-delivery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -75,7 +76,19 @@ export async function POST(request: NextRequest) {
       },
       requestId
     );
-    const res = apiSuccess(created, { requestId, status: 201 });
+    const appOrigin = (process.env.APP_URL?.trim() || 'http://localhost:3000').replace(
+      /\/+$/,
+      ''
+    );
+    const emailDelivery = await sendTransactionalEmail({
+      to: created.invite.email,
+      subject: `[MarPilot] Lời mời tham gia ${actor.organizationName} (${created.invite.role})`,
+      text: `Bạn được ${actor.displayName} mời tham gia tổ chức "${actor.organizationName}" trên MarPilot với vai trò ${created.invite.role}.\n\nTruy cập ${appOrigin}/?tab=sync -> "Chấp nhận lời mời" và nhập mã:\n${created.inviteToken}\n\nMã hết hạn vào: ${created.invite.expiresAt}`,
+      html: `<p>Bạn được <strong>${actor.displayName}</strong> mời tham gia tổ chức <strong>${actor.organizationName}</strong> trên MarPilot với vai trò <code>${created.invite.role}</code>.</p><p>Truy cập <a href="${appOrigin}/?tab=sync">MarPilot Business Workspace</a> → <strong>Chấp nhận lời mời</strong> và nhập mã:</p><pre>${created.inviteToken}</pre><p>Hiệu lực đến: ${created.invite.expiresAt}</p>`,
+      category: 'org_invite',
+      requestId,
+    });
+    const res = apiSuccess({ ...created, emailDelivery }, { requestId, status: 201 });
     recordApiTelemetry({
       route: 'POST /api/v1/invites',
       status: 201,

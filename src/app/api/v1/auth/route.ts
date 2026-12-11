@@ -33,6 +33,7 @@ import {
   logStructured,
   recordApiTelemetry,
 } from '@/infrastructure/telemetry/logger';
+import { sendTransactionalEmail } from '@/server/notifications/email-delivery';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -227,8 +228,21 @@ export async function POST(request: NextRequest) {
     }
 
     if (mode === 'request_password_reset') {
-      // Never leak whether email exists; token is returned only to non-production operators or via SMTP hook
+      // Never leak whether email exists; optionally deliver via configured Resend/webhook
       const issued = requestPasswordReset(email, requestId);
+      if (issued) {
+        const appOrigin = (
+          process.env.APP_URL?.trim() || 'http://localhost:3000'
+        ).replace(/\/+$/, '');
+        await sendTransactionalEmail({
+          to: email.trim().toLowerCase(),
+          subject: '[MarPilot] Mã đặt lại mật khẩu (hiệu lực 30 phút)',
+          text: `Mã đặt lại mật khẩu MarPilot của bạn (hiệu lực 30 phút):\n${issued.resetToken}\n\nNhập mã này tại ${appOrigin}/?tab=sync -> "Quên mật khẩu". Nếu bạn không yêu cầu, hãy bỏ qua email này.`,
+          html: `<p>Mã đặt lại mật khẩu MarPilot của bạn (hiệu lực 30 phút):</p><pre>${issued.resetToken}</pre><p>Nhập mã này tại <a href="${appOrigin}/?tab=sync">MarPilot Business Workspace</a> → <strong>Quên mật khẩu</strong>.</p>`,
+          category: 'password_reset',
+          requestId,
+        });
+      }
       const res = apiSuccess(
         {
           requested: true,
